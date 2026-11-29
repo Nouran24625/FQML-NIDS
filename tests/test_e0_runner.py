@@ -220,6 +220,7 @@ def test_results_log(world, tmp_path):
         assert col in csv.columns
     r = read_json(out / "runs" / "E0-ciciot2023-lr-c8.top8-A-f0-s0.json")
     assert flatten(r)["all_c8_macro_f1"] == r["test"]["all"]["c8"]["macro_f1"]
+    assert flatten(r)["train_rows"] == r["rows"]["train"] and flatten(r)["train_pool_rows"] == r["rows"]["train_pool"]
     dup = tmp_path / "copy" / "runs"
     dup.mkdir(parents=True)
     shutil.copy(out / "runs" / "E0-ciciot2023-lr-c8.top8-A-f0-s0.json", dup / "x.json")
