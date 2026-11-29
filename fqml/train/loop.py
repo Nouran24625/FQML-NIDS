@@ -151,8 +151,8 @@ def fit(model, X, y, n_classes, *, X_val, y_val, max_epochs=100, batch_size=64, 
         raise ValueError(f"select must be one of {SELECT}, got {select!r}")
     if min(max_epochs, batch_size, patience, eval_every) < 1:
         raise ValueError("max_epochs, batch_size, patience and eval_every must be >= 1")
-    y = np.asarray(y, dtype=np.int64)
-    y_val = np.asarray(y_val, dtype=np.int64)
+    y = np.array(y, dtype=np.int64)            # a copy: labels read from parquet can be read-only arrays
+    y_val = np.array(y_val, dtype=np.int64)
     if len(X) != len(y) or len(X_val) != len(y_val) or not len(y) or not len(y_val):
         raise ValueError("X / y and X_val / y_val must be non-empty and of matching lengths")
     families = list(families) if families is not None else [str(i) for i in range(n_classes)]
