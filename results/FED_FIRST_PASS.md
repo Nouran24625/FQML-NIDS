@@ -100,6 +100,31 @@ here, and worse on detection. Thresholds are set on the block they are applied t
 EXP-0 (validation thresholds applied to test), DATA-6 (its log rule on `Variance` added 0.03 in the probe) and the
 tuned learning rate (D11 part 2).
 
+## 0c. Attacks under protocol B, 5 folds and 3 seeds (workstation, 29 Nov; `results/fedgrid_25nov/fed2/attacks_B_*`)
+
+FED-2 as in section 0 (3,000-parameter MLP, 20% malicious clients, lr 0.01, `Number` excluded, stand-in features,
+validation block), under protocol B: 15 runs. Under protocol B the validation block holds the attack types no site
+trained on, so **"Web recall" here is recall on a Web type never seen in training** (CommandInjection, SqlInjection,
+XSS, Backdoor_Malware, BrowserHijacking + Uploading_Attack in folds 0–4). The suppression attack relabels the Web
+types the sites *do* hold as Benign, and the question is whether that also hides the unseen one.
+
+| Split | Unseen-Web recall, no attack | Under Web suppression: FedAvg / median / trimmed mean | Label flip, macro-F1 change: FedAvg / median / trimmed mean |
+|---|---|---|---|
+| IID | 0.56 ± 0.12 | **0.31 ± 0.18 / 0.49 ± 0.12 / 0.48 ± 0.14** (median better in 14/15, trimmed mean in 15/15) | −0.04 ± 0.03 / 0.00 / 0.00 |
+| Sites | 0.51 ± 0.21 | 0.20 / 0.22 / 0.25 (median better in 6/15, worse in 4/15; trimmed mean 8/15 and 5/15) | 0.00 / +0.01 / 0.00 |
+| Whole-family sites | 0.04 (Web is barely learned on this split) | 0.00 / 0.00 / 0.00 | −0.04 / −0.07 / −0.04 |
+
+Mirai recall (the frequent control family) under Mirai suppression, FedAvg: 0.59 → 0.59 on IID sites, 0.59 → 0.52 on
+sites, **0.59 → 0.26 on whole-family sites**; median and trimmed mean do not recover it there (0.36 and 0.26).
+
+1. **The poisoning carries over to attack types no site trained on.** Suppressing the known Web types under FedAvg
+   cuts recall on an unseen Web type from 0.56 to 0.31 (IID) and from 0.51 to 0.20 (sites): the model learns
+   "Web-like traffic is benign", not only "these rows are benign".
+2. **The protocol A pattern holds:** robust aggregation protects on IID sites in almost every run (median 14/15,
+   trimmed mean 15/15) and fails on the sites split, where each site holds different attack types.
+3. **A frequent family can also be hidden when only a few sites hold it** (Mirai on whole-family sites, where an
+   attacker is one of its few holders: 0.59 → 0.26), and no robust rule restores it.
+
 ## 1. FED-4 trial run: does federation help a site? (`results/fed4/trial_A_f0_r100_xNumber.json`)
 
 VQC (64 parameters) and MatchedMLP (59), 100 rounds x 50 local steps, seed 0.

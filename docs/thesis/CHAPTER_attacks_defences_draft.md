@@ -132,13 +132,21 @@ The defences that work when sites look alike fail in the setting federation is m
 the only one that holds Web, and its poisoned update is indistinguishable from an honest site that never saw Web.
 This is the hypothesis of `docs/THREAT_MODEL.md` §3, measured.
 
+**Attack types no site trained on (protocol B).** *[grid, stand-in]* Under protocol B, the Web type scored is one
+that no site trained on (CommandInjection, SQL injection, XSS, a backdoor, or browser hijacking with file upload,
+depending on the fold). Suppressing the Web types the sites *do* hold still hides it: under FedAvg its recall falls
+from 0.56 to 0.31 on IID sites and from 0.51 to 0.20 on the sites split (15 runs each). The poisoned model learns
+that Web-like traffic is benign, not only that certain rows are. The same pattern as under protocol A follows. Median
+and trimmed mean restore it on IID sites (0.49 and 0.48; better than FedAvg in 14 and 15 of 15 runs) and fail on the
+sites split (0.22 and 0.25). A frequent family is not safe either when few sites hold it: suppressing Mirai on
+whole-family sites cuts its recall from 0.59 to 0.26, and neither robust rule restores it.
+
 **A note on reproducibility.** The same run with the same seed differs by up to 0.06 macro-F1 between the laptop and
 the workstation for the 3,000-parameter MLP (0.002 for the 59-parameter one): small floating-point differences
 between processors grow over 100 rounds of training. No single run is therefore used as evidence; every number in
 this chapter is a mean over folds and seeds, with its spread.
 
-*Still to add:* the attack grid under protocol B, and the VQC at the tuned learning rate (section 1 has it at
-lr 0.003).
+*Still to add:* the VQC at the tuned learning rate (section 1 has it at lr 0.003).
 
 ---
 

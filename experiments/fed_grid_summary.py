@@ -10,23 +10,26 @@ import sys
 import numpy as np
 R = sys.argv[1] if len(sys.argv) > 1 else "results/fedgrid_25nov"
 def ms(v): v = np.array(v, float); return f"{v.mean():.2f} ± {v.std(ddof=1) if len(v)>1 else 0:.2f} (n={len(v)})"
-print("== FED-2 attack grid, mlp_p3000, protocol A, 5 folds x 3 seeds")
-runs = [json.load(open(f)) for f in sorted(glob.glob(f"{R}/fed2/attacks_A_f*_mlp_p3000_s*_xNumber.json"))]
-print("files", len(runs))
 def get(d, split, attack, agg):
     return next(r for r in d["runs"] if r["split"] == split and r["attack"] == attack and r["aggregator"] == agg)
-for split in ("iid", "sites", "sitesfam"):
-    for agg in ("fedavg", "median", "trimmed_mean"):
-        none = [get(d, split, "none", agg)["recall"]["Web"] for d in runs]
-        cs = [get(d, split, "cs20web", agg)["recall"]["Web"] for d in runs]
-        lf = [get(d, split, "lf20", agg)["macro_f1"] - get(d, split, "none", agg)["macro_f1"] for d in runs]
-        mi = [get(d, split, "cs20mirai", agg)["recall"]["Mirai"] for d in runs]
-        print(f"{split:9s} {agg:13s} Web none {ms(none)} | Web under suppression {ms(cs)} | label-flip dF1 {ms(lf)} | Mirai supp {np.mean(mi):.2f}")
-    # paired: robust beats fedavg on Web under suppression
-    for agg in ("median", "trimmed_mean"):
-        d_ = [get(d, split, "cs20web", agg)["recall"]["Web"] - get(d, split, "cs20web", "fedavg")["recall"]["Web"] for d in runs]
-        print(f"   {split} {agg} - fedavg, Web under suppression: mean {np.mean(d_):+.2f}, better in {sum(x > 0.02 for x in d_)}/{len(d_)}, worse in {sum(x < -0.02 for x in d_)}")
-print()
+for P2 in ("A", "B"):
+  runs = [json.load(open(f)) for f in sorted(glob.glob(f"{R}/fed2/attacks_{P2}_f*_mlp_p3000_s*_xNumber.json"))]
+  if not runs:
+    continue
+  print(f"== FED-2 attack grid, mlp_p3000, protocol {P2}, 5 folds x 3 seeds")
+  print("files", len(runs))
+  for split in ("iid", "sites", "sitesfam"):
+      for agg in ("fedavg", "median", "trimmed_mean"):
+          none = [get(d, split, "none", agg)["recall"]["Web"] for d in runs]
+          cs = [get(d, split, "cs20web", agg)["recall"]["Web"] for d in runs]
+          lf = [get(d, split, "lf20", agg)["macro_f1"] - get(d, split, "none", agg)["macro_f1"] for d in runs]
+          mi = [get(d, split, "cs20mirai", agg)["recall"]["Mirai"] for d in runs]
+          print(f"{split:9s} {agg:13s} Web none {ms(none)} | Web under suppression {ms(cs)} | label-flip dF1 {ms(lf)} | Mirai supp {np.mean(mi):.2f}")
+      # paired: robust beats fedavg on Web under suppression
+      for agg in ("median", "trimmed_mean"):
+          d_ = [get(d, split, "cs20web", agg)["recall"]["Web"] - get(d, split, "cs20web", "fedavg")["recall"]["Web"] for d in runs]
+          print(f"   {split} {agg} - fedavg, Web under suppression: mean {np.mean(d_):+.2f}, better in {sum(x > 0.02 for x in d_)}/{len(d_)}, worse in {sum(x < -0.02 for x in d_)}")
+  print()
 print("== FED-6 zero-attacker control, protocol A, 5 folds x 3 seeds")
 for model in ("mlp", "mlp_p3000"):
     fs = sorted(glob.glob(f"{R}/fed6/zero_attacker_A_f*_{model}_r100*_xNumber.json"))
@@ -59,8 +62,8 @@ for P in ("A", "B"):
             print(line)
 print()
 for P in ("A", "B"):
-    print(f"== FED-4 VQC against the matched 59-parameter MLP, lr 0.003, protocol {P}, 5 folds, seed 0")
-    fs = sorted(glob.glob(f"{R}/fed4_vqc/trial_{P}_f*_r100_xNumber_lr0.003.json"))
+    print(f"== FED-4 VQC against the matched 59-parameter MLP, lr 0.003, protocol {P}, 5 folds, every seed present")
+    fs = sorted(glob.glob(f"{R}/fed4_vqc/trial_{P}_f*_r100*_xNumber_lr0.003.json"))
     ds = [json.load(open(f)) for f in fs]
     print("files", len(ds))
     F = lambda r, m: r[m].get("macro_f1", r[m].get("macro_f1_mean"))

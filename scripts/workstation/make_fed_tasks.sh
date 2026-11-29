@@ -6,6 +6,7 @@
 #   PROTOCOLS="B" FOLDS="0 1" bash scripts/workstation/make_fed_tasks.sh
 #   LR=0.003 MODELS_FED2="" MODELS_FED6="" MODELS_FED4="mlp,vqc" bash scripts/workstation/make_fed_tasks.sh
 #                                   # FED-4 only, VQC with a tuned learning rate (an empty list means: none)
+#   SEEDS_FED4="1 2" ...             # FED-4 for more seeds (default: seed 0 only)
 #
 # Run from the repository root. Inputs come from experiments.fed6_zero_attacker.prepare_inputs: DATA-6 when
 # fqml/data/preprocess.py is in the checkout, the stand-in otherwise (file names get "_d6" with DATA-6).
@@ -14,6 +15,7 @@ set -euo pipefail
 PROTOCOLS=${PROTOCOLS:-"A B"}
 FOLDS=${FOLDS:-"0 1 2 3 4"}
 SEEDS=${SEEDS:-"0 1 2"}
+SEEDS_FED4=${SEEDS_FED4:-"0"}                   # FED-4 seeds (files of seed s > 0 end in _s<s>)
 MODELS_FED2=${MODELS_FED2-"mlp_p3000"}          # attack grid: models that learn the rare families
 MODELS_FED6=${MODELS_FED6-"mlp mlp_p3000"}      # zero-attacker control
 MODELS_FED4=${MODELS_FED4-"mlp_p3000,mlp"}      # federated vs local vs centralised (comma list: one job)
@@ -41,8 +43,11 @@ for p in $PROTOCOLS; do
     done
     [ -z "$MODELS_FED4" ] && continue
     mt=$([ "$MODELS_FED4" = "mlp,vqc" ] && echo "" || echo "_${MODELS_FED4//,/-}")
-    add "results/fed4/trial_${p}_f${f}_r100${mt}${tag}.json" \
-        "python -m experiments.fed4_trial --protocol $p --fold $f --rounds 100 --models $MODELS_FED4 --lr $LR"
+    for s in $SEEDS_FED4; do
+      st=$([ "$s" = 0 ] && echo "" || echo "_s$s")
+      add "results/fed4/trial_${p}_f${f}_r100${mt}${st}${tag}.json" \
+          "python -m experiments.fed4_trial --protocol $p --fold $f --seed $s --rounds 100 --models $MODELS_FED4 --lr $LR"
+    done
   done
 done
 echo "$(wc -l < "$OUT") tasks in $OUT; submit with: sbatch --array=0-$(( $(wc -l < "$OUT") - 1 ))%8 scripts/workstation/fed_grid.sbatch"
