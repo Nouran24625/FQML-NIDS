@@ -51,6 +51,15 @@ Under protocol B, where a type is missing from *every* site, detection is again 
 in 4 of 5 folds), and none with the 59-parameter model. Federation passes on what *some* site has seen; it does not
 create knowledge of attack types *no* site has seen.
 
+*[5 folds, seed 0, stand-in; lr 0.003, not yet tuned]* The variational quantum classifier (64 parameters) behaves the
+same way under federation as the MLP of its size. On the sites split, FedAvg gives a site the right family of attack
+types it never held in 55% of cases, against 30% alone; on whole-family sites, 45% against 0% (higher in all 5 folds
+each). It is not better than that MLP on any measure: macro-F1 is equal within 0.03, and detection at 1% false
+alarms is lower (centralised 58% against 66% under protocol A, 41% against 54% under protocol B). On whole-family
+sites, FedAvg of the quantum model is unstable: detection drops to 38% ± 16% across folds, while the MLP keeps 65%
+in every fold. At the default learning rate (0.01) the quantum model collapsed under protocol B (12%
+detected); the learning rate must be tuned per fold (D11 part 2), and the final numbers use the tuned value.
+
 ## 2. Threat model
 
 `docs/THREAT_MODEL.md` (SEC-1) fixes who attacks, what each attacker sees and what it can change. This chapter
@@ -128,7 +137,8 @@ the workstation for the 3,000-parameter MLP (0.002 for the 59-parameter one): sm
 between processors grow over 100 rounds of training. No single run is therefore used as evidence; every number in
 this chapter is a mean over folds and seeds, with its spread.
 
-*Still to add:* the attack grid under protocol B, and the VQC with a tuned learning rate.
+*Still to add:* the attack grid under protocol B, and the VQC at the tuned learning rate (section 1 has it at
+lr 0.003).
 
 ---
 

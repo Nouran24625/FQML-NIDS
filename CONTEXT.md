@@ -1,6 +1,6 @@
 # FQML-NIDS — Team context (read this first)
 
-**Last updated:** Wed 25 Nov 2026 · **Status covered up to:** Wed 25 Nov 2026, evening (all Phase 1 work so far on `main`, INTERFACES 2.4.0; university workstation set up and checked; federated grid over 5 folds and 3 seeds)
+**Last updated:** Sun 29 Nov 2026 · **Status covered up to:** Sun 29 Nov 2026 (EVAL-1 metrics module on `main`, #52; federated VQC at lr 0.003 over 5 folds; INTERFACES 2.4.0)
 **Rule:** this file is the single source of truth for project status. Whoever finishes a work session that changes status, a decision or a deadline updates it in the same pull request (see "How to keep this file current" at the end). Details live in the files linked from each section.
 
 ---
@@ -45,21 +45,22 @@ FQML-NIDS is an E-JUST graduation project (Sep 2026 – Jun 2027): a **leakage-a
 - **Plans:** "FQML-NIDS Phase 1 Plan v3 — Whole Team" and the four personal v3 plans (Nouran, Ganna, Kareem, Sheghaf). Older v1/v2 plans are kept for history only.
 - **Longer records** (in the `claude/` notes): Design changes 16 Nov · Phase 0 amendments 16 Nov · Checkpoint 1 results 18 Nov (corrected 24 Nov) · Phase 1 plan v3 (18 Nov) · Q-1 results 21 Nov · GitHub status and branch fix 24 Nov · Phase headers (whole-project roadmap).
 
-## 4. Where we are (as of Tue 24 Nov, evening)
+## 4. Where we are (as of Sun 29 Nov)
 
 **Phase 0: closed.** Docker/CI/MLflow, PyTorch VQC simulator, batched FedAvg (matches sequential on real data 8/8), per-sample gradients, circuit v2 (0 dead parameters), CNOT chain mapping to IBM Heron and Tuna-17 with 0 extra gates. Phase 0 amendments merged as PR #16 (17 Nov).
 
 **Phase 1: running Thu 19 Nov → Gate 1 Fri 18 Dec 2026** (spare days 21–24 Dec). SYNC-1 (19 Nov) accepted D8, D8a, D9, D11 part 1 and D17 (all four). Integrator and Scribe for this month: not recorded yet — whoever knows, add them here.
 
-**Branches (25 Nov): everything is on `main`.** #19, #38, #39, #41 and #21 brought the Checkpoint 1 chain, the rescued federated work (#27, #28, #32, #34) and Q-1 to `main`; #43, #46, #47 and #48 followed on 25 Nov; old branches are being deleted. Open (25 Nov): #44 live federation demo, #45 PREREG_MIA amendment, #49 attacks chapter draft, #50 federated grid results (Kareem). A commit pushed to a branch whose PR was already merged does not reach `main` (it happened again on 25 Nov with #43 → #46): check `gh pr view <n> --json state` before pushing more to a branch. **Rules from the 24 Nov clean-up:** every new PR targets `main`; before clicking Merge, check that the PR's base branch is not already merged (if it is, change the base first); merge with "Create a merge commit", never squash or rebase; after a merge that changes `requirements/lock.txt`, everyone rebuilds Docker and runs the tests (H-3).
+**Branches (25 Nov): everything is on `main`.** #19, #38, #39, #41 and #21 brought the Checkpoint 1 chain, the rescued federated work (#27, #28, #32, #34) and Q-1 to `main`; #43–#49 and #51 followed on 25–26 Nov and #52 (EVAL-1) on 28 Nov; old branches are being deleted. Open (29 Nov): the federated grid results with the VQC runs (Kareem; branch `fed/vqc-grid`, replaces #50, which predates #49 and #52). A commit pushed to a branch whose PR was already merged does not reach `main` (it happened again on 25 Nov with #43 → #46): check `gh pr view <n> --json state` before pushing more to a branch. **Rules from the 24 Nov clean-up:** every new PR targets `main`; before clicking Merge, check that the PR's base branch is not already merged (if it is, change the base first); merge with "Create a merge commit", never squash or rebase; after a merge that changes `requirements/lock.txt`, everyone rebuilds Docker and runs the tests (H-3).
 
 **Done:**
 - Data: DATA-2 cleaner v1 (D8), DATA-3 folds A and B (D8a), DATA-5 Checkpoint 1, DATA-4 quality report + DATA-1b (Ganna, #33), the `Number` check (24 Nov).
+- Infrastructure (Sheghaf): EVAL-1 shared metrics module `fqml/eval/metrics.py` with tests (#52, 28 Nov); the federated loop calls it automatically (`fqml.fl.batched.evaluate`).
 - Models and privacy (Nouran): Q-1 finite shots (#21, INTERFACES 2.4.0) and its batch-256 re-run; Q-2; EXP-1 final pre-registration (#20); D11 part 2 with committed tuning trials (#22); DATA-6 spec and EVAL-2 spec, Q-1b note, LEARN-1 notebook (#36); Q-3 RFF model, CLS-1 model factory, PRIV-2 DP-SGD (#37); PRIV-3 checks 1–3 (#39: Opacus equivalence and per-sample gradients in CI, one-run canary audit; real-data run `python -m experiments.priv3_checks`); WRITE outline of the AI/QML chapter (#40).
-- Federated and security (Kareem): H-8 scope (#26), SEC-1 + FED-2 (#24), FED-1/3/7 (#25, INTERFACES 2.2.0), FED-4, FED-5 (D12), FED-6 (INTERFACES 2.3.0) and the attack grid (rescued via #38, on `main` since #41), PRIV-5 (#29), ABS-1 (#30), attacks chapter outline (#31); H-3 passed (358 tests, PQ smoke, 25 Nov); federated runs without `Number` (#43); protocol B and every federated model from the E0 factory (#43, #46); DATA-6 switch, `--lr`, Slurm grid scripts, PRIV-5 federated canary audit (#48); university workstation set up (#47); PREREG_MIA amended to the PRIV-3 audit (#45, open); federated grid over 5 folds and 3 seeds (#50, open); live demo with RFF and 1,024-shot VQC scoring (#44, open); chapter sections 1–4 drafted (#49, open).
+- Federated and security (Kareem): H-8 scope (#26), SEC-1 + FED-2 (#24), FED-1/3/7 (#25, INTERFACES 2.2.0), FED-4, FED-5 (D12), FED-6 (INTERFACES 2.3.0) and the attack grid (rescued via #38, on `main` since #41), PRIV-5 (#29), ABS-1 (#30), attacks chapter outline (#31); H-3 passed (358 tests, PQ smoke, 25 Nov); federated runs without `Number` (#43); protocol B and every federated model from the E0 factory (#43, #46); DATA-6 switch, `--lr`, Slurm grid scripts, PRIV-5 federated canary audit (#48); university workstation set up (#47); PREREG_MIA amended to the PRIV-3 audit (#45); live demo with RFF and 1,024-shot VQC scoring (#44); chapter sections 1–4 drafted (#49); federated grid over 5 folds and 3 seeds, plus the VQC at lr 0.003 over 5 folds under protocols A and B, and EVAL-1 scores in every arm of FED-4 (open PR).
 - Team: CONTEXT.md and CLAUDE.md (#23); H-1, H-2.
 
-**Not started on GitHub (25 Nov, evening):** D14 (Sheghaf, was due 23 Nov), **H-10 training loop and EVAL-1 metrics (Sheghaf, were due Wed 25)**, **EXP-0 runner and EVAL-3 (Sheghaf, Fri 27)**, **DATA-6 build (Ganna, Fri 27)**, DATA-8a and IAT-DOC (Ganna, Fri 27). Everything left on Nouran's list (tuning, first pass, PRIV-4, E0 report) waits for H-10, EVAL-1, EXP-0 and DATA-6.
+**Not on GitHub yet (29 Nov), all past due:** D14 (Sheghaf, 23 Nov), **H-10 training loop (Sheghaf, Wed 25; branch `train/fit` exists, no commits)**, **EXP-0 runner and EVAL-3 (Sheghaf, Fri 27)**, **DATA-6 build (Ganna, Fri 27)**, DATA-8a, D16 and IAT-DOC (Ganna, Fri 27). Everything left on Nouran's list (tuning, first pass, PRIV-4, E0 report) and Kareem's FED-1/FED-4 finals wait for H-10, EXP-0 and DATA-6. SYNC-2 (Thu 26) outcomes are not recorded here yet.
 
 ## 5. Key results so far
 
@@ -74,7 +75,7 @@ FQML-NIDS is an E-JUST graduation project (Sep 2026 – Jun 2027): a **leakage-a
 - Robust aggregation stops Web suppression on IID sites in 15/15 runs (Web recall: FedAvg 0.12, median 0.39, trimmed mean 0.29) and fails on the sites split (0.07 / 0.10 / 0.08), where each site holds different attack types.
 - Median costs detection with no attacker on whole-family sites (lower than FedAvg in 21/30 runs), none on IID sites (0/30).
 - Protocol A: federation names the family of attack types a site never held in 5/5 folds (3,000-parameter MLP 0.53 against 0.35 alone; whole-family sites 0.38 against 0.00); detection is the same federated or alone. Protocol B (types no site held): the family gain is small and inconsistent (0.45 against 0.39, 4/5 folds).
-- The VQC collapses at the fixed lr 0.01 (protocol B, centralised: 12% of attacks caught at 1% FPR; 40% at lr 0.003): its learning rate must be tuned (D11 part 2). VQC federated runs at lr 0.003 are on the workstation.
+- **VQC (64 parameters) against the matched 59-parameter MLP, lr 0.003, 5 folds, protocols A and B (§0b):** the protocol B collapse at lr 0.01 is gone (centralised 0.12 → 0.41 ± 0.13 caught at 1% FPR), so its learning rate must be tuned (D11 part 2). Macro-F1 equals the MLP's (within 0.03); detection at 1% FPR is lower (centralised 0.58 vs 0.66 protocol A, 0.41 vs 0.54 protocol B). Federation helps it name never-held types as it does the MLP (sites 0.55 vs 0.30 alone, 5/5 folds). FedAvg of the VQC is unstable on whole-family sites (detection 0.38 ± 0.16 vs MLP 0.65). No quantum advantage on any measure.
 - The same run and seed differ by up to 0.06 macro-F1 between laptop and workstation (3,000-parameter MLP): only means over folds and seeds are claims.
 
 **Q-1 (shots, 21 and 24 Nov):** at batch 64 a shot-trained step costs the same as exact on a T4; at batch 256 (the E0 batch) about 3×. Gradient RMS error at 1,024 shots: ~16–21% for `vqc`. Shot noise vs DP noise: equal at S* = κB/(σ²C²) (κ = 1.31 `vqc`, 0.75 `vqc_lin`, 0.66 `vqc_noent`); at B = 256, C = 1, σ = 1 and 1,024 shots, DP noise dominates (shot noise adds ~15% to the noise std for `vqc`). Gradient norms are from synthetic inputs; re-measure after DATA-6.
@@ -99,10 +100,10 @@ FQML-NIDS is an E-JUST graduation project (Sep 2026 – Jun 2027): a **leakage-a
 
 | Date | What | Owner |
 |---|---|---|
-| **Now** | **H-3: everyone rebuilds Docker from `main` and runs the tests** (the lock file changed; Kareem done 25 Nov); review and merge #44, #45, #49, #50; delete merged branches | All |
-| Wed 25 Nov | **H-10 training loop and EVAL-1 metrics module** (from the specs) | Sheghaf |
+| **Now** | **H-3: everyone rebuilds Docker from `main` and runs the tests** (the lock file changed; Kareem done 25 Nov); review and merge the federated grid PR (replaces #50); delete merged branches | All |
+| Wed 25 Nov | **H-10 training loop** (overdue); EVAL-1 metrics module done (#52, 28 Nov) | Sheghaf |
 | Wed 25 Nov | E5 confirmed | Sheghaf (with Nouran) |
-| Thu 26 Nov | SYNC-2: approve the D9 addition (`Number`), D11 part 2, D13, E5; record Integrator and Scribe | All |
+| Thu 26 Nov | SYNC-2: approve the D9 addition (`Number`), D11 part 2, D13, E5; record Integrator and Scribe (outcomes to be written into `docs/DECISIONS.md` and here) | All |
 | Fri 27 Nov | **DATA-6 build** from the spec; DATA-8a (CICIoMT2024 fingerprint); IAT-DOC | Ganna |
 | Fri 27 Nov | **EXP-0 runner**; EVAL-3 result files; D14 (overdue) | Sheghaf |
 | Fri 27 Nov | D16 (do CICIoMT2024 columns match?) | Ganna |
@@ -115,7 +116,7 @@ FQML-NIDS is an E-JUST graduation project (Sep 2026 – Jun 2027): a **leakage-a
 | Thu 17 Dec | Gate 1 dry run | All |
 | Fri 18 Dec | **Gate 1; E0 report** (Nouran); D10 | All |
 
-**Gate 1 must-pass (status 24 Nov):** 1 fold manifests — accepted, on `data/checkpoint1` · 2 quality report — done (DATA-4) · 3 Checkpoint 1 — done, D9 and D17 accepted (`Number` addition pending) · 4 CICIoMT2024 — open · 5 E0 protocol A — open (needs runner) · 6 E0 protocol B — open · 7 metrics module and runner — specs done, build not started · 8 DP-SGD checks — code and tests done (check 2 in CI); real-data run after DATA-6.
+**Gate 1 must-pass (status 24 Nov):** 1 fold manifests — accepted, on `data/checkpoint1` · 2 quality report — done (DATA-4) · 3 Checkpoint 1 — done, D9 and D17 accepted (`Number` addition pending) · 4 CICIoMT2024 — open · 5 E0 protocol A — open (needs runner) · 6 E0 protocol B — open · 7 metrics module and runner — metrics module done (#52), runner not started · 8 DP-SGD checks — code and tests done (check 2 in CI); real-data run after DATA-6.
 
 ## 8. How to keep this file current
 

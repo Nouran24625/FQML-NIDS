@@ -1,0 +1,933 @@
+{
+ "task": "FED-4 federated trial run (pipeline check)",
+ "protocol": "B",
+ "fold": 2,
+ "cap": 5000,
+ "val_cap": 1000,
+ "rounds": 100,
+ "local_steps": 50,
+ "seed": 0,
+ "families": [
+  "Benign",
+  "DDoS",
+  "DoS",
+  "Recon",
+  "Web",
+  "BruteForce",
+  "Spoofing",
+  "Mirai"
+ ],
+ "exclude": [
+  "IAT",
+  "Number"
+ ],
+ "lr": 0.003,
+ "features": [
+  "Header_Length",
+  "Rate",
+  "ack_flag_number",
+  "ack_count",
+  "Tot sum",
+  "Max",
+  "AVG",
+  "Tot size"
+ ],
+ "features_source": "stand-in (DATA-6 pending)",
+ "eval1": false,
+ "runs": [
+  {
+   "model": "mlp",
+   "params": 59,
+   "split": "iid",
+   "n_clients": 50,
+   "clients_per_round": 20,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 1.3877787807814457e-16,
+    "max_logit_diff": 4.440892098500626e-16,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.1686397966575255,
+    "recall": {
+     "Benign": 0.0,
+     "DDoS": 0.5075,
+     "DoS": 0.045,
+     "Recon": 0.285,
+     "Web": 0.853,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.0
+    },
+    "attack_recall_at_1pct_fpr": 0.536,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.6394,
+      "min": 0.6394,
+      "max": 0.6394
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.4395999999999999,
+      "min": 0.4395999999999999,
+      "max": 0.4395999999999999
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.6394,
+      "min": 0.6394,
+      "max": 0.6394
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.4395999999999999,
+      "min": 0.4395999999999999,
+      "max": 0.4395999999999999
+     },
+     "nowhere_types": [
+      "DDoS-PSHACK_Flood",
+      "DDoS-UDP_Fragmentation",
+      "DoS-HTTP_Flood",
+      "Recon-PortScan",
+      "XSS"
+     ]
+    },
+    "seconds": 7.5789881880627945
+   },
+   "local": {
+    "macro_f1_mean": 0.16265388476940046,
+    "macro_f1_min": 0.1285751060279591,
+    "macro_f1_max": 0.24062794145799812,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.636488,
+      "min": 0.6214000000000001,
+      "max": 0.6502000000000001
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.42038000000000003,
+      "min": 0.3146,
+      "max": 0.4614000000000001
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.636488,
+      "min": 0.6214000000000001,
+      "max": 0.6502000000000001
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.42038000000000003,
+      "min": 0.3146,
+      "max": 0.4614000000000001
+     },
+     "nowhere_types": [
+      "DDoS-PSHACK_Flood",
+      "DDoS-UDP_Fragmentation",
+      "DoS-HTTP_Flood",
+      "Recon-PortScan",
+      "XSS"
+     ]
+    },
+    "seconds": 9.765875253011473
+   },
+   "central": {
+    "macro_f1": 0.169433747034445,
+    "recall": {
+     "Benign": 0.0,
+     "DDoS": 0.5075,
+     "DoS": 0.046,
+     "Recon": 0.302,
+     "Web": 0.82,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.0
+    },
+    "attack_recall_at_1pct_fpr": 0.5333333333333333,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.6372,
+      "min": 0.6372,
+      "max": 0.6372
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.4365999999999999,
+      "min": 0.4366,
+      "max": 0.4366
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.6372,
+      "min": 0.6372,
+      "max": 0.6372
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.4365999999999999,
+      "min": 0.4366,
+      "max": 0.4366
+     },
+     "nowhere_types": [
+      "DDoS-PSHACK_Flood",
+      "DDoS-UDP_Fragmentation",
+      "DoS-HTTP_Flood",
+      "Recon-PortScan",
+      "XSS"
+     ]
+    },
+    "seconds": 5.655857107019983
+   }
+  },
+  {
+   "model": "mlp",
+   "params": 59,
+   "split": "sites",
+   "n_clients": 10,
+   "clients_per_round": 10,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 1.1102230246251565e-16,
+    "max_logit_diff": 4.440892098500626e-16,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.16336889323315576,
+    "recall": {
+     "Benign": 0.0,
+     "DDoS": 0.5085,
+     "DoS": 0.0,
+     "Recon": 0.267,
+     "Web": 0.886,
+     "BruteForce": 0.003,
+     "Spoofing": 0.0,
+     "Mirai": 0.0
+    },
+    "attack_recall_at_1pct_fpr": 0.5338333333333334,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5845166666666668,
+      "min": 0.5338333333333334,
+      "max": 0.6352
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.3980833333333333,
+      "min": 0.3621666666666667,
+      "max": 0.434
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.6352,
+      "min": 0.6352,
+      "max": 0.6352
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.434,
+      "min": 0.434,
+      "max": 0.434
+     },
+     "nowhere_types": [
+      "DDoS-PSHACK_Flood",
+      "DDoS-UDP_Fragmentation",
+      "DoS-HTTP_Flood",
+      "Recon-PortScan",
+      "XSS"
+     ]
+    },
+    "seconds": 6.883810136001557
+   },
+   "local": {
+    "macro_f1_mean": 0.15505560178113453,
+    "macro_f1_min": 0.11073202963546694,
+    "macro_f1_max": 0.2129599015145367,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5797033333333333,
+      "min": 0.47500000000000003,
+      "max": 0.65
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.2911533333333333,
+      "min": 0.12280000000000002,
+      "max": 0.4991666666666667
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.63,
+      "min": 0.5658000000000001,
+      "max": 0.65
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.32392,
+      "min": 0.12280000000000002,
+      "max": 0.599
+     },
+     "nowhere_types": [
+      "DDoS-PSHACK_Flood",
+      "DDoS-UDP_Fragmentation",
+      "DoS-HTTP_Flood",
+      "Recon-PortScan",
+      "XSS"
+     ]
+    },
+    "seconds": 6.489862839109264
+   },
+   "central": {
+    "macro_f1": 0.169433747034445,
+    "recall": {
+     "Benign": 0.0,
+     "DDoS": 0.5075,
+     "DoS": 0.046,
+     "Recon": 0.302,
+     "Web": 0.82,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.0
+    },
+    "attack_recall_at_1pct_fpr": 0.5333333333333333,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5852666666666666,
+      "min": 0.5333333333333333,
+      "max": 0.6372
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.40021666666666667,
+      "min": 0.3638333333333333,
+      "max": 0.4366
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.6372,
+      "min": 0.6372,
+      "max": 0.6372
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.4366,
+      "min": 0.4366,
+      "max": 0.4366
+     },
+     "nowhere_types": [
+      "DDoS-PSHACK_Flood",
+      "DDoS-UDP_Fragmentation",
+      "DoS-HTTP_Flood",
+      "Recon-PortScan",
+      "XSS"
+     ]
+    },
+    "seconds": 5.616246719029732
+   }
+  },
+  {
+   "model": "mlp",
+   "params": 59,
+   "split": "sitesfam",
+   "n_clients": 10,
+   "clients_per_round": 10,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 1.1102230246251565e-16,
+    "max_logit_diff": 1.3322676295501878e-15,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.11492838391036335,
+    "recall": {
+     "Benign": 0.0,
+     "DDoS": 0.508,
+     "DoS": 0.0,
+     "Recon": 0.0,
+     "Web": 0.0,
+     "BruteForce": 0.972,
+     "Spoofing": 0.0,
+     "Mirai": 0.0
+    },
+    "attack_recall_at_1pct_fpr": 0.5378333333333334,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5891166666666665,
+      "min": 0.5378333333333333,
+      "max": 0.6404
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.26726666666666665,
+      "min": 0.2032,
+      "max": 0.3313333333333333
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.6403999999999999,
+      "min": 0.6404,
+      "max": 0.6404
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.2032,
+      "min": 0.2032,
+      "max": 0.2032
+     },
+     "nowhere_types": [
+      "DDoS-PSHACK_Flood",
+      "DDoS-UDP_Fragmentation",
+      "DoS-HTTP_Flood",
+      "Recon-PortScan",
+      "XSS"
+     ]
+    },
+    "seconds": 6.838259038049728
+   },
+   "local": {
+    "macro_f1_mean": 0.11982831520665593,
+    "macro_f1_min": 0.04201929587000677,
+    "macro_f1_max": 0.19617042760366352,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5384300000000001,
+      "min": 0.3283333333333333,
+      "max": 0.644
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.22542,
+      "min": 0.14983333333333335,
+      "max": 0.4766666666666666
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5843,
+      "min": 0.387,
+      "max": 0.644
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.25064,
+      "min": 0.17980000000000002,
+      "max": 0.572
+     },
+     "nowhere_types": [
+      "DDoS-PSHACK_Flood",
+      "DDoS-UDP_Fragmentation",
+      "DoS-HTTP_Flood",
+      "Recon-PortScan",
+      "XSS"
+     ]
+    },
+    "seconds": 6.46210694196634
+   },
+   "central": {
+    "macro_f1": 0.169433747034445,
+    "recall": {
+     "Benign": 0.0,
+     "DDoS": 0.5075,
+     "DoS": 0.046,
+     "Recon": 0.302,
+     "Web": 0.82,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.0
+    },
+    "attack_recall_at_1pct_fpr": 0.5333333333333333,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5852666666666666,
+      "min": 0.5333333333333333,
+      "max": 0.6372
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.40021666666666667,
+      "min": 0.3638333333333333,
+      "max": 0.4366
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.6372,
+      "min": 0.6372,
+      "max": 0.6372
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.4366,
+      "min": 0.4366,
+      "max": 0.4366
+     },
+     "nowhere_types": [
+      "DDoS-PSHACK_Flood",
+      "DDoS-UDP_Fragmentation",
+      "DoS-HTTP_Flood",
+      "Recon-PortScan",
+      "XSS"
+     ]
+    },
+    "seconds": 5.582420376944356
+   }
+  },
+  {
+   "model": "vqc",
+   "params": 64,
+   "split": "iid",
+   "n_clients": 50,
+   "clients_per_round": 20,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 0.0,
+    "max_logit_diff": 0.0,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.09666023909322063,
+    "recall": {
+     "Benign": 0.072,
+     "DDoS": 0.079,
+     "DoS": 0.003,
+     "Recon": 0.389,
+     "Web": 0.343,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.0
+    },
+    "attack_recall_at_1pct_fpr": 0.3416666666666667,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.4020000000000001,
+      "min": 0.402,
+      "max": 0.402
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.17859999999999998,
+      "min": 0.1786,
+      "max": 0.1786
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.4020000000000001,
+      "min": 0.402,
+      "max": 0.402
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.17859999999999998,
+      "min": 0.1786,
+      "max": 0.1786
+     },
+     "nowhere_types": [
+      "DDoS-PSHACK_Flood",
+      "DDoS-UDP_Fragmentation",
+      "DoS-HTTP_Flood",
+      "Recon-PortScan",
+      "XSS"
+     ]
+    },
+    "seconds": 1495.236450370052
+   },
+   "local": {
+    "macro_f1_mean": 0.10154670214446215,
+    "macro_f1_min": 0.06971789296589051,
+    "macro_f1_max": 0.1758935652411182,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.393888,
+      "min": 0.16439999999999996,
+      "max": 0.5720000000000001
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.20124800000000004,
+      "min": 0.13720000000000002,
+      "max": 0.3984
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.393888,
+      "min": 0.16439999999999996,
+      "max": 0.5720000000000001
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.20124800000000004,
+      "min": 0.13720000000000002,
+      "max": 0.3984
+     },
+     "nowhere_types": [
+      "DDoS-PSHACK_Flood",
+      "DDoS-UDP_Fragmentation",
+      "DoS-HTTP_Flood",
+      "Recon-PortScan",
+      "XSS"
+     ]
+    },
+    "seconds": 3946.550456510042
+   },
+   "central": {
+    "macro_f1": 0.08065099980011789,
+    "recall": {
+     "Benign": 0.002,
+     "DDoS": 0.112,
+     "DoS": 0.005,
+     "Recon": 0.391,
+     "Web": 0.367,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.0
+    },
+    "attack_recall_at_1pct_fpr": 0.3453333333333333,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.40619999999999995,
+      "min": 0.4062,
+      "max": 0.4062
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.1974,
+      "min": 0.1974,
+      "max": 0.1974
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.40619999999999995,
+      "min": 0.4062,
+      "max": 0.4062
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.1974,
+      "min": 0.1974,
+      "max": 0.1974
+     },
+     "nowhere_types": [
+      "DDoS-PSHACK_Flood",
+      "DDoS-UDP_Fragmentation",
+      "DoS-HTTP_Flood",
+      "Recon-PortScan",
+      "XSS"
+     ]
+    },
+    "seconds": 143.08733393391594
+   }
+  },
+  {
+   "model": "vqc",
+   "params": 64,
+   "split": "sites",
+   "n_clients": 10,
+   "clients_per_round": 10,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 0.0,
+    "max_logit_diff": 0.0,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.17995015028097344,
+    "recall": {
+     "Benign": 0.314,
+     "DDoS": 0.4955,
+     "DoS": 0.003,
+     "Recon": 0.199,
+     "Web": 0.508,
+     "BruteForce": 0.006,
+     "Spoofing": 0.0,
+     "Mirai": 0.0
+    },
+    "attack_recall_at_1pct_fpr": 0.42083333333333334,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.45891666666666675,
+      "min": 0.4208333333333334,
+      "max": 0.49700000000000005
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.31235,
+      "min": 0.28450000000000003,
+      "max": 0.3402
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.49700000000000005,
+      "min": 0.49700000000000005,
+      "max": 0.49700000000000005
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.34019999999999995,
+      "min": 0.3402,
+      "max": 0.3402
+     },
+     "nowhere_types": [
+      "DDoS-PSHACK_Flood",
+      "DDoS-UDP_Fragmentation",
+      "DoS-HTTP_Flood",
+      "Recon-PortScan",
+      "XSS"
+     ]
+    },
+    "seconds": 767.56872878992
+   },
+   "local": {
+    "macro_f1_mean": 0.14421476995462096,
+    "macro_f1_min": 0.055294610840018264,
+    "macro_f1_max": 0.2352497452922772,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.3203266666666667,
+      "min": 0.101,
+      "max": 0.5738000000000001
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.2721633333333333,
+      "min": 0.0238,
+      "max": 0.48633333333333334
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.35024,
+      "min": 0.101,
+      "max": 0.5738000000000001
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.30372000000000005,
+      "min": 0.0238,
+      "max": 0.5836
+     },
+     "nowhere_types": [
+      "DDoS-PSHACK_Flood",
+      "DDoS-UDP_Fragmentation",
+      "DoS-HTTP_Flood",
+      "Recon-PortScan",
+      "XSS"
+     ]
+    },
+    "seconds": 738.6622014599852
+   },
+   "central": {
+    "macro_f1": 0.08065099980011789,
+    "recall": {
+     "Benign": 0.002,
+     "DDoS": 0.112,
+     "DoS": 0.005,
+     "Recon": 0.391,
+     "Web": 0.367,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.0
+    },
+    "attack_recall_at_1pct_fpr": 0.3453333333333333,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.3757666666666667,
+      "min": 0.3453333333333333,
+      "max": 0.4062
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.18095,
+      "min": 0.1645,
+      "max": 0.1974
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.4062,
+      "min": 0.4062,
+      "max": 0.4062
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.1974,
+      "min": 0.1974,
+      "max": 0.1974
+     },
+     "nowhere_types": [
+      "DDoS-PSHACK_Flood",
+      "DDoS-UDP_Fragmentation",
+      "DoS-HTTP_Flood",
+      "Recon-PortScan",
+      "XSS"
+     ]
+    },
+    "seconds": 137.89572561602108
+   }
+  },
+  {
+   "model": "vqc",
+   "params": 64,
+   "split": "sitesfam",
+   "n_clients": 10,
+   "clients_per_round": 10,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 0.0,
+    "max_logit_diff": 0.0,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.094031330760904,
+    "recall": {
+     "Benign": 0.191,
+     "DDoS": 0.1085,
+     "DoS": 0.0,
+     "Recon": 0.013,
+     "Web": 0.0,
+     "BruteForce": 0.569,
+     "Spoofing": 0.0,
+     "Mirai": 0.0
+    },
+    "attack_recall_at_1pct_fpr": 0.3368333333333333,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.36991666666666667,
+      "min": 0.3368333333333333,
+      "max": 0.403
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.08958333333333335,
+      "min": 0.046000000000000006,
+      "max": 0.13316666666666668
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.403,
+      "min": 0.403,
+      "max": 0.403
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.046,
+      "min": 0.046000000000000006,
+      "max": 0.046000000000000006
+     },
+     "nowhere_types": [
+      "DDoS-PSHACK_Flood",
+      "DDoS-UDP_Fragmentation",
+      "DoS-HTTP_Flood",
+      "Recon-PortScan",
+      "XSS"
+     ]
+    },
+    "seconds": 770.3555149200838
+   },
+   "local": {
+    "macro_f1_mean": 0.11812003108440786,
+    "macro_f1_min": 0.038417524930521495,
+    "macro_f1_max": 0.22456121864645967,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.25995,
+      "min": 0.0112,
+      "max": 0.5795999999999999
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.20563666666666663,
+      "min": 0.0206,
+      "max": 0.3548
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.28118,
+      "min": 0.0112,
+      "max": 0.5795999999999999
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.22772,
+      "min": 0.0206,
+      "max": 0.3738
+     },
+     "nowhere_types": [
+      "DDoS-PSHACK_Flood",
+      "DDoS-UDP_Fragmentation",
+      "DoS-HTTP_Flood",
+      "Recon-PortScan",
+      "XSS"
+     ]
+    },
+    "seconds": 764.9345601669047
+   },
+   "central": {
+    "macro_f1": 0.08065099980011789,
+    "recall": {
+     "Benign": 0.002,
+     "DDoS": 0.112,
+     "DoS": 0.005,
+     "Recon": 0.391,
+     "Web": 0.367,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.0
+    },
+    "attack_recall_at_1pct_fpr": 0.3453333333333333,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.3757666666666667,
+      "min": 0.3453333333333333,
+      "max": 0.4062
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.18095,
+      "min": 0.1645,
+      "max": 0.1974
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.4062,
+      "min": 0.4062,
+      "max": 0.4062
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.1974,
+      "min": 0.1974,
+      "max": 0.1974
+     },
+     "nowhere_types": [
+      "DDoS-PSHACK_Flood",
+      "DDoS-UDP_Fragmentation",
+      "DoS-HTTP_Flood",
+      "Recon-PortScan",
+      "XSS"
+     ]
+    },
+    "seconds": 139.22692073893268
+   }
+  }
+ ]
+}

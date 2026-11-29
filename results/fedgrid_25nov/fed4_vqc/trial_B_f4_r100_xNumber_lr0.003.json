@@ -1,0 +1,1005 @@
+{
+ "task": "FED-4 federated trial run (pipeline check)",
+ "protocol": "B",
+ "fold": 4,
+ "cap": 5000,
+ "val_cap": 1000,
+ "rounds": 100,
+ "local_steps": 50,
+ "seed": 0,
+ "families": [
+  "Benign",
+  "DDoS",
+  "DoS",
+  "Recon",
+  "Web",
+  "BruteForce",
+  "Spoofing",
+  "Mirai"
+ ],
+ "exclude": [
+  "IAT",
+  "Number"
+ ],
+ "lr": 0.003,
+ "features": [
+  "Header_Length",
+  "ack_flag_number",
+  "ack_count",
+  "TCP",
+  "Tot sum",
+  "Max",
+  "AVG",
+  "Tot size"
+ ],
+ "features_source": "stand-in (DATA-6 pending)",
+ "eval1": false,
+ "runs": [
+  {
+   "model": "mlp",
+   "params": 59,
+   "split": "iid",
+   "n_clients": 50,
+   "clients_per_round": 20,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 1.1102230246251565e-16,
+    "max_logit_diff": 6.661338147750939e-16,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.34591003059717584,
+    "recall": {
+     "Benign": 0.319,
+     "DDoS": 0.463,
+     "DoS": 0.01,
+     "Recon": 0.28,
+     "Web": 0.5785,
+     "BruteForce": 0.0,
+     "Spoofing": 0.257,
+     "Mirai": 0.972
+    },
+    "attack_recall_at_1pct_fpr": 0.5424,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.595888888888889,
+      "min": 0.5958888888888889,
+      "max": 0.5958888888888889
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.45166666666666677,
+      "min": 0.4516666666666667,
+      "max": 0.4516666666666667
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.595888888888889,
+      "min": 0.5958888888888889,
+      "max": 0.5958888888888889
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.45166666666666677,
+      "min": 0.4516666666666667,
+      "max": 0.4516666666666667
+     },
+     "nowhere_types": [
+      "BrowserHijacking",
+      "DDoS-HTTP_Flood",
+      "DDoS-ICMP_Flood",
+      "DDoS-RSTFINFlood",
+      "DoS-UDP_Flood",
+      "MITM-ArpSpoofing",
+      "Mirai-greeth_flood",
+      "Uploading_Attack",
+      "VulnerabilityScan"
+     ]
+    },
+    "seconds": 9.20357413997408
+   },
+   "local": {
+    "macro_f1_mean": 0.3273075320467025,
+    "macro_f1_min": 0.23221393929718404,
+    "macro_f1_max": 0.37320236564393916,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.5831688888888888,
+      "min": 0.37177777777777776,
+      "max": 0.6012222222222223
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.43734222222222224,
+      "min": 0.3102222222222222,
+      "max": 0.5997777777777777
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.5831688888888888,
+      "min": 0.37177777777777776,
+      "max": 0.6012222222222223
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.43734222222222224,
+      "min": 0.3102222222222222,
+      "max": 0.5997777777777777
+     },
+     "nowhere_types": [
+      "BrowserHijacking",
+      "DDoS-HTTP_Flood",
+      "DDoS-ICMP_Flood",
+      "DDoS-RSTFINFlood",
+      "DoS-UDP_Flood",
+      "MITM-ArpSpoofing",
+      "Mirai-greeth_flood",
+      "Uploading_Attack",
+      "VulnerabilityScan"
+     ]
+    },
+    "seconds": 12.15982239600271
+   },
+   "central": {
+    "macro_f1": 0.311888415240549,
+    "recall": {
+     "Benign": 0.299,
+     "DDoS": 0.4686666666666667,
+     "DoS": 0.007,
+     "Recon": 0.208,
+     "Web": 0.701,
+     "BruteForce": 0.0,
+     "Spoofing": 0.043,
+     "Mirai": 0.973
+    },
+    "attack_recall_at_1pct_fpr": 0.5379,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.5910000000000001,
+      "min": 0.591,
+      "max": 0.591
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.4487777777777778,
+      "min": 0.4487777777777777,
+      "max": 0.4487777777777777
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.5910000000000001,
+      "min": 0.591,
+      "max": 0.591
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.4487777777777778,
+      "min": 0.4487777777777777,
+      "max": 0.4487777777777777
+     },
+     "nowhere_types": [
+      "BrowserHijacking",
+      "DDoS-HTTP_Flood",
+      "DDoS-ICMP_Flood",
+      "DDoS-RSTFINFlood",
+      "DoS-UDP_Flood",
+      "MITM-ArpSpoofing",
+      "Mirai-greeth_flood",
+      "Uploading_Attack",
+      "VulnerabilityScan"
+     ]
+    },
+    "seconds": 6.071852972032502
+   }
+  },
+  {
+   "model": "mlp",
+   "params": 59,
+   "split": "sites",
+   "n_clients": 10,
+   "clients_per_round": 10,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 5.551115123125783e-17,
+    "max_logit_diff": 8.881784197001252e-16,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.3103999831434993,
+    "recall": {
+     "Benign": 0.701,
+     "DDoS": 0.5743333333333334,
+     "DoS": 0.011,
+     "Recon": 0.116,
+     "Web": 0.508,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.971
+    },
+    "attack_recall_at_1pct_fpr": 0.5159,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5423944444444444,
+      "min": 0.5159,
+      "max": 0.5688888888888889
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.4050166666666667,
+      "min": 0.38370000000000004,
+      "max": 0.42633333333333334
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5688888888888889,
+      "min": 0.5688888888888889,
+      "max": 0.5688888888888889
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.42633333333333334,
+      "min": 0.42633333333333334,
+      "max": 0.42633333333333334
+     },
+     "nowhere_types": [
+      "BrowserHijacking",
+      "DDoS-HTTP_Flood",
+      "DDoS-ICMP_Flood",
+      "DDoS-RSTFINFlood",
+      "DoS-UDP_Flood",
+      "MITM-ArpSpoofing",
+      "Mirai-greeth_flood",
+      "Uploading_Attack",
+      "VulnerabilityScan"
+     ]
+    },
+    "seconds": 7.705595672014169
+   },
+   "local": {
+    "macro_f1_mean": 0.20048431691384067,
+    "macro_f1_min": 0.04056788125909244,
+    "macro_f1_max": 0.3303434258324821,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.48167666666666664,
+      "min": 0.3526666666666667,
+      "max": 0.5883333333333334
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.3193888888888889,
+      "min": 0.11222222222222222,
+      "max": 0.549
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5055666666666666,
+      "min": 0.3526666666666667,
+      "max": 0.5883333333333334
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.3338555555555556,
+      "min": 0.11222222222222222,
+      "max": 0.549
+     },
+     "nowhere_types": [
+      "BrowserHijacking",
+      "DDoS-HTTP_Flood",
+      "DDoS-ICMP_Flood",
+      "DDoS-RSTFINFlood",
+      "DoS-UDP_Flood",
+      "MITM-ArpSpoofing",
+      "Mirai-greeth_flood",
+      "Uploading_Attack",
+      "VulnerabilityScan"
+     ]
+    },
+    "seconds": 7.205576841020957
+   },
+   "central": {
+    "macro_f1": 0.311888415240549,
+    "recall": {
+     "Benign": 0.299,
+     "DDoS": 0.4686666666666667,
+     "DoS": 0.007,
+     "Recon": 0.208,
+     "Web": 0.701,
+     "BruteForce": 0.0,
+     "Spoofing": 0.043,
+     "Mirai": 0.973
+    },
+    "attack_recall_at_1pct_fpr": 0.5379,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5644500000000001,
+      "min": 0.5379,
+      "max": 0.591
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.4263388888888889,
+      "min": 0.4039,
+      "max": 0.4487777777777777
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.591,
+      "min": 0.591,
+      "max": 0.591
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.4487777777777778,
+      "min": 0.4487777777777777,
+      "max": 0.4487777777777777
+     },
+     "nowhere_types": [
+      "BrowserHijacking",
+      "DDoS-HTTP_Flood",
+      "DDoS-ICMP_Flood",
+      "DDoS-RSTFINFlood",
+      "DoS-UDP_Flood",
+      "MITM-ArpSpoofing",
+      "Mirai-greeth_flood",
+      "Uploading_Attack",
+      "VulnerabilityScan"
+     ]
+    },
+    "seconds": 5.8379832750651985
+   }
+  },
+  {
+   "model": "mlp",
+   "params": 59,
+   "split": "sitesfam",
+   "n_clients": 10,
+   "clients_per_round": 10,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 1.1102230246251565e-16,
+    "max_logit_diff": 4.440892098500626e-16,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.2777500839212439,
+    "recall": {
+     "Benign": 0.0,
+     "DDoS": 0.9286666666666666,
+     "DoS": 0.0,
+     "Recon": 0.022,
+     "Web": 0.0,
+     "BruteForce": 0.953,
+     "Spoofing": 0.104,
+     "Mirai": 0.964
+    },
+    "attack_recall_at_1pct_fpr": 0.5262,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5528777777777778,
+      "min": 0.5262,
+      "max": 0.5795555555555556
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.45678333333333326,
+      "min": 0.43066666666666664,
+      "max": 0.48290000000000005
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5795555555555556,
+      "min": 0.5795555555555556,
+      "max": 0.5795555555555556
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.43066666666666664,
+      "min": 0.43066666666666664,
+      "max": 0.43066666666666664
+     },
+     "nowhere_types": [
+      "BrowserHijacking",
+      "DDoS-HTTP_Flood",
+      "DDoS-ICMP_Flood",
+      "DDoS-RSTFINFlood",
+      "DoS-UDP_Flood",
+      "MITM-ArpSpoofing",
+      "Mirai-greeth_flood",
+      "Uploading_Attack",
+      "VulnerabilityScan"
+     ]
+    },
+    "seconds": 7.737819702015258
+   },
+   "local": {
+    "macro_f1_mean": 0.18453487498604118,
+    "macro_f1_min": 0.0926451419215604,
+    "macro_f1_max": 0.30093523588372517,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.46966888888888897,
+      "min": 0.1357,
+      "max": 0.5924444444444444
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.2993677777777778,
+      "min": 0.029555555555555557,
+      "max": 0.47759999999999997
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.48898888888888886,
+      "min": 0.1481111111111111,
+      "max": 0.5924444444444444
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.3182666666666667,
+      "min": 0.029555555555555557,
+      "max": 0.5306666666666666
+     },
+     "nowhere_types": [
+      "BrowserHijacking",
+      "DDoS-HTTP_Flood",
+      "DDoS-ICMP_Flood",
+      "DDoS-RSTFINFlood",
+      "DoS-UDP_Flood",
+      "MITM-ArpSpoofing",
+      "Mirai-greeth_flood",
+      "Uploading_Attack",
+      "VulnerabilityScan"
+     ]
+    },
+    "seconds": 7.175781124038622
+   },
+   "central": {
+    "macro_f1": 0.311888415240549,
+    "recall": {
+     "Benign": 0.299,
+     "DDoS": 0.4686666666666667,
+     "DoS": 0.007,
+     "Recon": 0.208,
+     "Web": 0.701,
+     "BruteForce": 0.0,
+     "Spoofing": 0.043,
+     "Mirai": 0.973
+    },
+    "attack_recall_at_1pct_fpr": 0.5379,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5644500000000001,
+      "min": 0.5379,
+      "max": 0.591
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.4263388888888889,
+      "min": 0.4039,
+      "max": 0.4487777777777777
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.591,
+      "min": 0.591,
+      "max": 0.591
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.4487777777777778,
+      "min": 0.4487777777777777,
+      "max": 0.4487777777777777
+     },
+     "nowhere_types": [
+      "BrowserHijacking",
+      "DDoS-HTTP_Flood",
+      "DDoS-ICMP_Flood",
+      "DDoS-RSTFINFlood",
+      "DoS-UDP_Flood",
+      "MITM-ArpSpoofing",
+      "Mirai-greeth_flood",
+      "Uploading_Attack",
+      "VulnerabilityScan"
+     ]
+    },
+    "seconds": 5.897338930051774
+   }
+  },
+  {
+   "model": "vqc",
+   "params": 64,
+   "split": "iid",
+   "n_clients": 50,
+   "clients_per_round": 20,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 0.0,
+    "max_logit_diff": 0.0,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.3008497965033985,
+    "recall": {
+     "Benign": 0.006,
+     "DDoS": 0.5563333333333333,
+     "DoS": 0.0,
+     "Recon": 0.389,
+     "Web": 0.5155,
+     "BruteForce": 0.0,
+     "Spoofing": 0.136,
+     "Mirai": 0.984
+    },
+    "attack_recall_at_1pct_fpr": 0.4634,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.5083333333333333,
+      "min": 0.5083333333333333,
+      "max": 0.5083333333333333
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.46766666666666673,
+      "min": 0.46766666666666673,
+      "max": 0.46766666666666673
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.5083333333333333,
+      "min": 0.5083333333333333,
+      "max": 0.5083333333333333
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.46766666666666673,
+      "min": 0.46766666666666673,
+      "max": 0.46766666666666673
+     },
+     "nowhere_types": [
+      "BrowserHijacking",
+      "DDoS-HTTP_Flood",
+      "DDoS-ICMP_Flood",
+      "DDoS-RSTFINFlood",
+      "DoS-UDP_Flood",
+      "MITM-ArpSpoofing",
+      "Mirai-greeth_flood",
+      "Uploading_Attack",
+      "VulnerabilityScan"
+     ]
+    },
+    "seconds": 1529.4128875420429
+   },
+   "local": {
+    "macro_f1_mean": 0.30634694896256315,
+    "macro_f1_min": 0.2684091209594986,
+    "macro_f1_max": 0.3497424311036899,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.49174666666666667,
+      "min": 0.2413333333333333,
+      "max": 0.5804444444444443
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.4513133333333333,
+      "min": 0.405,
+      "max": 0.5373333333333333
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.49174666666666667,
+      "min": 0.2413333333333333,
+      "max": 0.5804444444444443
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.4513133333333333,
+      "min": 0.405,
+      "max": 0.5373333333333333
+     },
+     "nowhere_types": [
+      "BrowserHijacking",
+      "DDoS-HTTP_Flood",
+      "DDoS-ICMP_Flood",
+      "DDoS-RSTFINFlood",
+      "DoS-UDP_Flood",
+      "MITM-ArpSpoofing",
+      "Mirai-greeth_flood",
+      "Uploading_Attack",
+      "VulnerabilityScan"
+     ]
+    },
+    "seconds": 3938.428846135037
+   },
+   "central": {
+    "macro_f1": 0.27244062984135,
+    "recall": {
+     "Benign": 0.02,
+     "DDoS": 0.5546666666666666,
+     "DoS": 0.0,
+     "Recon": 0.28,
+     "Web": 0.5825,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.982
+    },
+    "attack_recall_at_1pct_fpr": 0.4616,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.5061111111111112,
+      "min": 0.5061111111111112,
+      "max": 0.5061111111111112
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.4545555555555555,
+      "min": 0.4545555555555556,
+      "max": 0.4545555555555556
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.5061111111111112,
+      "min": 0.5061111111111112,
+      "max": 0.5061111111111112
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.4545555555555555,
+      "min": 0.4545555555555556,
+      "max": 0.4545555555555556
+     },
+     "nowhere_types": [
+      "BrowserHijacking",
+      "DDoS-HTTP_Flood",
+      "DDoS-ICMP_Flood",
+      "DDoS-RSTFINFlood",
+      "DoS-UDP_Flood",
+      "MITM-ArpSpoofing",
+      "Mirai-greeth_flood",
+      "Uploading_Attack",
+      "VulnerabilityScan"
+     ]
+    },
+    "seconds": 138.75256139296107
+   }
+  },
+  {
+   "model": "vqc",
+   "params": 64,
+   "split": "sites",
+   "n_clients": 10,
+   "clients_per_round": 10,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 0.0,
+    "max_logit_diff": 0.0,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.2887727031255788,
+    "recall": {
+     "Benign": 0.023,
+     "DDoS": 0.5293333333333333,
+     "DoS": 0.003,
+     "Recon": 0.339,
+     "Web": 0.686,
+     "BruteForce": 0.009,
+     "Spoofing": 0.0,
+     "Mirai": 0.982
+    },
+    "attack_recall_at_1pct_fpr": 0.4962,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5203222222222221,
+      "min": 0.4962,
+      "max": 0.5444444444444444
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.45265000000000005,
+      "min": 0.4293,
+      "max": 0.4760000000000001
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5444444444444444,
+      "min": 0.5444444444444444,
+      "max": 0.5444444444444444
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.4760000000000001,
+      "min": 0.4760000000000001,
+      "max": 0.4760000000000001
+     },
+     "nowhere_types": [
+      "BrowserHijacking",
+      "DDoS-HTTP_Flood",
+      "DDoS-ICMP_Flood",
+      "DDoS-RSTFINFlood",
+      "DoS-UDP_Flood",
+      "MITM-ArpSpoofing",
+      "Mirai-greeth_flood",
+      "Uploading_Attack",
+      "VulnerabilityScan"
+     ]
+    },
+    "seconds": 792.8613932130393
+   },
+   "local": {
+    "macro_f1_mean": 0.2036706808670014,
+    "macro_f1_min": 0.09640449671417929,
+    "macro_f1_max": 0.3050751962995845,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.4235833333333333,
+      "min": 0.20970000000000005,
+      "max": 0.5718888888888889
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.3163588888888889,
+      "min": 0.11977777777777776,
+      "max": 0.5261111111111112
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.4430666666666667,
+      "min": 0.23022222222222227,
+      "max": 0.5718888888888889
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.3339888888888889,
+      "min": 0.11977777777777776,
+      "max": 0.5263333333333333
+     },
+     "nowhere_types": [
+      "BrowserHijacking",
+      "DDoS-HTTP_Flood",
+      "DDoS-ICMP_Flood",
+      "DDoS-RSTFINFlood",
+      "DoS-UDP_Flood",
+      "MITM-ArpSpoofing",
+      "Mirai-greeth_flood",
+      "Uploading_Attack",
+      "VulnerabilityScan"
+     ]
+    },
+    "seconds": 732.1816367499996
+   },
+   "central": {
+    "macro_f1": 0.27244062984135,
+    "recall": {
+     "Benign": 0.02,
+     "DDoS": 0.5546666666666666,
+     "DoS": 0.0,
+     "Recon": 0.28,
+     "Web": 0.5825,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.982
+    },
+    "attack_recall_at_1pct_fpr": 0.4616,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.4838555555555556,
+      "min": 0.46159999999999995,
+      "max": 0.5061111111111112
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.4318277777777778,
+      "min": 0.4091,
+      "max": 0.4545555555555556
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5061111111111112,
+      "min": 0.5061111111111112,
+      "max": 0.5061111111111112
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.45455555555555555,
+      "min": 0.4545555555555556,
+      "max": 0.4545555555555556
+     },
+     "nowhere_types": [
+      "BrowserHijacking",
+      "DDoS-HTTP_Flood",
+      "DDoS-ICMP_Flood",
+      "DDoS-RSTFINFlood",
+      "DoS-UDP_Flood",
+      "MITM-ArpSpoofing",
+      "Mirai-greeth_flood",
+      "Uploading_Attack",
+      "VulnerabilityScan"
+     ]
+    },
+    "seconds": 137.56185002997518
+   }
+  },
+  {
+   "model": "vqc",
+   "params": 64,
+   "split": "sitesfam",
+   "n_clients": 10,
+   "clients_per_round": 10,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 0.0,
+    "max_logit_diff": 0.0,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.3129224915795873,
+    "recall": {
+     "Benign": 0.183,
+     "DDoS": 0.998,
+     "DoS": 0.0,
+     "Recon": 0.069,
+     "Web": 0.005,
+     "BruteForce": 0.573,
+     "Spoofing": 0.142,
+     "Mirai": 0.978
+    },
+    "attack_recall_at_1pct_fpr": 0.3997,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.41918333333333335,
+      "min": 0.3997,
+      "max": 0.43866666666666665
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.47124444444444447,
+      "min": 0.46588888888888885,
+      "max": 0.4765999999999999
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.43866666666666665,
+      "min": 0.43866666666666665,
+      "max": 0.43866666666666665
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.4658888888888889,
+      "min": 0.46588888888888885,
+      "max": 0.46588888888888885
+     },
+     "nowhere_types": [
+      "BrowserHijacking",
+      "DDoS-HTTP_Flood",
+      "DDoS-ICMP_Flood",
+      "DDoS-RSTFINFlood",
+      "DoS-UDP_Flood",
+      "MITM-ArpSpoofing",
+      "Mirai-greeth_flood",
+      "Uploading_Attack",
+      "VulnerabilityScan"
+     ]
+    },
+    "seconds": 793.3014358090004
+   },
+   "local": {
+    "macro_f1_mean": 0.19476289875096847,
+    "macro_f1_min": 0.10327676660191168,
+    "macro_f1_max": 0.3073847842139773,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.3413111111111111,
+      "min": 0.1389,
+      "max": 0.5788888888888889
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.30156111111111117,
+      "min": 0.059888888888888894,
+      "max": 0.46040000000000003
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.3551333333333333,
+      "min": 0.14922222222222223,
+      "max": 0.5788888888888889
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.32033333333333336,
+      "min": 0.059888888888888894,
+      "max": 0.5115555555555555
+     },
+     "nowhere_types": [
+      "BrowserHijacking",
+      "DDoS-HTTP_Flood",
+      "DDoS-ICMP_Flood",
+      "DDoS-RSTFINFlood",
+      "DoS-UDP_Flood",
+      "MITM-ArpSpoofing",
+      "Mirai-greeth_flood",
+      "Uploading_Attack",
+      "VulnerabilityScan"
+     ]
+    },
+    "seconds": 728.3562117889524
+   },
+   "central": {
+    "macro_f1": 0.27244062984135,
+    "recall": {
+     "Benign": 0.02,
+     "DDoS": 0.5546666666666666,
+     "DoS": 0.0,
+     "Recon": 0.28,
+     "Web": 0.5825,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.982
+    },
+    "attack_recall_at_1pct_fpr": 0.4616,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.4838555555555556,
+      "min": 0.46159999999999995,
+      "max": 0.5061111111111112
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.43182777777777775,
+      "min": 0.4091,
+      "max": 0.4545555555555556
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5061111111111112,
+      "min": 0.5061111111111112,
+      "max": 0.5061111111111112
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.45455555555555555,
+      "min": 0.4545555555555556,
+      "max": 0.4545555555555556
+     },
+     "nowhere_types": [
+      "BrowserHijacking",
+      "DDoS-HTTP_Flood",
+      "DDoS-ICMP_Flood",
+      "DDoS-RSTFINFlood",
+      "DoS-UDP_Flood",
+      "MITM-ArpSpoofing",
+      "Mirai-greeth_flood",
+      "Uploading_Attack",
+      "VulnerabilityScan"
+     ]
+    },
+    "seconds": 120.36574139806908
+   }
+  }
+ ]
+}

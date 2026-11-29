@@ -16,6 +16,90 @@ DATA-6's redundancy rule (Spearman |rho| >= 0.95) removes that.
 **Summary: every conclusion below survives without `Number`.** Macro-F1 moved by -0.06 to +0.07 per run, about as
 much as changing the seed. The VQC lost the most (sites split, FedAvg 0.429 -> 0.368; centralised 0.435 -> 0.413).
 
+## 0. Over 5 folds and 3 seeds (workstation, 25 Nov; `results/fedgrid_25nov/`)
+
+The fold-0 findings below were re-run on all 5 folds (protocol A) and 3 seeds: 55 runs, `Number` excluded, stand-in
+features, validation block. Summary script: `python -m experiments.fed_grid_summary`. Values are mean ± standard
+deviation over runs; "in k/n" counts the runs where the difference exceeds 0.01 (macro-F1) or 0.02 (recall).
+
+**Attacks** (FED-2, 3,000-parameter MLP, 20% malicious, 15 runs):
+
+| Split | Web recall, no attack | Web recall under Web suppression: FedAvg / median / trimmed mean | Label flip, macro-F1 change: FedAvg / median / trimmed mean |
+|---|---|---|---|
+| IID | 0.51 ± 0.07 | **0.12 ± 0.06 / 0.39 ± 0.09 / 0.29 ± 0.11** (median better in 15/15, trimmed mean in 15/15) | −0.07 ± 0.03 / 0.00 ± 0.01 / −0.02 ± 0.02 |
+| Sites | 0.44 ± 0.18 | 0.07 ± 0.08 / 0.10 ± 0.17 / 0.08 ± 0.11 (median better in 5/15, worse in 4/15) | −0.02 / −0.03 / −0.03 |
+| Whole-family sites | 0.00 | 0.00 / 0.00 / 0.00 (Web is not learned on this split even without attack) | −0.03 / −0.08 / −0.10 |
+
+**Cost of a robust aggregator with no attacker** (FED-6, macro-F1 against FedAvg, 15 runs per model):
+
+| Split | 59-parameter MLP: median / trimmed mean | 3,000-parameter MLP: median / trimmed mean |
+|---|---|---|
+| IID | +0.01 / +0.01 (lower in 0/15) | 0.00 / 0.00 (lower in 0/15) |
+| Dirichlet 0.5 | +0.02 / +0.02 (higher in 10/15) | +0.02 / +0.02 (higher in 9–10/15) |
+| Sites | +0.01 / 0.00 (lower in 6/15, 3/15) | −0.01 / 0.00 (lower in 9/15, 7/15) |
+| Whole-family sites | **−0.06 ± 0.10** / −0.01 (lower in **10/15**, 7/15) | **−0.03 ± 0.06** / −0.02 (lower in **11/15**, 8/15) |
+
+**Federation against a site alone** (FED-4, protocol A, 5 folds, seed 0): right family for attack types a site never
+held, FedAvg / local-only / centralised:
+- 3,000-parameter MLP: 0.53 / 0.35 / 0.65 on sites, 0.38 / 0.00 / 0.61 on whole-family sites (FedAvg higher in 5/5 folds each).
+- 59-parameter MLP: 0.51 / 0.33 / 0.62 on sites, 0.37 / 0.00 / 0.56 on whole-family sites (5/5 each).
+- Detection of those types at 1% false alarms is the same federated or alone (0.55–0.63).
+
+**Protocol B** (5 folds, seed 0), right family for types no site held, FedAvg / local-only:
+- 3,000-parameter MLP: 0.45 ± 0.11 / 0.39 ± 0.06 on sites (FedAvg higher in 4/5 folds); 0.37 / 0.32 on whole-family
+  sites (3/5).
+- 59-parameter MLP: 0.43 / 0.37 on sites (3/5); 0.29 / 0.31 on whole-family sites (local higher in 4/5).
+- Detection 0.57–0.65 in every setting, federated or not.
+
+**What holds and what changes:**
+1. **Holds, stronger:** robust aggregation stops Web suppression on IID sites in every run (median: 0.12 → 0.39) and
+   fails on the sites split (no aggregator reliably better than FedAvg).
+2. **Holds:** median costs detection with no attacker on whole-family sites (lower than FedAvg in 21 of 30 runs);
+   no cost on IID sites (0 of 30).
+3. **Holds, every fold:** under protocol A, federation names the family of types a site never held (5/5 folds,
+   both model sizes); detection is the same either way.
+4. **Weaker than fold 0 suggested:** under protocol B the family gain is small and not consistent (fold 0's 0.58 vs
+   0.45 was a favourable fold); with the 59-parameter model it is absent.
+5. **Reproducibility:** the same run (same seed) on the laptop and the workstation differs by up to 0.06 macro-F1
+   for the 3,000-parameter MLP (0.002 for the 59-parameter one): floating-point differences between CPUs grow over
+   100 rounds. Single runs are not claims; every reported number is a mean over seeds and folds.
+
+## 0b. The VQC at learning rate 0.003, 5 folds (workstation, 26 Nov; `results/fedgrid_25nov/fed4_vqc/`)
+
+FED-4 with the 64-parameter VQC and the matched 59-parameter MLP, both at lr 0.003 (the best value of the probe in
+section 1b, not yet the per-fold tuned value of D11 part 2), protocols A and B, 5 folds, seed 0, `Number` excluded,
+stand-in features, validation block. Summary: the last two blocks of `python -m experiments.fed_grid_summary`.
+Mean ± standard deviation over folds; "in k/5" counts folds.
+
+| Protocol | Split | Macro-F1, FedAvg: VQC / MLP | Caught at 1% FPR, FedAvg: VQC / MLP | Caught at 1% FPR, centralised: VQC / MLP | Right family of never-held types, VQC: FedAvg / local |
+|---|---|---|---|---|---|
+| A | IID | 0.40 / 0.43 | 0.60 / 0.66 (VQC lower in 5/5) | 0.58 / 0.66 | – |
+| A | Sites | 0.34 / 0.34 | 0.58 / 0.65 (4/5) | 0.58 / 0.66 | **0.55 / 0.30** (5/5) |
+| A | Whole-family sites | 0.32 / 0.28 | **0.38 ± 0.16 / 0.65 ± 0.01** (5/5) | 0.58 / 0.66 | **0.45 / 0.00** (5/5) |
+| B | IID | 0.24 / 0.27 | 0.38 / 0.54 (4/5) | 0.41 ± 0.13 / 0.54 | 0.43 / 0.42 (types no site held) |
+| B | Sites | 0.25 / 0.23 | 0.49 / 0.53 (2/5) | 0.41 / 0.54 | 0.43 / 0.32 (5/5) |
+| B | Whole-family sites | 0.21 / 0.20 | 0.37 / 0.53 (5/5) | 0.41 / 0.54 | 0.36 / 0.29 (4/5) |
+
+1. **The collapse is gone at lr 0.003.** The centralised VQC under protocol B fold 0 caught 0.12 of attacks at 1%
+   FPR at lr 0.01 and 0.40 at lr 0.003; over 5 folds, 0.41 ± 0.13. The learning rate was the cause, as the probe
+   found.
+2. **Macro-F1: the VQC equals the matched MLP** (within 0.03 in every setting; higher on whole-family sites under
+   protocol A, 0.32 against 0.28, 5/5).
+3. **Detection at 1% false alarms: the VQC is below the matched MLP** in almost every setting: by 0.06–0.08 under
+   protocol A (0.27 on whole-family sites) and by 0.13 centralised under protocol B.
+4. **Federation helps the VQC name attack types a site never held, as it does the MLP** (protocol A: 5/5 folds on
+   both non-IID splits; protocol B sites: 5/5). On the sites split it also helps the VQC *detect* them (protocol A
+   0.54 against 0.35 alone; B 0.57 against 0.37), because a VQC trained alone detects them poorly; an MLP alone
+   already detects them (0.57 and 0.59).
+5. **FedAvg of the VQC is unstable on whole-family sites.** Detection 0.38 ± 0.16 (folds 2–4: 0.23–0.33) against
+   0.58 centralised; the MLP holds 0.65 on every fold.
+6. **Protocol B varies a lot between folds** (± 0.13–0.17 for the VQC): it depends on which types are held out.
+
+These runs give no quantum advantage: the VQC is not better than a classical model of the same size on any measure
+here, and worse on detection. Thresholds are set on the block they are applied to; reported numbers wait for
+EXP-0 (validation thresholds applied to test), DATA-6 (its log rule on `Variance` added 0.03 in the probe) and the
+tuned learning rate (D11 part 2).
+
 ## 1. FED-4 trial run: does federation help a site? (`results/fed4/trial_A_f0_r100_xNumber.json`)
 
 VQC (64 parameters) and MatchedMLP (59), 100 rounds x 50 local steps, seed 0.
@@ -58,9 +142,9 @@ Variance`.
 
 - **Detection of a never-seen type does not depend on federation**: about two thirds are flagged federated, alone
   or pooled. "Not benign" is learnable from any attack type.
-- **Naming its family does, with enough capacity**: with the 3,000-parameter MLP, FedAvg names the family of types
-  no site held better than a site alone (0.58 against 0.45 on the sites split, 0.39 against 0.30 on whole-family
-  sites), most likely from related types of the same family held elsewhere. At the VQC's size (59 parameters) the
+- **Naming its family: a small gain on fold 0, not consistent over folds** (section 0): with the 3,000-parameter
+  MLP, FedAvg names the family of types no site held better than a site alone on fold 0 (0.58 against 0.45 on the
+  sites split, 0.39 against 0.30 on whole-family sites); over 5 folds it is 0.45 against 0.39, higher in 4 of 5. At the VQC's size (59 parameters) the
   gain mostly disappears (0.42 against 0.40; 0.27 against 0.30 on whole-family sites).
 - The same pattern as protocol A: what a site gains from federation is naming families, not detecting attacks.
 - Not comparable with Checkpoint 1's 52% (XGBoost, counted over rows, test types).
@@ -80,8 +164,8 @@ in round 5 and fell to 0.18. A probe of the centralised VQC on the same data (`r
 
 The collapse comes from the learning rate (0.12 -> 0.40 by lowering it) and partly from the heavy-tailed input
 (`Variance` without a log squeezes most rows into a small angle range). Both are fixed by work already planned: the
-per-fold tuning of D11 part 2 (Nouran) and DATA-6's log rule (Ganna). The federated VQC runs are repeated with both;
-until then no VQC number under protocol B is quoted.
+per-fold tuning of D11 part 2 (Nouran) and DATA-6's log rule (Ganna). The federated VQC was re-run at lr 0.003 over
+5 folds (section 0b); the runs with both fixes wait for D11 part 2 and DATA-6.
 
 ## 2. Attacks against FedAvg and the robust aggregators (`results/fed2/attacks_A_f0_mlp_p3000_s0_xNumber.json`)
 

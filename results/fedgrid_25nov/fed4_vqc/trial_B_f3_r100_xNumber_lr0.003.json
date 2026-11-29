@@ -1,0 +1,915 @@
+{
+ "task": "FED-4 federated trial run (pipeline check)",
+ "protocol": "B",
+ "fold": 3,
+ "cap": 5000,
+ "val_cap": 1000,
+ "rounds": 100,
+ "local_steps": 50,
+ "seed": 0,
+ "families": [
+  "Benign",
+  "DDoS",
+  "DoS",
+  "Recon",
+  "Web",
+  "BruteForce",
+  "Spoofing",
+  "Mirai"
+ ],
+ "exclude": [
+  "IAT",
+  "Number"
+ ],
+ "lr": 0.003,
+ "features": [
+  "Header_Length",
+  "Rate",
+  "ack_flag_number",
+  "ack_count",
+  "Tot sum",
+  "Max",
+  "AVG",
+  "Tot size"
+ ],
+ "features_source": "stand-in (DATA-6 pending)",
+ "eval1": false,
+ "runs": [
+  {
+   "model": "mlp",
+   "params": 59,
+   "split": "iid",
+   "n_clients": 50,
+   "clients_per_round": 20,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 1.1102230246251565e-16,
+    "max_logit_diff": 4.440892098500626e-16,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.11822419627980915,
+    "recall": {
+     "Benign": 0.0,
+     "DDoS": 0.1745,
+     "DoS": 0.0,
+     "Recon": 0.285,
+     "Web": 0.669,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.0
+    },
+    "attack_recall_at_1pct_fpr": 0.437,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.5332500000000001,
+      "min": 0.5332500000000001,
+      "max": 0.5332500000000001
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.32575,
+      "min": 0.32575,
+      "max": 0.32575
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.5332500000000001,
+      "min": 0.5332500000000001,
+      "max": 0.5332500000000001
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.32575,
+      "min": 0.32575,
+      "max": 0.32575
+     },
+     "nowhere_types": [
+      "Backdoor_Malware",
+      "DDoS-ACK_Fragmentation",
+      "DDoS-SYN_Flood",
+      "Recon-PingSweep"
+     ]
+    },
+    "seconds": 8.75881233299151
+   },
+   "local": {
+    "macro_f1_mean": 0.16013716693345464,
+    "macro_f1_min": 0.08746854381417409,
+    "macro_f1_max": 0.2340990770937017,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.526805,
+      "min": 0.5075,
+      "max": 0.54925
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.44972500000000004,
+      "min": 0.273,
+      "max": 0.732
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.526805,
+      "min": 0.5075,
+      "max": 0.54925
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.44972500000000004,
+      "min": 0.273,
+      "max": 0.732
+     },
+     "nowhere_types": [
+      "Backdoor_Malware",
+      "DDoS-ACK_Fragmentation",
+      "DDoS-SYN_Flood",
+      "Recon-PingSweep"
+     ]
+    },
+    "seconds": 11.773407494998537
+   },
+   "central": {
+    "macro_f1": 0.11796207314424863,
+    "recall": {
+     "Benign": 0.0,
+     "DDoS": 0.169,
+     "DoS": 0.0,
+     "Recon": 0.36,
+     "Web": 0.578,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.0
+    },
+    "attack_recall_at_1pct_fpr": 0.423,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.51925,
+      "min": 0.51925,
+      "max": 0.51925
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.3189999999999999,
+      "min": 0.31899999999999995,
+      "max": 0.31899999999999995
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.51925,
+      "min": 0.51925,
+      "max": 0.51925
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.3189999999999999,
+      "min": 0.31899999999999995,
+      "max": 0.31899999999999995
+     },
+     "nowhere_types": [
+      "Backdoor_Malware",
+      "DDoS-ACK_Fragmentation",
+      "DDoS-SYN_Flood",
+      "Recon-PingSweep"
+     ]
+    },
+    "seconds": 5.912661527050659
+   }
+  },
+  {
+   "model": "mlp",
+   "params": 59,
+   "split": "sites",
+   "n_clients": 10,
+   "clients_per_round": 10,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 1.1102230246251565e-16,
+    "max_logit_diff": 4.440892098500626e-16,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.09153310185273068,
+    "recall": {
+     "Benign": 0.0,
+     "DDoS": 0.035,
+     "DoS": 0.0,
+     "Recon": 0.306,
+     "Web": 0.704,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.0
+    },
+    "attack_recall_at_1pct_fpr": 0.4256,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.4640600000000001,
+      "min": 0.42560000000000003,
+      "max": 0.52175
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.23760000000000003,
+      "min": 0.21600000000000003,
+      "max": 0.27
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.52175,
+      "min": 0.52175,
+      "max": 0.52175
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.27,
+      "min": 0.27,
+      "max": 0.27
+     },
+     "nowhere_types": [
+      "Backdoor_Malware",
+      "DDoS-ACK_Fragmentation",
+      "DDoS-SYN_Flood",
+      "Recon-PingSweep"
+     ]
+    },
+    "seconds": 7.595736093004234
+   },
+   "local": {
+    "macro_f1_mean": 0.17157939684384965,
+    "macro_f1_min": 0.048822044016899005,
+    "macro_f1_max": 0.35275101860820623,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.47878499999999996,
+      "min": 0.4295999999999999,
+      "max": 0.54
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.31298000000000004,
+      "min": 0.04675,
+      "max": 0.7364999999999999
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5390999999999999,
+      "min": 0.5287499999999999,
+      "max": 0.564
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.3634,
+      "min": 0.04675,
+      "max": 0.7364999999999999
+     },
+     "nowhere_types": [
+      "Backdoor_Malware",
+      "DDoS-ACK_Fragmentation",
+      "DDoS-SYN_Flood",
+      "Recon-PingSweep"
+     ]
+    },
+    "seconds": 7.143018787028268
+   },
+   "central": {
+    "macro_f1": 0.11796207314424863,
+    "recall": {
+     "Benign": 0.0,
+     "DDoS": 0.169,
+     "DoS": 0.0,
+     "Recon": 0.36,
+     "Web": 0.578,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.0
+    },
+    "attack_recall_at_1pct_fpr": 0.423,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.4615,
+      "min": 0.42299999999999993,
+      "max": 0.51925
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.28071999999999997,
+      "min": 0.2552,
+      "max": 0.31899999999999995
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5192499999999999,
+      "min": 0.51925,
+      "max": 0.51925
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.31899999999999995,
+      "min": 0.31899999999999995,
+      "max": 0.31899999999999995
+     },
+     "nowhere_types": [
+      "Backdoor_Malware",
+      "DDoS-ACK_Fragmentation",
+      "DDoS-SYN_Flood",
+      "Recon-PingSweep"
+     ]
+    },
+    "seconds": 5.895169244031422
+   }
+  },
+  {
+   "model": "mlp",
+   "params": 59,
+   "split": "sitesfam",
+   "n_clients": 10,
+   "clients_per_round": 10,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 1.1102230246251565e-16,
+    "max_logit_diff": 6.661338147750939e-16,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.15540156145242565,
+    "recall": {
+     "Benign": 0.0,
+     "DDoS": 0.522,
+     "DoS": 0.0,
+     "Recon": 0.003,
+     "Web": 0.0,
+     "BruteForce": 0.879,
+     "Spoofing": 0.0,
+     "Mirai": 0.0
+    },
+    "attack_recall_at_1pct_fpr": 0.4378,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.48815,
+      "min": 0.4378,
+      "max": 0.5385
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.323475,
+      "min": 0.26175,
+      "max": 0.3852
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5385,
+      "min": 0.5385,
+      "max": 0.5385
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.26175000000000004,
+      "min": 0.26175,
+      "max": 0.26175
+     },
+     "nowhere_types": [
+      "Backdoor_Malware",
+      "DDoS-ACK_Fragmentation",
+      "DDoS-SYN_Flood",
+      "Recon-PingSweep"
+     ]
+    },
+    "seconds": 7.616584989009425
+   },
+   "local": {
+    "macro_f1_mean": 0.134004019706765,
+    "macro_f1_min": 0.046107532994789056,
+    "macro_f1_max": 0.25115423117789315,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.44757499999999995,
+      "min": 0.251,
+      "max": 0.548
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.25406,
+      "min": 0.0,
+      "max": 0.5738
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.49275,
+      "min": 0.30374999999999996,
+      "max": 0.548
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.29239999999999994,
+      "min": 0.0,
+      "max": 0.7172499999999999
+     },
+     "nowhere_types": [
+      "Backdoor_Malware",
+      "DDoS-ACK_Fragmentation",
+      "DDoS-SYN_Flood",
+      "Recon-PingSweep"
+     ]
+    },
+    "seconds": 7.156677833991125
+   },
+   "central": {
+    "macro_f1": 0.11796207314424863,
+    "recall": {
+     "Benign": 0.0,
+     "DDoS": 0.169,
+     "DoS": 0.0,
+     "Recon": 0.36,
+     "Web": 0.578,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.0
+    },
+    "attack_recall_at_1pct_fpr": 0.423,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.47112499999999996,
+      "min": 0.42299999999999993,
+      "max": 0.51925
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.28709999999999997,
+      "min": 0.2552,
+      "max": 0.31899999999999995
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5192499999999999,
+      "min": 0.51925,
+      "max": 0.51925
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.31899999999999995,
+      "min": 0.31899999999999995,
+      "max": 0.31899999999999995
+     },
+     "nowhere_types": [
+      "Backdoor_Malware",
+      "DDoS-ACK_Fragmentation",
+      "DDoS-SYN_Flood",
+      "Recon-PingSweep"
+     ]
+    },
+    "seconds": 5.885463536949828
+   }
+  },
+  {
+   "model": "vqc",
+   "params": 64,
+   "split": "iid",
+   "n_clients": 50,
+   "clients_per_round": 20,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 0.0,
+    "max_logit_diff": 0.0,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.2114379983107288,
+    "recall": {
+     "Benign": 0.234,
+     "DDoS": 0.6505,
+     "DoS": 0.0,
+     "Recon": 0.411,
+     "Web": 0.325,
+     "BruteForce": 0.001,
+     "Spoofing": 0.0,
+     "Mirai": 0.0
+    },
+    "attack_recall_at_1pct_fpr": 0.2414,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.29275,
+      "min": 0.29275,
+      "max": 0.29275
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.50925,
+      "min": 0.50925,
+      "max": 0.50925
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.29275,
+      "min": 0.29275,
+      "max": 0.29275
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.50925,
+      "min": 0.50925,
+      "max": 0.50925
+     },
+     "nowhere_types": [
+      "Backdoor_Malware",
+      "DDoS-ACK_Fragmentation",
+      "DDoS-SYN_Flood",
+      "Recon-PingSweep"
+     ]
+    },
+    "seconds": 1493.8105919399532
+   },
+   "local": {
+    "macro_f1_mean": 0.19184971727144384,
+    "macro_f1_min": 0.1307096700894394,
+    "macro_f1_max": 0.256461552150934,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.26034,
+      "min": 0.12875,
+      "max": 0.31525
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.42416,
+      "min": 0.27425,
+      "max": 0.60275
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.26034,
+      "min": 0.12875,
+      "max": 0.31525
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.42416,
+      "min": 0.27425,
+      "max": 0.60275
+     },
+     "nowhere_types": [
+      "Backdoor_Malware",
+      "DDoS-ACK_Fragmentation",
+      "DDoS-SYN_Flood",
+      "Recon-PingSweep"
+     ]
+    },
+    "seconds": 3920.0785263279686
+   },
+   "central": {
+    "macro_f1": 0.20442533671788085,
+    "recall": {
+     "Benign": 0.176,
+     "DDoS": 0.6265,
+     "DoS": 0.0,
+     "Recon": 0.349,
+     "Web": 0.472,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.0
+    },
+    "attack_recall_at_1pct_fpr": 0.2396,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.29075,
+      "min": 0.29075,
+      "max": 0.29075
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.5185,
+      "min": 0.5185,
+      "max": 0.5185
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.29075,
+      "min": 0.29075,
+      "max": 0.29075
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.5185,
+      "min": 0.5185,
+      "max": 0.5185
+     },
+     "nowhere_types": [
+      "Backdoor_Malware",
+      "DDoS-ACK_Fragmentation",
+      "DDoS-SYN_Flood",
+      "Recon-PingSweep"
+     ]
+    },
+    "seconds": 137.18575843598228
+   }
+  },
+  {
+   "model": "vqc",
+   "params": 64,
+   "split": "sites",
+   "n_clients": 10,
+   "clients_per_round": 10,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 0.0,
+    "max_logit_diff": 0.0,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.20094067191521484,
+    "recall": {
+     "Benign": 0.385,
+     "DDoS": 0.207,
+     "DoS": 0.0,
+     "Recon": 0.682,
+     "Web": 0.091,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.0
+    },
+    "attack_recall_at_1pct_fpr": 0.4434,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.4830400000000001,
+      "min": 0.4434,
+      "max": 0.5425
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.26114000000000004,
+      "min": 0.2374,
+      "max": 0.29675
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5425000000000001,
+      "min": 0.5425,
+      "max": 0.5425
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.29674999999999996,
+      "min": 0.29675,
+      "max": 0.29675
+     },
+     "nowhere_types": [
+      "Backdoor_Malware",
+      "DDoS-ACK_Fragmentation",
+      "DDoS-SYN_Flood",
+      "Recon-PingSweep"
+     ]
+    },
+    "seconds": 760.7709966839757
+   },
+   "local": {
+    "macro_f1_mean": 0.147492932718476,
+    "macro_f1_min": 0.06692062844158811,
+    "macro_f1_max": 0.23708681847137286,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.22198,
+      "min": 0.11259999999999999,
+      "max": 0.278
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.21939999999999998,
+      "min": 0.026000000000000002,
+      "max": 0.4785
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.246375,
+      "min": 0.12975,
+      "max": 0.2905
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.2566,
+      "min": 0.026000000000000002,
+      "max": 0.48500000000000004
+     },
+     "nowhere_types": [
+      "Backdoor_Malware",
+      "DDoS-ACK_Fragmentation",
+      "DDoS-SYN_Flood",
+      "Recon-PingSweep"
+     ]
+    },
+    "seconds": 731.2596895109164
+   },
+   "central": {
+    "macro_f1": 0.20442533671788085,
+    "recall": {
+     "Benign": 0.176,
+     "DDoS": 0.6265,
+     "DoS": 0.0,
+     "Recon": 0.349,
+     "Web": 0.472,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.0
+    },
+    "attack_recall_at_1pct_fpr": 0.2396,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.26005999999999996,
+      "min": 0.23959999999999998,
+      "max": 0.29075
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.4562799999999999,
+      "min": 0.41479999999999995,
+      "max": 0.5185
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.29075,
+      "min": 0.29075,
+      "max": 0.29075
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.5184999999999998,
+      "min": 0.5185,
+      "max": 0.5185
+     },
+     "nowhere_types": [
+      "Backdoor_Malware",
+      "DDoS-ACK_Fragmentation",
+      "DDoS-SYN_Flood",
+      "Recon-PingSweep"
+     ]
+    },
+    "seconds": 135.03194080700632
+   }
+  },
+  {
+   "model": "vqc",
+   "params": 64,
+   "split": "sitesfam",
+   "n_clients": 10,
+   "clients_per_round": 10,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 0.0,
+    "max_logit_diff": 0.0,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.20042818469002824,
+    "recall": {
+     "Benign": 0.104,
+     "DDoS": 0.9305,
+     "DoS": 0.0,
+     "Recon": 0.02,
+     "Web": 0.0,
+     "BruteForce": 0.556,
+     "Spoofing": 0.0,
+     "Mirai": 0.0
+    },
+    "attack_recall_at_1pct_fpr": 0.4066,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.45630000000000004,
+      "min": 0.40659999999999996,
+      "max": 0.506
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.47882499999999995,
+      "min": 0.47025,
+      "max": 0.48739999999999994
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.506,
+      "min": 0.506,
+      "max": 0.506
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.47024999999999995,
+      "min": 0.47025,
+      "max": 0.47025
+     },
+     "nowhere_types": [
+      "Backdoor_Malware",
+      "DDoS-ACK_Fragmentation",
+      "DDoS-SYN_Flood",
+      "Recon-PingSweep"
+     ]
+    },
+    "seconds": 760.3771798280068
+   },
+   "local": {
+    "macro_f1_mean": 0.14163327659815322,
+    "macro_f1_min": 0.04750417517164595,
+    "macro_f1_max": 0.2886640643342113,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.24375500000000003,
+      "min": 0.007999999999999998,
+      "max": 0.49250000000000005
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.26549500000000004,
+      "min": 0.0,
+      "max": 0.5314
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.263125,
+      "min": 0.00825,
+      "max": 0.49250000000000005
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.301875,
+      "min": 0.0,
+      "max": 0.66425
+     },
+     "nowhere_types": [
+      "Backdoor_Malware",
+      "DDoS-ACK_Fragmentation",
+      "DDoS-SYN_Flood",
+      "Recon-PingSweep"
+     ]
+    },
+    "seconds": 731.6535580760101
+   },
+   "central": {
+    "macro_f1": 0.20442533671788085,
+    "recall": {
+     "Benign": 0.176,
+     "DDoS": 0.6265,
+     "DoS": 0.0,
+     "Recon": 0.349,
+     "Web": 0.472,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.0
+    },
+    "attack_recall_at_1pct_fpr": 0.2396,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.265175,
+      "min": 0.23959999999999998,
+      "max": 0.29075
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.4666499999999999,
+      "min": 0.41479999999999995,
+      "max": 0.5185
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.29075,
+      "min": 0.29075,
+      "max": 0.29075
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.5184999999999998,
+      "min": 0.5185,
+      "max": 0.5185
+     },
+     "nowhere_types": [
+      "Backdoor_Malware",
+      "DDoS-ACK_Fragmentation",
+      "DDoS-SYN_Flood",
+      "Recon-PingSweep"
+     ]
+    },
+    "seconds": 132.5944461299805
+   }
+  }
+ ]
+}

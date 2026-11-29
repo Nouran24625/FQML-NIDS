@@ -1,0 +1,987 @@
+{
+ "task": "FED-4 federated trial run (pipeline check)",
+ "protocol": "B",
+ "fold": 0,
+ "cap": 5000,
+ "val_cap": 1000,
+ "rounds": 100,
+ "local_steps": 50,
+ "seed": 0,
+ "families": [
+  "Benign",
+  "DDoS",
+  "DoS",
+  "Recon",
+  "Web",
+  "BruteForce",
+  "Spoofing",
+  "Mirai"
+ ],
+ "exclude": [
+  "IAT",
+  "Number"
+ ],
+ "lr": 0.003,
+ "features": [
+  "Header_Length",
+  "ack_count",
+  "Tot sum",
+  "Max",
+  "AVG",
+  "Std",
+  "Tot size",
+  "Variance"
+ ],
+ "features_source": "stand-in (DATA-6 pending)",
+ "eval1": false,
+ "runs": [
+  {
+   "model": "mlp",
+   "params": 59,
+   "split": "iid",
+   "n_clients": 50,
+   "clients_per_round": 20,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 1.1102230246251565e-16,
+    "max_logit_diff": 8.881784197001252e-16,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.36777742153274406,
+    "recall": {
+     "Benign": 0.369,
+     "DDoS": 0.691,
+     "DoS": 0.056,
+     "Recon": 0.52,
+     "Web": 0.713,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.963
+    },
+    "attack_recall_at_1pct_fpr": 0.5815555555555556,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.6488749999999999,
+      "min": 0.648875,
+      "max": 0.648875
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.5406249999999999,
+      "min": 0.540625,
+      "max": 0.540625
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.6488749999999999,
+      "min": 0.648875,
+      "max": 0.648875
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.5406249999999999,
+      "min": 0.540625,
+      "max": 0.540625
+     },
+     "nowhere_types": [
+      "CommandInjection",
+      "DDoS-SlowLoris",
+      "DDoS-SynonymousIP_Flood",
+      "DDoS-UDP_Flood",
+      "DNS_Spoofing",
+      "DoS-TCP_Flood",
+      "Mirai-udpplain",
+      "Recon-HostDiscovery"
+     ]
+    },
+    "seconds": 7.866753194946796
+   },
+   "local": {
+    "macro_f1_mean": 0.35117240224639834,
+    "macro_f1_min": 0.21639530453297554,
+    "macro_f1_max": 0.39242967244838695,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.6458775,
+      "min": 0.62525,
+      "max": 0.65875
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.5175974999999999,
+      "min": 0.39812499999999995,
+      "max": 0.5559999999999999
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.6458775,
+      "min": 0.62525,
+      "max": 0.65875
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.5175974999999999,
+      "min": 0.39812499999999995,
+      "max": 0.5559999999999999
+     },
+     "nowhere_types": [
+      "CommandInjection",
+      "DDoS-SlowLoris",
+      "DDoS-SynonymousIP_Flood",
+      "DDoS-UDP_Flood",
+      "DNS_Spoofing",
+      "DoS-TCP_Flood",
+      "Mirai-udpplain",
+      "Recon-HostDiscovery"
+     ]
+    },
+    "seconds": 10.011825356981717
+   },
+   "central": {
+    "macro_f1": 0.36627535640494224,
+    "recall": {
+     "Benign": 0.406,
+     "DDoS": 0.6776666666666666,
+     "DoS": 0.054,
+     "Recon": 0.568,
+     "Web": 0.602,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.984
+    },
+    "attack_recall_at_1pct_fpr": 0.5793333333333334,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.6467499999999999,
+      "min": 0.6467499999999999,
+      "max": 0.6467499999999999
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.5301249999999998,
+      "min": 0.530125,
+      "max": 0.530125
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.6467499999999999,
+      "min": 0.6467499999999999,
+      "max": 0.6467499999999999
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.5301249999999998,
+      "min": 0.530125,
+      "max": 0.530125
+     },
+     "nowhere_types": [
+      "CommandInjection",
+      "DDoS-SlowLoris",
+      "DDoS-SynonymousIP_Flood",
+      "DDoS-UDP_Flood",
+      "DNS_Spoofing",
+      "DoS-TCP_Flood",
+      "Mirai-udpplain",
+      "Recon-HostDiscovery"
+     ]
+    },
+    "seconds": 5.78583109297324
+   }
+  },
+  {
+   "model": "mlp",
+   "params": 59,
+   "split": "sites",
+   "n_clients": 10,
+   "clients_per_round": 10,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 1.1102230246251565e-16,
+    "max_logit_diff": 2.0816681711721685e-16,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.2292135078379165,
+    "recall": {
+     "Benign": 0.425,
+     "DDoS": 0.7133333333333334,
+     "DoS": 0.024,
+     "Recon": 0.449,
+     "Web": 0.643,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.003
+    },
+    "attack_recall_at_1pct_fpr": 0.5674444444444444,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5945666666666666,
+      "min": 0.5674444444444444,
+      "max": 0.63525
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.38021666666666665,
+      "min": 0.3621111111111111,
+      "max": 0.407375
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.63525,
+      "min": 0.63525,
+      "max": 0.63525
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.40737499999999993,
+      "min": 0.407375,
+      "max": 0.407375
+     },
+     "nowhere_types": [
+      "CommandInjection",
+      "DDoS-SlowLoris",
+      "DDoS-SynonymousIP_Flood",
+      "DDoS-UDP_Flood",
+      "DNS_Spoofing",
+      "DoS-TCP_Flood",
+      "Mirai-udpplain",
+      "Recon-HostDiscovery"
+     ]
+    },
+    "seconds": 6.992312298971228
+   },
+   "local": {
+    "macro_f1_mean": 0.2326453044731515,
+    "macro_f1_min": 0.17715263719907573,
+    "macro_f1_max": 0.34007037673866214,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5929,
+      "min": 0.5498888888888889,
+      "max": 0.6487499999999999
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.35715833333333336,
+      "min": 0.255125,
+      "max": 0.5037777777777779
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.6330874999999999,
+      "min": 0.56775,
+      "max": 0.65575
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.38641250000000005,
+      "min": 0.255125,
+      "max": 0.56675
+     },
+     "nowhere_types": [
+      "CommandInjection",
+      "DDoS-SlowLoris",
+      "DDoS-SynonymousIP_Flood",
+      "DDoS-UDP_Flood",
+      "DNS_Spoofing",
+      "DoS-TCP_Flood",
+      "Mirai-udpplain",
+      "Recon-HostDiscovery"
+     ]
+    },
+    "seconds": 6.588766706991009
+   },
+   "central": {
+    "macro_f1": 0.36627535640494224,
+    "recall": {
+     "Benign": 0.406,
+     "DDoS": 0.6776666666666666,
+     "DoS": 0.054,
+     "Recon": 0.568,
+     "Web": 0.602,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.984
+    },
+    "attack_recall_at_1pct_fpr": 0.5793333333333334,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.6063000000000001,
+      "min": 0.5793333333333334,
+      "max": 0.6467499999999999
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.49478333333333324,
+      "min": 0.4712222222222222,
+      "max": 0.530125
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.6467499999999999,
+      "min": 0.6467499999999999,
+      "max": 0.6467499999999999
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.530125,
+      "min": 0.530125,
+      "max": 0.530125
+     },
+     "nowhere_types": [
+      "CommandInjection",
+      "DDoS-SlowLoris",
+      "DDoS-SynonymousIP_Flood",
+      "DDoS-UDP_Flood",
+      "DNS_Spoofing",
+      "DoS-TCP_Flood",
+      "Mirai-udpplain",
+      "Recon-HostDiscovery"
+     ]
+    },
+    "seconds": 5.636346045997925
+   }
+  },
+  {
+   "model": "mlp",
+   "params": 59,
+   "split": "sitesfam",
+   "n_clients": 10,
+   "clients_per_round": 10,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 5.551115123125783e-17,
+    "max_logit_diff": 1.6653345369377348e-16,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.20657697085917076,
+    "recall": {
+     "Benign": 0.404,
+     "DDoS": 0.8216666666666667,
+     "DoS": 0.002,
+     "Recon": 0.0,
+     "Web": 0.28,
+     "BruteForce": 0.633,
+     "Spoofing": 0.0,
+     "Mirai": 0.0
+    },
+    "attack_recall_at_1pct_fpr": 0.5713333333333334,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.619225,
+      "min": 0.5713333333333332,
+      "max": 0.63975
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.3530291666666666,
+      "min": 0.343375,
+      "max": 0.37555555555555553
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.63975,
+      "min": 0.63975,
+      "max": 0.63975
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.343375,
+      "min": 0.343375,
+      "max": 0.343375
+     },
+     "nowhere_types": [
+      "CommandInjection",
+      "DDoS-SlowLoris",
+      "DDoS-SynonymousIP_Flood",
+      "DDoS-UDP_Flood",
+      "DNS_Spoofing",
+      "DoS-TCP_Flood",
+      "Mirai-udpplain",
+      "Recon-HostDiscovery"
+     ]
+    },
+    "seconds": 6.9722465759841725
+   },
+   "local": {
+    "macro_f1_mean": 0.1790314836610303,
+    "macro_f1_min": 0.08880403543941172,
+    "macro_f1_max": 0.27104983691904216,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5565194444444443,
+      "min": 0.250875,
+      "max": 0.6781250000000001
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.29539166666666666,
+      "min": 0.22725,
+      "max": 0.484875
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5771875,
+      "min": 0.250875,
+      "max": 0.6781250000000001
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.3053,
+      "min": 0.22725,
+      "max": 0.484875
+     },
+     "nowhere_types": [
+      "CommandInjection",
+      "DDoS-SlowLoris",
+      "DDoS-SynonymousIP_Flood",
+      "DDoS-UDP_Flood",
+      "DNS_Spoofing",
+      "DoS-TCP_Flood",
+      "Mirai-udpplain",
+      "Recon-HostDiscovery"
+     ]
+    },
+    "seconds": 6.523017553961836
+   },
+   "central": {
+    "macro_f1": 0.36627535640494224,
+    "recall": {
+     "Benign": 0.406,
+     "DDoS": 0.6776666666666666,
+     "DoS": 0.054,
+     "Recon": 0.568,
+     "Web": 0.602,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.984
+    },
+    "attack_recall_at_1pct_fpr": 0.5793333333333334,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.626525,
+      "min": 0.5793333333333334,
+      "max": 0.6467499999999999
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.5124541666666667,
+      "min": 0.4712222222222222,
+      "max": 0.530125
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.6467499999999999,
+      "min": 0.6467499999999999,
+      "max": 0.6467499999999999
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.530125,
+      "min": 0.530125,
+      "max": 0.530125
+     },
+     "nowhere_types": [
+      "CommandInjection",
+      "DDoS-SlowLoris",
+      "DDoS-SynonymousIP_Flood",
+      "DDoS-UDP_Flood",
+      "DNS_Spoofing",
+      "DoS-TCP_Flood",
+      "Mirai-udpplain",
+      "Recon-HostDiscovery"
+     ]
+    },
+    "seconds": 5.585027492954396
+   }
+  },
+  {
+   "model": "vqc",
+   "params": 64,
+   "split": "iid",
+   "n_clients": 50,
+   "clients_per_round": 20,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 0.0,
+    "max_logit_diff": 0.0,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.29484038125597845,
+    "recall": {
+     "Benign": 0.342,
+     "DDoS": 0.341,
+     "DoS": 0.019,
+     "Recon": 0.457,
+     "Web": 0.516,
+     "BruteForce": 0.062,
+     "Spoofing": 0.0,
+     "Mirai": 0.974
+    },
+    "attack_recall_at_1pct_fpr": 0.2718888888888889,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.301375,
+      "min": 0.301375,
+      "max": 0.301375
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.37362500000000004,
+      "min": 0.373625,
+      "max": 0.373625
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.301375,
+      "min": 0.301375,
+      "max": 0.301375
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.37362500000000004,
+      "min": 0.373625,
+      "max": 0.373625
+     },
+     "nowhere_types": [
+      "CommandInjection",
+      "DDoS-SlowLoris",
+      "DDoS-SynonymousIP_Flood",
+      "DDoS-UDP_Flood",
+      "DNS_Spoofing",
+      "DoS-TCP_Flood",
+      "Mirai-udpplain",
+      "Recon-HostDiscovery"
+     ]
+    },
+    "seconds": 1536.9911121820332
+   },
+   "local": {
+    "macro_f1_mean": 0.25794383624375056,
+    "macro_f1_min": 0.13350108728402532,
+    "macro_f1_max": 0.3344717635627131,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.4117125,
+      "min": 0.0335,
+      "max": 0.6323749999999999
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.3769675,
+      "min": 0.24425000000000002,
+      "max": 0.5273749999999999
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.4117125,
+      "min": 0.0335,
+      "max": 0.6323749999999999
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.3769675,
+      "min": 0.24425000000000002,
+      "max": 0.5273749999999999
+     },
+     "nowhere_types": [
+      "CommandInjection",
+      "DDoS-SlowLoris",
+      "DDoS-SynonymousIP_Flood",
+      "DDoS-UDP_Flood",
+      "DNS_Spoofing",
+      "DoS-TCP_Flood",
+      "Mirai-udpplain",
+      "Recon-HostDiscovery"
+     ]
+    },
+    "seconds": 4036.888400251977
+   },
+   "central": {
+    "macro_f1": 0.2817479725382477,
+    "recall": {
+     "Benign": 0.134,
+     "DDoS": 0.4593333333333333,
+     "DoS": 0.01,
+     "Recon": 0.267,
+     "Web": 0.622,
+     "BruteForce": 0.034,
+     "Spoofing": 0.0,
+     "Mirai": 0.961
+    },
+    "attack_recall_at_1pct_fpr": 0.4048888888888889,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.45549999999999996,
+      "min": 0.45549999999999996,
+      "max": 0.45549999999999996
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.40475,
+      "min": 0.40475,
+      "max": 0.40475
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.45549999999999996,
+      "min": 0.45549999999999996,
+      "max": 0.45549999999999996
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.40475,
+      "min": 0.40475,
+      "max": 0.40475
+     },
+     "nowhere_types": [
+      "CommandInjection",
+      "DDoS-SlowLoris",
+      "DDoS-SynonymousIP_Flood",
+      "DDoS-UDP_Flood",
+      "DNS_Spoofing",
+      "DoS-TCP_Flood",
+      "Mirai-udpplain",
+      "Recon-HostDiscovery"
+     ]
+    },
+    "seconds": 139.1609527330147
+   }
+  },
+  {
+   "model": "vqc",
+   "params": 64,
+   "split": "sites",
+   "n_clients": 10,
+   "clients_per_round": 10,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 0.0,
+    "max_logit_diff": 0.0,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.24373816295296855,
+    "recall": {
+     "Benign": 0.136,
+     "DDoS": 0.485,
+     "DoS": 0.01,
+     "Recon": 0.033,
+     "Web": 0.681,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.892
+    },
+    "attack_recall_at_1pct_fpr": 0.5024444444444445,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5266666666666666,
+      "min": 0.5024444444444445,
+      "max": 0.563
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.35828333333333334,
+      "min": 0.34122222222222226,
+      "max": 0.383875
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.563,
+      "min": 0.563,
+      "max": 0.563
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.3838750000000001,
+      "min": 0.383875,
+      "max": 0.383875
+     },
+     "nowhere_types": [
+      "CommandInjection",
+      "DDoS-SlowLoris",
+      "DDoS-SynonymousIP_Flood",
+      "DDoS-UDP_Flood",
+      "DNS_Spoofing",
+      "DoS-TCP_Flood",
+      "Mirai-udpplain",
+      "Recon-HostDiscovery"
+     ]
+    },
+    "seconds": 813.297617868986
+   },
+   "local": {
+    "macro_f1_mean": 0.2122333323212929,
+    "macro_f1_min": 0.1435801290511542,
+    "macro_f1_max": 0.3598905947542289,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.3232222222222222,
+      "min": 0.1262222222222222,
+      "max": 0.46011111111111114
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.27465277777777775,
+      "min": 0.12749999999999997,
+      "max": 0.5218888888888888
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.346675,
+      "min": 0.140625,
+      "max": 0.5145
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.29710000000000003,
+      "min": 0.12749999999999997,
+      "max": 0.587125
+     },
+     "nowhere_types": [
+      "CommandInjection",
+      "DDoS-SlowLoris",
+      "DDoS-SynonymousIP_Flood",
+      "DDoS-UDP_Flood",
+      "DNS_Spoofing",
+      "DoS-TCP_Flood",
+      "Mirai-udpplain",
+      "Recon-HostDiscovery"
+     ]
+    },
+    "seconds": 747.1425459230086
+   },
+   "central": {
+    "macro_f1": 0.2817479725382477,
+    "recall": {
+     "Benign": 0.134,
+     "DDoS": 0.4593333333333333,
+     "DoS": 0.01,
+     "Recon": 0.267,
+     "Web": 0.622,
+     "BruteForce": 0.034,
+     "Spoofing": 0.0,
+     "Mirai": 0.961
+    },
+    "attack_recall_at_1pct_fpr": 0.4048888888888889,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.4251333333333333,
+      "min": 0.40488888888888885,
+      "max": 0.45549999999999996
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.38003333333333333,
+      "min": 0.3635555555555555,
+      "max": 0.40475
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.45549999999999996,
+      "min": 0.45549999999999996,
+      "max": 0.45549999999999996
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.40475000000000005,
+      "min": 0.40475,
+      "max": 0.40475
+     },
+     "nowhere_types": [
+      "CommandInjection",
+      "DDoS-SlowLoris",
+      "DDoS-SynonymousIP_Flood",
+      "DDoS-UDP_Flood",
+      "DNS_Spoofing",
+      "DoS-TCP_Flood",
+      "Mirai-udpplain",
+      "Recon-HostDiscovery"
+     ]
+    },
+    "seconds": 137.26288521301467
+   }
+  },
+  {
+   "model": "vqc",
+   "params": 64,
+   "split": "sitesfam",
+   "n_clients": 10,
+   "clients_per_round": 10,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 0.0,
+    "max_logit_diff": 0.0,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.14662092210980127,
+    "recall": {
+     "Benign": 0.451,
+     "DDoS": 0.6926666666666667,
+     "DoS": 0.036,
+     "Recon": 0.0,
+     "Web": 0.244,
+     "BruteForce": 0.029,
+     "Spoofing": 0.0,
+     "Mirai": 0.0
+    },
+    "attack_recall_at_1pct_fpr": 0.16355555555555557,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.17786666666666667,
+      "min": 0.16355555555555557,
+      "max": 0.184
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.2858916666666667,
+      "min": 0.26522222222222225,
+      "max": 0.29475
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.184,
+      "min": 0.184,
+      "max": 0.184
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.29475,
+      "min": 0.29475,
+      "max": 0.29475
+     },
+     "nowhere_types": [
+      "CommandInjection",
+      "DDoS-SlowLoris",
+      "DDoS-SynonymousIP_Flood",
+      "DDoS-UDP_Flood",
+      "DNS_Spoofing",
+      "DoS-TCP_Flood",
+      "Mirai-udpplain",
+      "Recon-HostDiscovery"
+     ]
+    },
+    "seconds": 799.9611641259398
+   },
+   "local": {
+    "macro_f1_mean": 0.172098350766067,
+    "macro_f1_min": 0.11661601938817817,
+    "macro_f1_max": 0.2820833451694048,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.3334944444444444,
+      "min": 0.06955555555555556,
+      "max": 0.6108750000000001
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.24835000000000002,
+      "min": 0.20144444444444443,
+      "max": 0.35662499999999997
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.3443,
+      "min": 0.07662500000000001,
+      "max": 0.6108750000000001
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.25675000000000003,
+      "min": 0.219,
+      "max": 0.35662499999999997
+     },
+     "nowhere_types": [
+      "CommandInjection",
+      "DDoS-SlowLoris",
+      "DDoS-SynonymousIP_Flood",
+      "DDoS-UDP_Flood",
+      "DNS_Spoofing",
+      "DoS-TCP_Flood",
+      "Mirai-udpplain",
+      "Recon-HostDiscovery"
+     ]
+    },
+    "seconds": 754.626943374984
+   },
+   "central": {
+    "macro_f1": 0.2817479725382477,
+    "recall": {
+     "Benign": 0.134,
+     "DDoS": 0.4593333333333333,
+     "DoS": 0.01,
+     "Recon": 0.267,
+     "Web": 0.622,
+     "BruteForce": 0.034,
+     "Spoofing": 0.0,
+     "Mirai": 0.961
+    },
+    "attack_recall_at_1pct_fpr": 0.4048888888888889,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.44031666666666663,
+      "min": 0.40488888888888885,
+      "max": 0.45549999999999996
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.39239166666666664,
+      "min": 0.3635555555555555,
+      "max": 0.40475
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.45549999999999996,
+      "min": 0.45549999999999996,
+      "max": 0.45549999999999996
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.40475000000000005,
+      "min": 0.40475,
+      "max": 0.40475
+     },
+     "nowhere_types": [
+      "CommandInjection",
+      "DDoS-SlowLoris",
+      "DDoS-SynonymousIP_Flood",
+      "DDoS-UDP_Flood",
+      "DNS_Spoofing",
+      "DoS-TCP_Flood",
+      "Mirai-udpplain",
+      "Recon-HostDiscovery"
+     ]
+    },
+    "seconds": 126.20921737700701
+   }
+  }
+ ]
+}
