@@ -185,6 +185,8 @@ def main():
                             "macro_f1_max": float(np.max(f1s)),
                             "unseen": unseen(yva, native_va, held, preds, atts, thrs, everywhere),
                             "seconds": time.perf_counter() - t1}
+            if lo.final_val is not None:
+                run["local"]["eval1"] = lo.final_val            # one EVAL-1 block per client
 
             # centralised: one client holding every training row, same number of steps
             t1 = time.perf_counter()
@@ -196,6 +198,8 @@ def main():
             s["unseen"] = unseen(yva, native_va, held, [pred] * len(parts), [att] * len(parts), [thr] * len(parts),
                                  everywhere)
             s["seconds"] = time.perf_counter() - t1
+            if ce.final_val is not None:
+                s["eval1"] = ce.final_val[0]
             run["central"] = s
             out["runs"].append(run)
 
@@ -212,7 +216,8 @@ def main():
                           f"local {u(run['local'], key):.3f} | central {u(run['central'], key):.3f}", flush=True)
 
     mtag = "" if a.models == "mlp,vqc" else "_" + a.models.replace(",", "-")
-    dest = ROOT / f"results/fed4/trial_{a.protocol}_f{a.fold}_r{a.rounds}{mtag}{exclude_tag(exclude)}{run_tag(a.lr, source)}.json"
+    stag = "" if a.seed == 0 else f"_s{a.seed}"                     # seed 0 keeps the old names
+    dest = ROOT / f"results/fed4/trial_{a.protocol}_f{a.fold}_r{a.rounds}{mtag}{stag}{exclude_tag(exclude)}{run_tag(a.lr, source)}.json"
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(json.dumps(out, indent=1, default=float))
     print(f"\nwrote {dest.relative_to(ROOT)}  (total {time.perf_counter() - t0:.0f}s)")

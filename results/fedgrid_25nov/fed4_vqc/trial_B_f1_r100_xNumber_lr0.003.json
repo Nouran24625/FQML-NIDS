@@ -1,0 +1,951 @@
+{
+ "task": "FED-4 federated trial run (pipeline check)",
+ "protocol": "B",
+ "fold": 1,
+ "cap": 5000,
+ "val_cap": 1000,
+ "rounds": 100,
+ "local_steps": 50,
+ "seed": 0,
+ "families": [
+  "Benign",
+  "DDoS",
+  "DoS",
+  "Recon",
+  "Web",
+  "BruteForce",
+  "Spoofing",
+  "Mirai"
+ ],
+ "exclude": [
+  "IAT",
+  "Number"
+ ],
+ "lr": 0.003,
+ "features": [
+  "Header_Length",
+  "ack_flag_number",
+  "ack_count",
+  "Tot sum",
+  "Max",
+  "AVG",
+  "Tot size",
+  "Variance"
+ ],
+ "features_source": "stand-in (DATA-6 pending)",
+ "eval1": false,
+ "runs": [
+  {
+   "model": "mlp",
+   "params": 59,
+   "split": "iid",
+   "n_clients": 50,
+   "clients_per_round": 20,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 2.3592239273284576e-16,
+    "max_logit_diff": 8.881784197001252e-16,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.3428392605324385,
+    "recall": {
+     "Benign": 0.283,
+     "DDoS": 0.8185,
+     "DoS": 0.08,
+     "Recon": 0.553,
+     "Web": 0.341,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.957
+    },
+    "attack_recall_at_1pct_fpr": 0.6032857142857143,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.6978333333333334,
+      "min": 0.6978333333333334,
+      "max": 0.6978333333333334
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.5946666666666667,
+      "min": 0.5946666666666667,
+      "max": 0.5946666666666667
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.6978333333333334,
+      "min": 0.6978333333333334,
+      "max": 0.6978333333333334
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.5946666666666667,
+      "min": 0.5946666666666667,
+      "max": 0.5946666666666667
+     },
+     "nowhere_types": [
+      "DDoS-ICMP_Fragmentation",
+      "DDoS-TCP_Flood",
+      "DoS-SYN_Flood",
+      "Mirai-greip_flood",
+      "Recon-OSScan",
+      "SqlInjection"
+     ]
+    },
+    "seconds": 7.672186729032546
+   },
+   "local": {
+    "macro_f1_mean": 0.3075041945825432,
+    "macro_f1_min": 0.23685178062509984,
+    "macro_f1_max": 0.37943832087985285,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.6955800000000001,
+      "min": 0.68,
+      "max": 0.7028333333333333
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.5470733333333334,
+      "min": 0.461,
+      "max": 0.6495000000000001
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.6955800000000001,
+      "min": 0.68,
+      "max": 0.7028333333333333
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.5470733333333334,
+      "min": 0.461,
+      "max": 0.6495000000000001
+     },
+     "nowhere_types": [
+      "DDoS-ICMP_Fragmentation",
+      "DDoS-TCP_Flood",
+      "DoS-SYN_Flood",
+      "Mirai-greip_flood",
+      "Recon-OSScan",
+      "SqlInjection"
+     ]
+    },
+    "seconds": 9.796595930936746
+   },
+   "central": {
+    "macro_f1": 0.2672294618253981,
+    "recall": {
+     "Benign": 0.221,
+     "DDoS": 0.6235,
+     "DoS": 0.01,
+     "Recon": 0.743,
+     "Web": 0.083,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.96
+    },
+    "attack_recall_at_1pct_fpr": 0.6024285714285714,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.6971666666666667,
+      "min": 0.6971666666666666,
+      "max": 0.6971666666666666
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.5071666666666667,
+      "min": 0.5071666666666667,
+      "max": 0.5071666666666667
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.6971666666666667,
+      "min": 0.6971666666666666,
+      "max": 0.6971666666666666
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.5071666666666667,
+      "min": 0.5071666666666667,
+      "max": 0.5071666666666667
+     },
+     "nowhere_types": [
+      "DDoS-ICMP_Fragmentation",
+      "DDoS-TCP_Flood",
+      "DoS-SYN_Flood",
+      "Mirai-greip_flood",
+      "Recon-OSScan",
+      "SqlInjection"
+     ]
+    },
+    "seconds": 5.664960691006854
+   }
+  },
+  {
+   "model": "mlp",
+   "params": 59,
+   "split": "sites",
+   "n_clients": 10,
+   "clients_per_round": 10,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 1.1102230246251565e-16,
+    "max_logit_diff": 8.881784197001252e-16,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.33468917334647713,
+    "recall": {
+     "Benign": 0.327,
+     "DDoS": 0.528,
+     "DoS": 0.006,
+     "Recon": 0.239,
+     "Web": 0.825,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.957
+    },
+    "attack_recall_at_1pct_fpr": 0.5945714285714285,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.6522285714285714,
+      "min": 0.5945714285714285,
+      "max": 0.6906666666666667
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.48447142857142855,
+      "min": 0.44042857142857145,
+      "max": 0.5138333333333334
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.6906666666666668,
+      "min": 0.6906666666666667,
+      "max": 0.6906666666666667
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.5138333333333334,
+      "min": 0.5138333333333334,
+      "max": 0.5138333333333334
+     },
+     "nowhere_types": [
+      "DDoS-ICMP_Fragmentation",
+      "DDoS-TCP_Flood",
+      "DoS-SYN_Flood",
+      "Mirai-greip_flood",
+      "Recon-OSScan",
+      "SqlInjection"
+     ]
+    },
+    "seconds": 6.9208273029653355
+   },
+   "local": {
+    "macro_f1_mean": 0.20940616374002916,
+    "macro_f1_min": 0.1228784477167804,
+    "macro_f1_max": 0.28238093502364764,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.620611904761905,
+      "min": 0.36549999999999994,
+      "max": 0.7048333333333335
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.36363571428571423,
+      "min": 0.255,
+      "max": 0.4943333333333333
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.6582000000000001,
+      "min": 0.36549999999999994,
+      "max": 0.7048333333333335
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.38716666666666655,
+      "min": 0.255,
+      "max": 0.4943333333333333
+     },
+     "nowhere_types": [
+      "DDoS-ICMP_Fragmentation",
+      "DDoS-TCP_Flood",
+      "DoS-SYN_Flood",
+      "Mirai-greip_flood",
+      "Recon-OSScan",
+      "SqlInjection"
+     ]
+    },
+    "seconds": 6.431588256033137
+   },
+   "central": {
+    "macro_f1": 0.2672294618253981,
+    "recall": {
+     "Benign": 0.221,
+     "DDoS": 0.6235,
+     "DoS": 0.01,
+     "Recon": 0.743,
+     "Web": 0.083,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.96
+    },
+    "attack_recall_at_1pct_fpr": 0.6024285714285714,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.6592714285714286,
+      "min": 0.6024285714285714,
+      "max": 0.6971666666666666
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.47818571428571427,
+      "min": 0.43471428571428566,
+      "max": 0.5071666666666667
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.6971666666666667,
+      "min": 0.6971666666666666,
+      "max": 0.6971666666666666
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.5071666666666667,
+      "min": 0.5071666666666667,
+      "max": 0.5071666666666667
+     },
+     "nowhere_types": [
+      "DDoS-ICMP_Fragmentation",
+      "DDoS-TCP_Flood",
+      "DoS-SYN_Flood",
+      "Mirai-greip_flood",
+      "Recon-OSScan",
+      "SqlInjection"
+     ]
+    },
+    "seconds": 5.5947124869562685
+   }
+  },
+  {
+   "model": "mlp",
+   "params": 59,
+   "split": "sitesfam",
+   "n_clients": 10,
+   "clients_per_round": 10,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 1.1102230246251565e-16,
+    "max_logit_diff": 4.440892098500626e-16,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.2321270883266867,
+    "recall": {
+     "Benign": 0.913,
+     "DDoS": 0.54,
+     "DoS": 0.0,
+     "Recon": 0.0,
+     "Web": 0.0,
+     "BruteForce": 0.2,
+     "Spoofing": 0.0,
+     "Mirai": 0.976
+    },
+    "attack_recall_at_1pct_fpr": 0.5991428571428571,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.6466547619047619,
+      "min": 0.5991428571428571,
+      "max": 0.6941666666666667
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.3324761904761905,
+      "min": 0.32228571428571434,
+      "max": 0.3426666666666667
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.6941666666666667,
+      "min": 0.6941666666666667,
+      "max": 0.6941666666666667
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.3426666666666667,
+      "min": 0.3426666666666667,
+      "max": 0.3426666666666667
+     },
+     "nowhere_types": [
+      "DDoS-ICMP_Fragmentation",
+      "DDoS-TCP_Flood",
+      "DoS-SYN_Flood",
+      "Mirai-greip_flood",
+      "Recon-OSScan",
+      "SqlInjection"
+     ]
+    },
+    "seconds": 6.837802699999884
+   },
+   "local": {
+    "macro_f1_mean": 0.20180374882675128,
+    "macro_f1_min": 0.10339904187668875,
+    "macro_f1_max": 0.3790587310615098,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.5812166666666667,
+      "min": 0.3164285714285714,
+      "max": 0.6990000000000002
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.3479333333333333,
+      "min": 0.16666666666666666,
+      "max": 0.4948333333333333
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.6229500000000001,
+      "min": 0.3633333333333333,
+      "max": 0.7004999999999999
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.37835,
+      "min": 0.16666666666666666,
+      "max": 0.49733333333333335
+     },
+     "nowhere_types": [
+      "DDoS-ICMP_Fragmentation",
+      "DDoS-TCP_Flood",
+      "DoS-SYN_Flood",
+      "Mirai-greip_flood",
+      "Recon-OSScan",
+      "SqlInjection"
+     ]
+    },
+    "seconds": 6.4497376519721
+   },
+   "central": {
+    "macro_f1": 0.2672294618253981,
+    "recall": {
+     "Benign": 0.221,
+     "DDoS": 0.6235,
+     "DoS": 0.01,
+     "Recon": 0.743,
+     "Web": 0.083,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.96
+    },
+    "attack_recall_at_1pct_fpr": 0.6024285714285714,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.6497976190476191,
+      "min": 0.6024285714285714,
+      "max": 0.6971666666666666
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.4709404761904762,
+      "min": 0.43471428571428566,
+      "max": 0.5071666666666667
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.6971666666666667,
+      "min": 0.6971666666666666,
+      "max": 0.6971666666666666
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.5071666666666667,
+      "min": 0.5071666666666667,
+      "max": 0.5071666666666667
+     },
+     "nowhere_types": [
+      "DDoS-ICMP_Fragmentation",
+      "DDoS-TCP_Flood",
+      "DoS-SYN_Flood",
+      "Mirai-greip_flood",
+      "Recon-OSScan",
+      "SqlInjection"
+     ]
+    },
+    "seconds": 5.56430053000804
+   }
+  },
+  {
+   "model": "vqc",
+   "params": 64,
+   "split": "iid",
+   "n_clients": 50,
+   "clients_per_round": 20,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 0.0,
+    "max_logit_diff": 0.0,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.3078565211584534,
+    "recall": {
+     "Benign": 0.04,
+     "DDoS": 0.9905,
+     "DoS": 0.003,
+     "Recon": 0.306,
+     "Web": 0.504,
+     "BruteForce": 0.0,
+     "Spoofing": 0.0,
+     "Mirai": 0.979
+    },
+    "attack_recall_at_1pct_fpr": 0.5978571428571429,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.6925000000000001,
+      "min": 0.6925,
+      "max": 0.6925
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.6288333333333331,
+      "min": 0.6288333333333332,
+      "max": 0.6288333333333332
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.6925000000000001,
+      "min": 0.6925,
+      "max": 0.6925
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.6288333333333331,
+      "min": 0.6288333333333332,
+      "max": 0.6288333333333332
+     },
+     "nowhere_types": [
+      "DDoS-ICMP_Fragmentation",
+      "DDoS-TCP_Flood",
+      "DoS-SYN_Flood",
+      "Mirai-greip_flood",
+      "Recon-OSScan",
+      "SqlInjection"
+     ]
+    },
+    "seconds": 1520.2919867140008
+   },
+   "local": {
+    "macro_f1_mean": 0.33924293751177176,
+    "macro_f1_min": 0.28849358884606574,
+    "macro_f1_max": 0.37974489378448023,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.6743233333333333,
+      "min": 0.3705,
+      "max": 0.7081666666666666
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.6262533333333333,
+      "min": 0.5318333333333333,
+      "max": 0.6635000000000001
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.6743233333333333,
+      "min": 0.3705,
+      "max": 0.7081666666666666
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.6262533333333333,
+      "min": 0.5318333333333333,
+      "max": 0.6635000000000001
+     },
+     "nowhere_types": [
+      "DDoS-ICMP_Fragmentation",
+      "DDoS-TCP_Flood",
+      "DoS-SYN_Flood",
+      "Mirai-greip_flood",
+      "Recon-OSScan",
+      "SqlInjection"
+     ]
+    },
+    "seconds": 4002.470991562004
+   },
+   "central": {
+    "macro_f1": 0.343798291612492,
+    "recall": {
+     "Benign": 0.297,
+     "DDoS": 0.99,
+     "DoS": 0.022,
+     "Recon": 0.504,
+     "Web": 0.209,
+     "BruteForce": 0.001,
+     "Spoofing": 0.0,
+     "Mirai": 0.966
+    },
+    "attack_recall_at_1pct_fpr": 0.5908571428571429,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.6845,
+      "min": 0.6845,
+      "max": 0.6845
+     },
+     "family_recall": {
+      "clients": 50,
+      "mean": 0.6135,
+      "min": 0.6135,
+      "max": 0.6135
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 50,
+      "mean": 0.6845,
+      "min": 0.6845,
+      "max": 0.6845
+     },
+     "nowhere_family_recall": {
+      "clients": 50,
+      "mean": 0.6135,
+      "min": 0.6135,
+      "max": 0.6135
+     },
+     "nowhere_types": [
+      "DDoS-ICMP_Fragmentation",
+      "DDoS-TCP_Flood",
+      "DoS-SYN_Flood",
+      "Mirai-greip_flood",
+      "Recon-OSScan",
+      "SqlInjection"
+     ]
+    },
+    "seconds": 140.11756228108425
+   }
+  },
+  {
+   "model": "vqc",
+   "params": 64,
+   "split": "sites",
+   "n_clients": 10,
+   "clients_per_round": 10,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 0.0,
+    "max_logit_diff": 0.0,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.3352827202847434,
+    "recall": {
+     "Benign": 0.001,
+     "DDoS": 0.9875,
+     "DoS": 0.031,
+     "Recon": 0.682,
+     "Web": 0.103,
+     "BruteForce": 0.031,
+     "Spoofing": 0.0,
+     "Mirai": 0.979
+    },
+    "attack_recall_at_1pct_fpr": 0.6011428571428571,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.659457142857143,
+      "min": 0.6011428571428572,
+      "max": 0.6983333333333334
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.5942000000000001,
+      "min": 0.543,
+      "max": 0.6283333333333334
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.6983333333333334,
+      "min": 0.6983333333333334,
+      "max": 0.6983333333333334
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.6283333333333335,
+      "min": 0.6283333333333334,
+      "max": 0.6283333333333334
+     },
+     "nowhere_types": [
+      "DDoS-ICMP_Fragmentation",
+      "DDoS-TCP_Flood",
+      "DoS-SYN_Flood",
+      "Mirai-greip_flood",
+      "Recon-OSScan",
+      "SqlInjection"
+     ]
+    },
+    "seconds": 794.5958614490228
+   },
+   "local": {
+    "macro_f1_mean": 0.22531394684927206,
+    "macro_f1_min": 0.11904305900514031,
+    "macro_f1_max": 0.34198796924073377,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.46051666666666663,
+      "min": 0.16071428571428573,
+      "max": 0.6875
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.3672309523809524,
+      "min": 0.22566666666666665,
+      "max": 0.5337142857142857
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.48095,
+      "min": 0.18583333333333332,
+      "max": 0.6875
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.39198333333333324,
+      "min": 0.22566666666666665,
+      "max": 0.6226666666666667
+     },
+     "nowhere_types": [
+      "DDoS-ICMP_Fragmentation",
+      "DDoS-TCP_Flood",
+      "DoS-SYN_Flood",
+      "Mirai-greip_flood",
+      "Recon-OSScan",
+      "SqlInjection"
+     ]
+    },
+    "seconds": 741.9076896560146
+   },
+   "central": {
+    "macro_f1": 0.343798291612492,
+    "recall": {
+     "Benign": 0.297,
+     "DDoS": 0.99,
+     "DoS": 0.022,
+     "Recon": 0.504,
+     "Web": 0.209,
+     "BruteForce": 0.001,
+     "Spoofing": 0.0,
+     "Mirai": 0.966
+    },
+    "attack_recall_at_1pct_fpr": 0.5908571428571429,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.6470428571428571,
+      "min": 0.5908571428571429,
+      "max": 0.6845
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.5785,
+      "min": 0.5259999999999999,
+      "max": 0.6135
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.6845,
+      "min": 0.6845,
+      "max": 0.6845
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.6135,
+      "min": 0.6135,
+      "max": 0.6135
+     },
+     "nowhere_types": [
+      "DDoS-ICMP_Fragmentation",
+      "DDoS-TCP_Flood",
+      "DoS-SYN_Flood",
+      "Mirai-greip_flood",
+      "Recon-OSScan",
+      "SqlInjection"
+     ]
+    },
+    "seconds": 135.43138917605393
+   }
+  },
+  {
+   "model": "vqc",
+   "params": 64,
+   "split": "sitesfam",
+   "n_clients": 10,
+   "clients_per_round": 10,
+   "equivalence": {
+    "same_clients": true,
+    "max_weight_diff": 0.0,
+    "max_logit_diff": 0.0,
+    "weights_moved": true,
+    "equal": true
+   },
+   "fedavg": {
+    "macro_f1": 0.30266045683472714,
+    "recall": {
+     "Benign": 0.281,
+     "DDoS": 0.9885,
+     "DoS": 0.0,
+     "Recon": 0.043,
+     "Web": 0.035,
+     "BruteForce": 0.406,
+     "Spoofing": 0.0,
+     "Mirai": 0.978
+    },
+    "attack_recall_at_1pct_fpr": 0.558,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.6025833333333332,
+      "min": 0.5579999999999999,
+      "max": 0.6471666666666666
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.4983928571428571,
+      "min": 0.49128571428571427,
+      "max": 0.5055000000000001
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.6471666666666664,
+      "min": 0.6471666666666666,
+      "max": 0.6471666666666666
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.5055,
+      "min": 0.5055000000000001,
+      "max": 0.5055000000000001
+     },
+     "nowhere_types": [
+      "DDoS-ICMP_Fragmentation",
+      "DDoS-TCP_Flood",
+      "DoS-SYN_Flood",
+      "Mirai-greip_flood",
+      "Recon-OSScan",
+      "SqlInjection"
+     ]
+    },
+    "seconds": 789.6526644550031
+   },
+   "local": {
+    "macro_f1_mean": 0.2084535705598139,
+    "macro_f1_min": 0.08429637920997088,
+    "macro_f1_max": 0.37757629873860177,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.4338285714285715,
+      "min": 0.15757142857142853,
+      "max": 0.7028333333333333
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.3149833333333333,
+      "min": 0.006833333333333334,
+      "max": 0.4958333333333333
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.46593333333333325,
+      "min": 0.1748333333333333,
+      "max": 0.7028333333333333
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.3452,
+      "min": 0.006833333333333334,
+      "max": 0.4958333333333333
+     },
+     "nowhere_types": [
+      "DDoS-ICMP_Fragmentation",
+      "DDoS-TCP_Flood",
+      "DoS-SYN_Flood",
+      "Mirai-greip_flood",
+      "Recon-OSScan",
+      "SqlInjection"
+     ]
+    },
+    "seconds": 767.320407556952
+   },
+   "central": {
+    "macro_f1": 0.343798291612492,
+    "recall": {
+     "Benign": 0.297,
+     "DDoS": 0.99,
+     "DoS": 0.022,
+     "Recon": 0.504,
+     "Web": 0.209,
+     "BruteForce": 0.001,
+     "Spoofing": 0.0,
+     "Mirai": 0.966
+    },
+    "attack_recall_at_1pct_fpr": 0.5908571428571429,
+    "unseen": {
+     "detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.6376785714285714,
+      "min": 0.5908571428571429,
+      "max": 0.6845
+     },
+     "family_recall": {
+      "clients": 10,
+      "mean": 0.56975,
+      "min": 0.5259999999999999,
+      "max": 0.6135
+     },
+     "nowhere_detection_at_1pct_fpr": {
+      "clients": 10,
+      "mean": 0.6845,
+      "min": 0.6845,
+      "max": 0.6845
+     },
+     "nowhere_family_recall": {
+      "clients": 10,
+      "mean": 0.6135,
+      "min": 0.6135,
+      "max": 0.6135
+     },
+     "nowhere_types": [
+      "DDoS-ICMP_Fragmentation",
+      "DDoS-TCP_Flood",
+      "DoS-SYN_Flood",
+      "Mirai-greip_flood",
+      "Recon-OSScan",
+      "SqlInjection"
+     ]
+    },
+    "seconds": 130.83485376706813
+   }
+  }
+ ]
+}

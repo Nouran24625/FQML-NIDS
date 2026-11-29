@@ -650,6 +650,17 @@ inputs, so C = 1 clips about half of the samples; Q-1b re-measures this on real 
 **Revisit if:** PRIV-3 finds the accountant and Opacus disagree; Q-1b on real rows shows C = 1 clips almost every
 sample (then C is set once, for every model, from the non-private median per-sample norm, before PRIV-4 runs).
 
+**Review (Kareem, reviewer, 29 Nov 2026): approve with two changes.**
+1. **Group-privacy wording.** "Protected only at group level (roughly k·ε)" gives a number that cannot be computed:
+   the data has no device column and 56.5% of rows have an exact copy (D8), so k is unknown and very large.
+   Replace with: *"Every Phase 1 ε is example-level only; no device- or site-level claim is made in Phase 1."*
+   This answers what `docs/THREAT_MODEL.md` §4 leaves to D13: which guarantee is claimed.
+2. **One canary set for PRIV-3 and PRIV-5.** `docs/PREREG_MIA.md` now uses the uniform random canaries of
+   `fqml/privacy/audit.py` as its primary canaries (#45). Requested: an option in `make_canaries` to draw canaries
+   from given training rows, for the secondary (in-distribution) canaries of PREREG_MIA.
+
+Status stays "proposed" until the owner (Nouran) answers and the decision is recorded as accepted at a sync.
+
 ---
 
 ## E5 — Shots: exact training, shot evaluation for every VQC, and a shot-trained subset
@@ -750,6 +761,20 @@ whole-family gap in a measured run; or the E1 design needs trees updated every r
 ---
 
 ## Pending decisions
+
+**Written, waiting for approval at a sync.** They were on the SYNC-2 agenda (Thu 26 Nov), but no outcome is recorded
+in the repo, on GitHub or on the shared Drive (checked 29 Nov), so each stays "proposed" until the Scribe records
+the result. Next sync: Thu 3 Dec.
+
+| # | Decision | Owner | Reviewer / who confirms |
+|---|---|---|---|
+| D9 addition | `Number` dropped from every feature set | Ganna + Nouran | all four |
+| D11 part 2 | Tuning, VQC depth, size ladder, training-sample size | Nouran | Ganna |
+| D13 | DP-SGD settings (Kareem's review: approve with two changes, see D13) | Nouran | Kareem |
+| E5 | Shots: exact training, shot evaluation, shot-trained subset | Nouran + Sheghaf | Sheghaf |
+| D12 | Federated tree models | Kareem | Nouran |
+
+**Not written yet:**
 
 | # | Decision | Owner | Due |
 |---|---|---|---|
