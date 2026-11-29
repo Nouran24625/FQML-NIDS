@@ -762,6 +762,20 @@ whole-family gap in a measured run; or the E1 design needs trees updated every r
 
 ## Pending decisions
 
+**Written, waiting for approval at a sync.** They were on the SYNC-2 agenda (Thu 26 Nov), but no outcome is recorded
+in the repo, on GitHub or on the shared Drive (checked 29 Nov), so each stays "proposed" until the Scribe records
+the result. Next sync: Thu 3 Dec.
+
+| # | Decision | Owner | Reviewer / who confirms |
+|---|---|---|---|
+| D9 addition | `Number` dropped from every feature set | Ganna + Nouran | all four |
+| D11 part 2 | Tuning, VQC depth, size ladder, training-sample size | Nouran | Ganna |
+| D13 | DP-SGD settings (Kareem's review: approve with two changes, see D13) | Nouran | Kareem |
+| E5 | Shots: exact training, shot evaluation, shot-trained subset | Nouran + Sheghaf | Sheghaf |
+| D12 | Federated tree models | Kareem | Nouran |
+
+**Not written yet:**
+
 | # | Decision | Owner | Due |
 |---|---|---|---|
 | D14 | Where runs happen; result files; environment tags | Sheghaf | Mon 23 Nov |
