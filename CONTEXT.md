@@ -1,6 +1,6 @@
 # FQML-NIDS — Team context (read this first)
 
-**Last updated:** Sun 29 Nov 2026 · **Status covered up to:** Sun 29 Nov 2026 (EVAL-1 metrics module on `main`, #52; federated VQC at lr 0.003 over 5 folds; INTERFACES 2.4.0)
+**Last updated:** Sun 29 Nov 2026 · **Status covered up to:** Sun 29 Nov 2026, 23:00 (H-10 #54, EXP-0 runner and EVAL-3 #55, federated grid #53 all on `main`; INTERFACES 2.4.0)
 **Rule:** this file is the single source of truth for project status. Whoever finishes a work session that changes status, a decision or a deadline updates it in the same pull request (see "How to keep this file current" at the end). Details live in the files linked from each section.
 
 ---
@@ -51,16 +51,17 @@ FQML-NIDS is an E-JUST graduation project (Sep 2026 – Jun 2027): a **leakage-a
 
 **Phase 1: running Thu 19 Nov → Gate 1 Fri 18 Dec 2026** (spare days 21–24 Dec). SYNC-1 (19 Nov) accepted D8, D8a, D9, D11 part 1 and D17 (all four). Integrator and Scribe for this month: not recorded yet — whoever knows, add them here.
 
-**Branches (25 Nov): everything is on `main`.** #19, #38, #39, #41 and #21 brought the Checkpoint 1 chain, the rescued federated work (#27, #28, #32, #34) and Q-1 to `main`; #43–#49 and #51 followed on 25–26 Nov and #52 (EVAL-1) on 28 Nov; old branches are being deleted. Open (29 Nov): #53 federated grid results with the VQC runs (Kareem, reviewer Sheghaf; replaces #50, closed). A commit pushed to a branch whose PR was already merged does not reach `main` (it happened again on 25 Nov with #43 → #46): check `gh pr view <n> --json state` before pushing more to a branch. **Rules from the 24 Nov clean-up:** every new PR targets `main`; before clicking Merge, check that the PR's base branch is not already merged (if it is, change the base first); merge with "Create a merge commit", never squash or rebase; after a merge that changes `requirements/lock.txt`, everyone rebuilds Docker and runs the tests (H-3).
+**Branches (25 Nov): everything is on `main`.** #19, #38, #39, #41 and #21 brought the Checkpoint 1 chain, the rescued federated work (#27, #28, #32, #34) and Q-1 to `main`; #43–#49 and #51 followed on 25–26 Nov and #52 (EVAL-1) on 28 Nov; old branches are being deleted. #53 (federated grid with the VQC runs, Kareem), #54 (H-10) and #55 (EXP-0, EVAL-3) merged on 29 Nov. #54 and #55 were merged by their author; Nouran reviewed them after the merge (`docs/notes/review_H-10_EXP-0_2026-11-29.md`). Open: `eval/stats` (EVAL-2, Sheghaf), no PR yet. A commit pushed to a branch whose PR was already merged does not reach `main` (it happened again on 25 Nov with #43 → #46): check `gh pr view <n> --json state` before pushing more to a branch. **Rules from the 24 Nov clean-up:** every new PR targets `main`; before clicking Merge, check that the PR's base branch is not already merged (if it is, change the base first); merge with "Create a merge commit", never squash or rebase; after a merge that changes `requirements/lock.txt`, everyone rebuilds Docker and runs the tests (H-3).
 
 **Done:**
 - Data: DATA-2 cleaner v1 (D8), DATA-3 folds A and B (D8a), DATA-5 Checkpoint 1, DATA-4 quality report + DATA-1b (Ganna, #33), the `Number` check (24 Nov).
-- Infrastructure (Sheghaf): EVAL-1 shared metrics module `fqml/eval/metrics.py` with tests (#52, 28 Nov); the federated loop calls it automatically (`fqml.fl.batched.evaluate`).
+- Infrastructure (Sheghaf): EVAL-1 shared metrics module `fqml/eval/metrics.py` with tests (#52, 28 Nov); the federated loop calls it automatically (`fqml.fl.batched.evaluate`). H-10 training loop `fqml.train.loop.fit` with validation, early stopping and best weights (#54, 29 Nov). EXP-0 runner `python -m fqml.exp.e0` and EVAL-3 result files `fqml/exp/results.py` (#55, 29 Nov): one command per run, tuning on seed 0 of each protocol A fold, protocol B from the A majority, thresholds from validation, test scored once, 1,024-shot scores for every VQC; until DATA-6 is in, it uses a labelled stand-in and writes to `results/e0_standin/` only.
+- E0 on the workstation (Nouran, 29 Nov): `scripts/workstation/make_e0_tasks.sh` lists the 765 E0 runs that are ready (seed 0 of A tunes first, then seeds 1–2 and side checks, then protocol B), `e0_grid.sbatch` runs them as a Slurm array.
 - Models and privacy (Nouran): Q-1 finite shots (#21, INTERFACES 2.4.0) and its batch-256 re-run; Q-2; EXP-1 final pre-registration (#20); D11 part 2 with committed tuning trials (#22); DATA-6 spec and EVAL-2 spec, Q-1b note, LEARN-1 notebook (#36); Q-3 RFF model, CLS-1 model factory, PRIV-2 DP-SGD (#37); PRIV-3 checks 1–3 (#39: Opacus equivalence and per-sample gradients in CI, one-run canary audit; real-data run `python -m experiments.priv3_checks`); WRITE outline of the AI/QML chapter (#40).
 - Federated and security (Kareem): H-8 scope (#26), SEC-1 + FED-2 (#24), FED-1/3/7 (#25, INTERFACES 2.2.0), FED-4, FED-5 (D12), FED-6 (INTERFACES 2.3.0) and the attack grid (rescued via #38, on `main` since #41), PRIV-5 (#29), ABS-1 (#30), attacks chapter outline (#31); H-3 passed (358 tests, PQ smoke, 25 Nov); federated runs without `Number` (#43); protocol B and every federated model from the E0 factory (#43, #46); DATA-6 switch, `--lr`, Slurm grid scripts, PRIV-5 federated canary audit (#48); university workstation set up (#47); PREREG_MIA amended to the PRIV-3 audit (#45); live demo with RFF and 1,024-shot VQC scoring (#44); chapter sections 1–4 drafted (#49); federated grid over 5 folds and 3 seeds, plus the VQC at lr 0.003 over 5 folds under protocols A and B, and EVAL-1 scores in every arm of FED-4 (#53, open).
 - Team: CONTEXT.md and CLAUDE.md (#23); H-1, H-2.
 
-**Not on GitHub yet (29 Nov), all past due:** D14 (Sheghaf, 23 Nov), **H-10 training loop (Sheghaf, Wed 25; branch `train/fit` exists, no commits)**, **EXP-0 runner and EVAL-3 (Sheghaf, Fri 27)**, **DATA-6 build (Ganna, Fri 27)**, DATA-8a, D16 and IAT-DOC (Ganna, Fri 27). Everything left on Nouran's list (tuning, first pass, PRIV-4, E0 report) and Kareem's FED-1/FED-4 finals wait for H-10, EXP-0 and DATA-6. SYNC-2 (Thu 26): no outcome recorded; the five pending approvals are listed under "Pending decisions" in `docs/DECISIONS.md`.
+**Not on GitHub yet (29 Nov), all past due:** **DATA-6 build (Ganna, Fri 27)** — now the only missing link of the Gate 1 chain; DATA-8a, D16 and IAT-DOC (Ganna, Fri 27); D14 (Sheghaf, 23 Nov). The E0 first pass runs now on the stand-in inputs (fold 0, never reported); the real E0 runs, Q-1b on real rows, the PRIV-3 real-data run and Kareem's FED-1/FED-4 finals wait for DATA-6. SYNC-2 (Thu 26): no outcome recorded; the five pending approvals are listed under "Pending decisions" in `docs/DECISIONS.md`.
 
 ## 5. Key results so far
 
@@ -100,24 +101,24 @@ FQML-NIDS is an E-JUST graduation project (Sep 2026 – Jun 2027): a **leakage-a
 
 | Date | What | Owner |
 |---|---|---|
-| **Now** | **H-3: everyone rebuilds Docker from `main` and runs the tests** (the lock file changed; Kareem done 25 Nov); review and merge #53 (federated grid and VQC); delete merged branches | All |
-| Wed 25 Nov | **H-10 training loop** (overdue); EVAL-1 metrics module done (#52, 28 Nov) | Sheghaf |
+| **Now** | **H-3: everyone rebuilds Docker from `main` and runs the tests**, including `tests/test_train_loop.py` and `tests/test_e0_runner.py` (new on 29 Nov); delete merged branches | All |
+| **Now** | **E0 first pass on the stand-in, fold 0** (`FOLDS="0" bash scripts/workstation/make_e0_tasks.sh`): crashes, run times, memory, edge-of-space learning rates | Nouran |
 | Wed 25 Nov | E5 confirmed | Sheghaf (with Nouran) |
 | Thu 26 Nov | SYNC-2: no outcome recorded anywhere (repo, GitHub, Drive, checked 29 Nov). Whoever took notes writes them into `docs/DECISIONS.md` and here | All |
 | **Thu 3 Dec** | **Sync: approve the D9 addition (`Number`), D11 part 2, D13 (with Kareem's review), E5, D12; record Integrator and Scribe** (unless SYNC-2's outcomes are recorded first) | All |
 | Fri 27 Nov | **DATA-6 build** from the spec; DATA-8a (CICIoMT2024 fingerprint); IAT-DOC | Ganna |
-| Fri 27 Nov | **EXP-0 runner**; EVAL-3 result files; D14 (overdue) | Sheghaf |
+| Fri 27 Nov | D14 (overdue); PR for `eval/stats` (EVAL-2) | Sheghaf |
 | Fri 27 Nov | D16 (do CICIoMT2024 columns match?) | Ganna |
 | Fri 27 Nov | LEARN-1 notebook run, 5 questions answered | Ganna, Kareem, Sheghaf |
 | After DATA-6 | Q-1b re-measured on real rows; PRIV-3 real-data script (`python -m experiments.priv3_checks`) | Nouran |
-| Fri 4 Dec | **CLS-2 and Q-4 tuning; first-pass check** (needs runner) | Nouran |
+| Fri 4 Dec | **CLS-2 and Q-4 tuning** (stage 1 of `make_e0_tasks.sh`, needs DATA-6); first-pass check (stand-in, now) | Nouran |
 | Fri 4 Dec | EVAL-2 statistics module (from the spec) | Sheghaf |
 | 7–9 Dec | **E0 under protocol A**; PRIV-4 privacy pilot (Wed 9) | All / Nouran |
 | 10–11 Dec | **E0 under protocol B** | All |
 | Thu 17 Dec | Gate 1 dry run | All |
 | Fri 18 Dec | **Gate 1; E0 report** (Nouran); D10 | All |
 
-**Gate 1 must-pass (status 24 Nov):** 1 fold manifests — accepted, on `data/checkpoint1` · 2 quality report — done (DATA-4) · 3 Checkpoint 1 — done, D9 and D17 accepted (`Number` addition pending) · 4 CICIoMT2024 — open · 5 E0 protocol A — open (needs runner) · 6 E0 protocol B — open · 7 metrics module and runner — metrics module done (#52), runner not started · 8 DP-SGD checks — code and tests done (check 2 in CI); real-data run after DATA-6.
+**Gate 1 must-pass (status 29 Nov):** 1 fold manifests — accepted, on `data/checkpoint1` · 2 quality report — done (DATA-4) · 3 Checkpoint 1 — done, D9 and D17 accepted (`Number` addition pending) · 4 CICIoMT2024 — open · 5 E0 protocol A — open (needs runner) · 6 E0 protocol B — open · 7 metrics module and runner — done (#52, #54, #55; tests to be run in H-3) · 8 DP-SGD checks — code and tests done (check 2 in CI); real-data run after DATA-6.
 
 ## 8. How to keep this file current
 

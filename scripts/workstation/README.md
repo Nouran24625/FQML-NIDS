@@ -38,6 +38,31 @@ LR=0.003 MODELS_FED2="" MODELS_FED6="" MODELS_FED4="vqc" bash scripts/workstatio
 Copy results back with `scp` (only the JSON files are small enough to bother; the laptop link runs at about
 2 MB/s).
 
+## E0 (Nouran)
+
+Same machine and `fqml` wrapper. E0 runs depend on each other, so the list is made in stages: run the script,
+submit what it prints, and run it again when that batch has finished. Each call lists only the runs that are ready.
+
+```bash
+git pull
+bash scripts/workstation/make_e0_tasks.sh       # writes results/e0_warmup.txt, e0_tasks.txt, e0_tasks_big.txt
+mkdir -p results/e0_logs
+# then the sbatch lines it prints, in this order:
+#   1. warm-up (--smoke runs that build the twin and input caches; %1 the very first time)
+#   2. results/e0_tasks.txt at %8 (2 CPUs, 8 GB each)
+#   3. results/e0_tasks_big.txt (XGBoost and Random Forest at N = 50,000: 4 CPUs, 48 GB, %2)
+```
+
+Order of the stages: seed 0 of protocol A on every fold (tunes it) → seeds 1 and 2 of A and the side checks
+(depth 2 and 4, N = 20,000, shot-trained `vqc` and `vqc_lin`) → protocol B, seeds 0–2. 765 runs in all
+(PREREG_E0 §6, D11 part 2). Options: `FOLDS="0"`, `SEEDS="0"`, `PROTOCOLS="A"`, `SETS="core ladder reference side"`.
+
+- **Inputs:** with DATA-6 in the checkout the runs go to `results/e0/`; without it, to `results/e0_standin/`
+  (first-pass and pipeline check only, never reported, never reused for DATA-6 runs).
+- **First pass now:** `FOLDS="0" bash scripts/workstation/make_e0_tasks.sh` on the stand-in shows crashes, run
+  times and memory per model, and whether a chosen learning rate sits at the edge of its search space (D11 part 2
+  "revisit if").
+
 ## Older runner
 
 `run_fed_grid.sh` runs the same experiments with `xargs` on a machine with Docker and no scheduler (the plan
