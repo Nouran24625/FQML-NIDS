@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Writes the FED-1 / FED-4 final grid (experiments/fed_final.py) as one command per line, for fed_grid.sbatch.
-# Owner: Kareem. A task whose three result files (fedavg, central, local) are all finished is left out.
+# Owner: Kareem. A task whose four result files (fedavg, local, central, central_reset) are all finished is left
+# out; a task with some of them finished trains and scores only the missing arms.
 #
 #   bash scripts/workstation/make_fed_final_tasks.sh
 #   MODELS="vqc" SPLITS="sites" PROTOCOLS="A" FOLDS="0" SEEDS="0" bash scripts/workstation/make_fed_final_tasks.sh
@@ -28,7 +29,9 @@ for p in $PROTOCOLS; do
         for sp in $SPLITS; do
           v="c8.top8.${sp//./}"
           id="E0-ciciot2023-${m}-${v}"
-          if [ -f "$dir/runs/${id}.fedavg-${p}-f${f}-s${s}.json" ] && [ -f "$dir/runs/${id}.central-${p}-f${f}-s${s}.json" ] \
+          pooled="E0-ciciot2023-${m}-c8.top8.iid"      # central and central_reset: one file per fold and seed
+          if [ -f "$dir/runs/${id}.fedavg-${p}-f${f}-s${s}.json" ] && [ -f "$dir/runs/${pooled}.central-${p}-f${f}-s${s}.json" ] \
+             && [ -f "$dir/runs/${pooled}.central_reset-${p}-f${f}-s${s}.json" ] \
              && [ -f "$dir/runs_local/${id}.local-${p}-f${f}-s${s}.json" ]; then
             echo "skip (done): $m $sp $p f$f s$s" >&2
           else

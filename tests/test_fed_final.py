@@ -39,10 +39,10 @@ def test_learning_rate_from_e0_tuning(tmp_path):
 
 
 @pytest.mark.parametrize("protocol", ["A", "B"])
-def test_three_arms_scored_like_e0(world, protocol):  # noqa: F811
+def test_four_arms_scored_like_e0(world, protocol):  # noqa: F811
     out = fed_final.run("mlp_p64", "iid", protocol, 0, 0, **kw(world, f"fed_{protocol}"))
-    assert set(out) == {"fedavg", "local", "central"}
-    for arm in ("fedavg", "central"):
+    assert set(out) == {"fedavg", "local", "central", "central_reset"}
+    for arm in ("fedavg", "central", "central_reset"):
         r = out[arm]
         assert r["format"] == RESULT_FORMAT and r["status"] == "done"
         assert parse_run_id(r["run_id"]).variant == f"c8.top8.iid.{arm}"
@@ -52,12 +52,22 @@ def test_three_arms_scored_like_e0(world, protocol):  # noqa: F811
         assert "no_twin" in t and "per_type" in t
         assert ("unseen" in t) == (protocol == "B")
         assert 0.0 <= t["all"]["c8"]["macro_f1"] <= 1.0 or math.isnan(t["all"]["c8"]["macro_f1"])
-        assert r["params"]["partition"] == "iid" and r["params"]["rounds"] == 2
+        assert r["params"]["partition"] == (None if arm in fed_final.POOLED else "iid")
+        assert r["params"]["rounds"] == 2
         assert r["params"]["lr_from"].startswith("fixed")
     loc = out["local"]
     assert len(loc["clients"]) == loc["params"]["n_clients"] == len(loc["site_types"])
     assert all("test" in c and "thresholds" in c for c in loc["clients"])
     assert out["fedavg"]["params"]["clients_per_round"] == 20 and out["central"]["params"]["n_clients"] == 1
+    reset, central, fedavg = out["central_reset"]["params"], out["central"]["params"], out["fedavg"]["params"]
+    assert reset["n_clients"] == 1 and reset["optimizer"] == fedavg["optimizer"] != central["optimizer"]
+
+
+def test_missing_arm_added_to_a_finished_run(world):  # noqa: F811
+    first = fed_final.run("mlp_p64", "iid", "A", 3, 0, **kw(world, "fed_add", arms=("fedavg", "central")))
+    both = fed_final.run("mlp_p64", "iid", "A", 3, 0, **kw(world, "fed_add", arms=("fedavg", "central_reset")))
+    assert both["fedavg"]["finished"] == first["fedavg"]["finished"]          # kept, not trained again
+    assert both["central_reset"]["status"] == "done"
 
 
 def test_finished_runs_are_skipped_and_logged(world):  # noqa: F811
@@ -85,3 +95,13 @@ def test_local_clients_scored_on_a_per_type_sample(world, monkeypatch):  # noqa:
     assert full["scored"].startswith("full") and full["test_scored"] == full["test"]
     assert loc["test_scored"] < full["test"] and loc["test_scored"] <= 20 * 10
     assert loc["val_scored"] <= 20 * 10
+
+
+def test_pooled_arms_shared_by_every_split(world):  # noqa: F811
+    first = fed_final.run("mlp_p64", "iid", "A", 4, 0, **kw(world, "fed_pool"))
+    other = fed_final.run("mlp_p64", "dir0.5", "A", 4, 0, **kw(world, "fed_pool"))
+    for arm in fed_final.POOLED:
+        assert other[arm]["run_id"] == first[arm]["run_id"] and other[arm]["finished"] == first[arm]["finished"]
+        assert parse_run_id(first[arm]["run_id"]).variant == f"c8.top8.iid.{arm}"
+        assert first[arm]["params"]["partition"] is None
+    assert parse_run_id(other["fedavg"]["run_id"]).variant == "c8.top8.dir05.fedavg"

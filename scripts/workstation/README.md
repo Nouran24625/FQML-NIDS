@@ -45,7 +45,8 @@ before the workstation was set up). It still works there; on the workstation use
 
 ## Final runs, scored like E0 (FED-1 / FED-4 finals)
 The grid above scores on the validation block, with thresholds set on the rows they are applied to. The final runs
-use `experiments/fed_final.py`: EXP-0's rows, inputs and class weights, thresholds from the validation block, the
+use `experiments/fed_final.py` (arms: FedAvg, local-only, centralised, and centralised with FedAvg's fresh-Adam-per-round
+schedule, `central_reset`; `results/FED_FIRST_PASS.md` §0d): EXP-0's rows, inputs and class weights, thresholds from the validation block, the
 test block scored once with EVAL-1 (no-twin rows, per type, unseen types), 1,024-shot scores for the VQC, and E0
 result files (`results/fed_final[_standin]/runs/`).
 

@@ -4,10 +4,16 @@
     python -m experiments.fed_final --model vqc --split sitesfam --protocol B --fold 2 --seed 1
     python -m experiments.fed_final --model mlp_p64 --split sites --protocol A --fold 0 --seed 0 --smoke
 
-One command = one model, one split, one fold, one seed, and three ways of training it on the same rows:
-  fedavg   batched FedAvg (D3) over the split's clients
-  local    every client alone (FED-7); one model per client
-  central  every training row pooled (the upper bound the privacy constraint forbids)
+One command = one model, one split, one fold, one seed, and four ways of training it on the same rows:
+  fedavg         batched FedAvg (D3) over the split's clients; each client starts a fresh Adam every round
+  local          every client alone (FED-7); one model per client, one Adam each for the whole run
+  central        every training row pooled, one Adam for the whole run (the upper bound the privacy constraint
+                 forbids)
+  central_reset  every training row pooled, with FedAvg's optimizer schedule (a fresh Adam every round, the same
+                 rounds and local steps): the gap central -> central_reset is what resetting Adam costs, the gap
+                 central_reset -> fedavg is what not pooling the rows costs. On EXP-0's stand-in inputs (protocol
+                 A fold 0, IID, mlp_p64, lr 0.01, 1,000 validation rows per type) FedAvg 0.43, central 0.51,
+                 central_reset 0.44 macro-F1: the IID gap was the optimizer, not the federation.
 
 Everything except the training step is EXP-0's (fqml.exp.e0), so a federated number and an E0 number are comparable:
   - rows: the fold's training pool capped at N rows per attack type (cap_per_label, D11 part 1), the full validation
@@ -26,7 +32,9 @@ the protocol A majority for protocol B) when it exists; otherwise a fixed value 
 rest, results/FED_FIRST_PASS.md section 1b), recorded in the result file as "lr_from".
 
 Result files (fqml-e0-result/1, INTERFACES 5): <out>/runs/<run ID>.json for fedavg and central, with the run ID's
-variant carrying the split and the arm (E0-ciciot2023-mlp_p64-c8.top8.sites.fedavg-A-f0-s0), and
+variant carrying the split and the arm (E0-ciciot2023-mlp_p64-c8.top8.sites.fedavg-A-f0-s0; the pooled arms central
+and central_reset do not depend on the split, so they are trained once per fold and seed and stored under "iid":
+E0-ciciot2023-mlp_p64-c8.top8.iid.central-A-f0-s0), and
 <out>/runs_local/<run ID>.json for local (one score block per client in "clients", plus each client's attack
 types in "site_types", so "types this client never held" can be scored from "per_type"). FedAvg and centralised are
 scored on the full validation and test blocks, as E0 is; the local clients (10 or 50 models) on at most 20,000 rows
@@ -60,7 +68,14 @@ from fqml.models.classical import VQC_LAYOUT, build, is_torch
 from fqml.utils.run_id import make_run_id
 
 ROOT = Path(__file__).resolve().parents[1]
-ARMS = ("fedavg", "local", "central")
+ARMS = ("central", "central_reset", "fedavg", "local")    # the pooled arms first: other tasks of the same fold reuse them
+POOLED = ("central", "central_reset")   # independent of the split: stored once per fold and seed, under "iid"
+
+
+def arm_split(arm, split):
+    """The split a result file is named after: the pooled arms do not depend on the split, so every split of a
+    fold and seed shares one file (named "iid"); a task of another split finds it and does not train it again."""
+    return "iid" if arm in POOLED else split
 SPLITS = ("iid", "dir0.5", "sites", "sitesfam")
 FIXED_LR = {"vqc": 0.003, "vqc_lin": 0.003, "vqc_noent": 0.003}       # FED_FIRST_PASS section 1b; others 0.01
 ROUNDS, LOCAL_STEPS, BATCH = 100, 50, 64
@@ -163,7 +178,7 @@ def run(model, split, protocol, fold, seed, *, data, out_dir, e0_dir, arms=ARMS,
     limits = limits or e0.Limits()
     out_dir = Path(out_dir)
     paths = {arm: out_dir / ("runs_local" if arm == "local" else "runs") /
-             f"{run_id(model, split, arm, protocol, fold, seed)}.json" for arm in arms}
+             f"{run_id(model, arm_split(arm, split), arm, protocol, fold, seed)}.json" for arm in arms}
     todo = [a for a in arms if force or not is_done(paths[a])]
     if not todo:
         log(f"{model} {split} {protocol} f{fold} s{seed}: every arm finished, skipped")
@@ -222,6 +237,9 @@ def run(model, split, protocol, fold, seed, *, data, out_dir, e0_dir, arms=ARMS,
         elif arm == "local":
             r = run_fedavg(net(), X, y, parts, clients_per_round=cpr, mode="local", **common)
             trained[arm] = [Weights(net(), {n: v[c] for n, v in r.client_params.items()}) for c in range(len(parts))]
+        elif arm == "central_reset":                      # pooled rows, FedAvg's fresh-Adam-per-round schedule
+            r = run_fedavg(net(), X, y, [np.arange(len(y_np))], clients_per_round=1, **common)
+            trained[arm] = [Weights(net(), r.params)]
         else:
             r = run_fedavg(net(), X, y, [np.arange(len(y_np))], clients_per_round=1, mode="local", **common)
             trained[arm] = [Weights(net(), {n: v[0] for n, v in r.client_params.items()})]
@@ -230,6 +248,10 @@ def run(model, split, protocol, fold, seed, *, data, out_dir, e0_dir, arms=ARMS,
     del X, y, X_np
     results = {}
     for arm in todo:
+        if arm in POOLED and not force and is_done(paths[arm]):    # written by a task of another split meanwhile
+            stamp(f"  {arm}: already scored by another task ({paths[arm].name}), kept")
+            results[arm] = read_json(paths[arm])
+            continue
         t = time.perf_counter()
         v_rows, t_rows, tw = val_rows, test_rows, twins
         if arm == "local" and LOCAL_EVAL_PER_TYPE and not limits.eval_per_type:
@@ -238,21 +260,23 @@ def run(model, split, protocol, fold, seed, *, data, out_dir, e0_dir, arms=ARMS,
             tw = twins[np.searchsorted(test_rows, t_rows)]
         scored = test_metrics(trained[arm], data, manifest, fold, protocol, inputs, v_rows, t_rows, test_full,
                               tw, families, unseen, shots, seed, chunk_rows, stamp)
-        rid = run_id(model, split, arm, protocol, fold, seed)
+        rid = run_id(model, arm_split(arm, split), arm, protocol, fold, seed)
         n_par = sum(p.numel() for p in trained[arm][0].net.parameters())
         result = {
             "format": RESULT_FORMAT, "status": "done", "run_id": rid, "experiment": e0.EXPERIMENT,
             "task": "FED-1 / FED-4 final: federated training, scored like E0",
             "setting": {"model": model, "task": "c8", "features": "top8", "protocol": protocol,
                         "rows_per_type": e0.DEFAULT_ROWS_PER_TYPE, "layers": 3, "train_shots": 0,
-                        "variant": rid.split("-")[3], "side_check": False, "split": split, "arm": arm,
+                        "variant": rid.split("-")[3], "side_check": False,
+                        "split": "pooled (the same for every split)" if arm in POOLED else split, "arm": arm,
                         "label_map": f"{data.dataset} (8 families); c7m and binary from the 8-class predictions"},
             "params": {"dataset": data.dataset, "data": data.identity(), "protocol": protocol, "fold": fold,
                        "seed": seed, "features": names, "task": "c8", "model": model, "n_params": int(n_par),
-                       "lr": rate, "lr_from": lr_from, "batch_size": BATCH, "optimizer": "Adam (reset each round)",
-                       "n_clients": len(parts) if arm != "central" else 1,
+                       "lr": rate, "lr_from": lr_from, "batch_size": BATCH, "optimizer": "Adam, a fresh one every round" if arm in ("fedavg", "central_reset")
+                       else "Adam, one for the whole run",
+                       "n_clients": 1 if arm.startswith("central") else len(parts),
                        "clients_per_round": cpr if arm == "fedavg" else None,
-                       "partition": split, "rounds": rounds, "local_steps": local_steps},
+                       "partition": None if arm in POOLED else split, "rounds": rounds, "local_steps": local_steps},
             "inputs": {"source": source, "feature_set": "top8", "names": names, "exclude": list(e0.EXCLUDE)},
             "rows": {"train": int(len(y_np)), "train_per_family": dict(zip(families, map(int, np.bincount(
                          y_np, minlength=k)))), "val": int(len(val_rows)), "test": int(len(test_rows)),
@@ -262,7 +286,7 @@ def run(model, split, protocol, fold, seed, *, data, out_dir, e0_dir, arms=ARMS,
                                "(cap_per_label): one pass per client model",
                      "val_scored": int(len(v_rows)), "test_scored": int(len(t_rows)),
                      "per_client": [int(len(p)) for p in parts]},
-            "site_types": site_types,
+            "site_types": None if arm in POOLED else site_types,
             "equivalence": eq,
             "limits": asdict(limits) if limits != e0.Limits() else None,
             "unseen_types": unseen,
@@ -280,7 +304,7 @@ def run(model, split, protocol, fold, seed, *, data, out_dir, e0_dir, arms=ARMS,
                               f"{a['binary']['fpr_1pct']['attack_recall']:.4f}" if a else
                               f"{len(scored)} clients scored") + f" -> {paths[arm]}")
         results[arm] = result
-    return results
+    return {a: results[a] if a in results else read_json(paths[a]) for a in arms}
 
 
 def main(argv=None):
