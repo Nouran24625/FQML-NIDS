@@ -57,7 +57,7 @@ Six comparisons, all under protocol A, each on 8-class and 7-class macro-F1:
 
 **Decision rule.**
 1. Per fold, average each model's score over seeds 0, 1, 2. Take the paired difference d_k = model − rival for folds k = 1…5.
-2. Test mean(d) = 0 with the corrected resampled t-test (Nadeau and Bengio, 2003): variance factor (1/5 + n_test/n_train), with n_test and n_train the fold's test and training row counts; 4 degrees of freedom; two-sided.
+2. Test mean(d) = 0 with the corrected resampled t-test (Nadeau and Bengio, 2003): variance factor (1/5 + n_test/n_train), with n_test and n_train the fold's test-block and training-block row counts (not the training sample; §7, 1 Dec); 4 degrees of freedom; two-sided.
 3. Adjust the six p-values with Holm's method at family-wise α = 0.05.
 4. **Wins:** adjusted p < 0.05 and mean(d) > 0. **Loses:** adjusted p < 0.05 and mean(d) < 0. **Otherwise:** no detectable difference. A win with mean(d) < 0.01 is reported as "detectable but negligible".
 5. Report mean(d), the 95% interval and the Bonferroni-level (99.17%) interval for every comparison, whatever the outcome.
@@ -104,3 +104,4 @@ Tuning: 12 pre-committed trials per model per fold (`configs/tuning/`), best on 
 | Date | Section | Change | Reason |
 |---|---|---|---|
 | 24 Nov 2026 | 1, 2, 3, 4, 6 | Final version: 35 features (`Number` dropped, DATA-4); twin definition and ceiling (DATA-4); N, ladder rungs, tuning (D11 part 2); shot scores (E5); protocol C fallback via DATA-9; MatchedMLP named `mlp_p64` | Draft → final before any tuning; no result had been seen |
+| 1 Dec 2026 | 3 | Rule 2 made explicit: n_train is the fold's training-block row count, not the training sample (r ≈ 1/3, not ≈ 62) | The EVAL-2 spec had read it as the training sample, which makes the test unable to declare any win or loss with five folds. Found in the EVAL-2 review; no E0 result existed (not even the stand-in first pass) |
