@@ -8,6 +8,12 @@ Workstation background (image, `~/bin/fqml`, Slurm, speeds): `CONTEXT.md` sectio
 `csit-csc`). Every file, every job and every login on that account is visible to the others, and the
 16-thread limit is shared by all of us.
 
+## 0. Before starting: join the Tailscale network
+
+The workstation is reached through the team's Tailscale network. Install Tailscale on the laptop, ask
+Kareem for an invitation, and stay connected to that network whenever the workstation is used. The
+workstation's address on that network is not written in the repo; Kareem gives it out with the invitation.
+
 ## 1. Add an SSH key
 
 1. On the laptop, make a key once (skip if one exists):
@@ -16,19 +22,24 @@ Workstation background (image, `~/bin/fqml`, Slurm, speeds): `CONTEXT.md` sectio
 2. Send **only the public key** (`~/.ssh/id_ed25519.pub`) to a member who already has access. They append it
    as one line to `~/.ssh/authorized_keys` on the workstation. Never send or copy the private key (the file
    without `.pub`).
-3. Check from the laptop: `ssh sheghaf.320230169@<workstation address> hostname` should print `csit-csc`.
-   The workstation address is not written in the repo; ask Kareem (who set the workstation up).
+3. Check from the laptop, connected to Tailscale: `ssh sheghaf.320230169@<workstation address> hostname`
+   should print `csit-csc`. The address is the one Kareem gave with the Tailscale invitation (section 0).
 
 ## 2. Create the SSH environment in the Claude app
 
-In the Claude desktop app, open the Code tab, open the environment picker and add an SSH connection
-(menu names can differ between app versions):
+In the Claude desktop app:
 
-- host: the workstation address from step 1, user: `sheghaf.320230169`
-- key: the private key from step 1 (`~/.ssh/id_ed25519`)
-- folder: the member's own working folder from step 3, never `~` itself
+1. Open the **Code** tab.
+2. Click the **environment selector** under the prompt box, then **New environment**.
+3. Open the **SSH** tab. Under **Host**, click **Add SSH connection…**
+4. Enter the SSH host, `sheghaf.320230169@<workstation address>` (the address from section 0), and click
+   **Add SSH connection**.
+5. Choose the folder: the member's own working folder from section 3, never `~` itself.
+6. Click **Create environment**.
+7. On the first connection the app shows the workstation's host key fingerprint. Accept it.
 
-Start every session in that folder.
+Start every session in that folder. The working folder has to exist before step 5, so the clone in
+section 3 is made first, from a plain `ssh` session.
 
 ## 3. A working folder of one's own
 
