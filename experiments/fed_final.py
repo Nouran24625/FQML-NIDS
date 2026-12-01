@@ -278,7 +278,7 @@ def run(model, split, protocol, fold, seed, *, data, out_dir, e0_dir, arms=ARMS,
                        "clients_per_round": cpr if arm == "fedavg" else None,
                        "partition": None if arm in POOLED else split, "rounds": rounds, "local_steps": local_steps},
             "inputs": {"source": source, "feature_set": "top8", "names": names, "exclude": list(e0.EXCLUDE)},
-            "rows": {"train": int(len(y_np)), "train_per_family": dict(zip(families, map(int, np.bincount(
+            "rows": {"train_pool": int(len(pool)), "train": int(len(y_np)), "train_per_family": dict(zip(families, map(int, np.bincount(
                          y_np, minlength=k)))), "val": int(len(val_rows)), "test": int(len(test_rows)),
                      "test_twin_share": float(tw.mean()) if len(tw) else math.nan,
                      "scored": "full validation and test blocks" if t_rows is test_rows else

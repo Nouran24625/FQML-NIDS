@@ -42,6 +42,9 @@ def test_learning_rate_from_e0_tuning(tmp_path):
 def test_four_arms_scored_like_e0(world, protocol):  # noqa: F811
     out = fed_final.run("mlp_p64", "iid", protocol, 0, 0, **kw(world, f"fed_{protocol}"))
     assert set(out) == {"fedavg", "local", "central", "central_reset"}
+    manifest = fed_final.load_manifest(world["folds"] / f"{world['data'].dataset}_{protocol}.json")
+    block = len(fed_final.fold_rows(manifest, 0, "train"))      # EVAL-2's n_train: the training block, as in E0
+    assert all(out[a]["rows"]["train_pool"] == block >= out[a]["rows"]["train"] for a in out)
     for arm in ("fedavg", "central", "central_reset"):
         r = out[arm]
         assert r["format"] == RESULT_FORMAT and r["status"] == "done"
