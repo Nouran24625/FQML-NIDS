@@ -9,7 +9,9 @@ Why these methods (spec section 1):
       samples. Each model gets one score per fold (the mean over seeds 0, 1, 2) and two models are compared on the
       same folds.
     - Folds share training data, so the paired t-test uses the Nadeau and Bengio (2003) correction: the variance
-      of the mean difference is (1/K + n_test/n_train) * sd^2 instead of sd^2 / K.
+      of the mean difference is (1/K + n_test/n_train) * sd^2 instead of sd^2 / K, with n_test and n_train the
+      fold's test-block and training-block row counts (r = n_test / n_train is about 1/3; PREREG section 3 rule 2
+      and section 7, 1 Dec).
     - Five folds are too few for a bootstrap or a Wilcoxon test; six comparisons are corrected with Holm's method.
 
     log = pd.read_csv("results/results_log.csv")
@@ -41,7 +43,7 @@ PAIRS = (("vqc", "mlp_p64"), ("vqc", "rff"), ("vqc_lin", "vqc_noent"))   # PRERE
 LADDER = ("mlp_p64", "mlp_p120", "mlp_p128", "mlp_p256", "mlp_p512", "mlp_p1000", "mlp_p3000")   # D11 part 2
 VQCS = ("vqc", "vqc_lin", "vqc_noent")
 DECIDES = "decides"
-N_TRAIN = {"sample": "train_rows", "block": "train_pool_rows"}   # what n_train counts (spec: the training sample)
+N_TRAIN = {"block": "train_pool_rows", "sample": "train_rows"}   # what n_train counts (spec, 1 Dec: the block)
 REPORTED = "reported, does not decide"
 
 
@@ -92,10 +94,11 @@ def fold_scores(log: pd.DataFrame, model: str, metric: str, protocol: str, *, fo
     return sub.groupby("fold")[metric].mean().reindex(list(folds)).rename(f"{model}:{metric}")
 
 
-def fold_counts(log: pd.DataFrame, model: str, protocol: str, *, folds=FOLDS, seeds=SEEDS, n_train="sample",
+def fold_counts(log: pd.DataFrame, model: str, protocol: str, *, folds=FOLDS, seeds=SEEDS, n_train="block",
                 **filters) -> tuple[pd.Series, pd.Series]:
-    """(n_train, n_test) per fold from the model's runs: n_test = test-block rows; n_train = training-sample rows
-    (n_train="sample", the spec) or the fold's whole training block (n_train="block", for comparison)."""
+    """(n_train, n_test) per fold from the model's runs: n_test = test-block rows; n_train = the fold's
+    training-block rows (n_train="block", the spec) or the training sample (n_train="sample", for comparison
+    only: it gives r of about 62, and then no comparison can ever be decided)."""
     if n_train not in N_TRAIN:
         raise ValueError(f"n_train must be one of {sorted(N_TRAIN)}")
     return (fold_scores(log, model, N_TRAIN[n_train], protocol, folds=folds, seeds=seeds, **filters),
@@ -166,13 +169,14 @@ def outcome(test: dict, adjusted: dict, margin: float = 0.01) -> str:
 # ---- the six comparisons -------------------------------------------------------------------------------------
 def e0_primary(log: pd.DataFrame, protocol: str = "A", *, alpha: float = 0.05, margin: float = 0.01,
                variant: str = MAIN_VARIANT, folds=FOLDS, seeds=SEEDS, dataset: str | None = None,
-               n_train: str = "sample") -> pd.DataFrame:
+               n_train: str = "block") -> pd.DataFrame:
     """The six comparisons of PREREG section 3, one row each, Holm applied across the six. Under protocol A the
     table decides; under B and C it is the same calculation, labelled 'reported, does not decide'.
 
-    n_train="sample" (the spec) puts the training-sample size in the correction term r = n_test / n_train; with
-    N = 5,000 rows per type (~150,000 rows) and a ~9.35 M-row test block, r is about 62. n_train="block" uses the
-    fold's whole training block instead (r about 0.33). The column `r` shows the value used."""
+    n_train="block" (the spec since 1 Dec) puts the fold's training-block size in the correction term
+    r = n_test / n_train (about 1/3: one test block against three training blocks). n_train="sample" uses the
+    training sample instead (~150,000 rows at N = 5,000 per type, r about 62); it is kept for comparison only.
+    The column `r` shows the value used."""
     filters = {"variant": variant, **({"dataset": dataset} if dataset else {})}
     tests, rows = {}, []
     for model, rival in PAIRS:
@@ -298,8 +302,9 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="E0 statistics (PREREG_E0 sections 3 and 4) from the run log.")
     ap.add_argument("--log", default=str(LOG))
     ap.add_argument("--protocol", default="A", choices=("A", "B", "C"))
-    ap.add_argument("--n-train", default="sample", choices=sorted(N_TRAIN),
-                    help="what n_train counts in the correction: the training sample (spec) or the whole block")
+    ap.add_argument("--n-train", default="block", choices=sorted(N_TRAIN),
+                    help="what n_train counts in the correction: the training block (spec) or the sample "
+                         "(comparison only)")
     a = ap.parse_args(argv)
     log = pd.read_csv(a.log)
     pd.set_option("display.width", 200)
