@@ -175,14 +175,31 @@ def test_e0_primary():
     a = fold_scores(log, "vqc", "all_c8_macro_f1", "A")
     b = fold_scores(log, "mlp_p64", "all_c8_macro_f1", "A")
     assert row["mean"] == pytest.approx(float((a - b).mean()))
-    assert row["r"] == pytest.approx(9_350_000 / 150_000)
+    assert row["r"] == pytest.approx(9_350_000 / 28_060_000) and (table["n_train"] == "block").all()
     b_table = e0_primary(make_log(protocol="B"), "B")
     assert (b_table["role"] == REPORTED).all()
-    block = e0_primary(log, n_train="block")                    # the whole training block in the correction
-    assert block["r"].iloc[0] == pytest.approx(9_350_000 / 28_060_000) and (block["n_train"] == "block").all()
-    assert (block["mean"] == table["mean"]).all() and (block["se"] < table["se"]).all()
+    sample = e0_primary(log, n_train="sample")                  # comparison only
+    assert sample["r"].iloc[0] == pytest.approx(9_350_000 / 150_000)
+    assert (sample["mean"] == table["mean"]).all() and (sample["se"] > table["se"]).all()
     with pytest.raises(ValueError):
         e0_primary(log, n_train="rows")
+
+
+def test_default_n_train_is_the_training_block():
+    """Spec test 7: with train_pool_rows three times test_rows, the r column is 1/3."""
+    log = make_log().assign(train_pool_rows=3 * 9_350_000)
+    assert e0_primary(log)["r"].to_numpy() == pytest.approx([1 / 3] * 6)
+
+
+def test_sample_counts_could_never_decide():
+    """Why the training block (PREREG section 7, 1 Dec): a model ahead by 0.02 on every fold (sd 0.004) wins with
+    the block counts (r = 1/3) but shows no detectable difference with the sample counts (r = 62)."""
+    d = series([0.02 + x for x in (-0.004, 0.004, 0.0, -0.003, 0.003)])
+    zero = series([0.0] * 5)
+    block = paired_test(d, zero, *counts(28_050_000, 9_350_000))
+    sample = paired_test(d, zero, *counts(150_000, 9_350_000))
+    assert block["p"] < 0.05 / 6 and outcome(block, holm({"x": block["p"]})["x"]) == "wins"
+    assert sample["p"] > 0.5 and outcome(sample, holm({"x": sample["p"]})["x"]) == "no detectable difference"
 
 
 def test_e0_sizes_uses_actual_parameter_counts():
