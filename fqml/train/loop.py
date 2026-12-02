@@ -9,7 +9,8 @@ cross-entropy (weights ~ 1 / sqrt(family count), D11 part 1), Adam, mini-batches
 
 fit() scores the validation block after every `eval_every` epochs (macro-F1 from fqml.eval.metrics), keeps a copy
 of the best weights, stops on patience / max_epochs / max_seconds, and leaves the model holding the BEST weights,
-not the last ones. The validation block only chooses the epoch; the test block is never seen here.
+not the last ones. The validation block only chooses the epoch; the test block is never seen here. A VQC trained
+with shots is scored on validation with exact outputs, so shots change only its gradients (E5; review 29 Nov).
 
 train() and evaluate() are the Phase 0 API, kept unchanged for old callers.
 """
@@ -125,11 +126,20 @@ class FitResult:
 
 
 def _val_macro_f1(model, X_val, y_val, families) -> float:
-    p = predict_proba(model, X_val).argmax(axis=1)
+    """Validation macro-F1 with exact outputs: a model with `shots` set has them switched off while it is scored and
+    switched back on after, so the epoch is never chosen on noisy scores (E5: shots act only in the gradients)."""
+    shots = getattr(model, "shots", None)
+    if shots:
+        model.shots = None
+    try:
+        p = predict_proba(model, X_val).argmax(axis=1)
+    finally:
+        if shots:
+            model.shots = shots
     return multiclass(y_val, p, families)["macro_f1"]
 
 
-def fit(model, X, y, n_classes, *, X_val, y_val, max_epochs=100, batch_size=64, lr=0.01, seed=0, patience=10,
+def fit(model, X, y, n_classes, *, X_val, y_val, max_epochs=100, batch_size=256, lr=0.01, seed=0, patience=10,
         eval_every=1, select="macro_f1", max_seconds=None, on_epoch=None, weight_decay=0.0, allow_absent=False,
         families=None) -> FitResult:
     """Train `model` on (X, y), choose the epoch on (X_val, y_val), and leave the model holding the best weights.
@@ -137,6 +147,7 @@ def fit(model, X, y, n_classes, *, X_val, y_val, max_epochs=100, batch_size=64, 
     X, X_val      float in [0, pi], [n, n_features] (already preprocessed for the fold, DATA-6)
     y, y_val      int family index of the task (8-class, c7m or binary)
     patience      stop after this many evaluations without a strictly better validation score
+    batch_size    256 by default, the E0 batch (D11 part 2)
     max_seconds   stop once training has run this long (Colab / Kaggle limits); None = no limit
     on_epoch      called after every epoch as on_epoch(epoch, train_loss, val_score); val_score is None on
                   epochs that were not evaluated
