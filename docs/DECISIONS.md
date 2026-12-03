@@ -767,7 +767,7 @@ whole-family gap in a measured run; or the E1 design needs trees updated every r
 **Decision.**
 - **Columns.** CICIoMT2024 (Wi-Fi/MQTT attack CSVs) has all 37 CICIoT2023 cleaner-v1 features under the same
   names, so protocol C uses the same inputs as E0: the 35 features left after D9 (`IAT` and `Number` are never
-  model inputs), preprocessed with each fold's CICIoT2023 settings (DATA-6; to be confirmed by the reviewer).
+  model inputs), preprocessed with each fold's CICIoT2023 settings (DATA-6; confirmed by Nouran in the PR #70 review).
   Its 8 extra columns (`Duration`, `Srate`, `Drate`, `IGMP`, `Magnitue`, `Radius`, `Covariance`, `Weight`) are
   dropped: cleaner v1 has none of them (7 are missing from the CICIoT2023 per-capture CSVs, `IGMP` is ignored).
 - **Same names do not prove the same computation.** Both datasets come from the same lab, but a feature
@@ -791,8 +791,14 @@ whole-family gap in a measured run; or the E1 design needs trees updated every r
      MQTT-DDoS-Publish_Flood, MQTT-DoS-Connect_Flood, MQTT-DoS-Publish_Flood, MQTT-Malformed_Data; 262,938 train /
      63,715 test rows). CICIoT2023 has no MQTT attacks and no MQTT family, so these rows count as attacks in the
      detection scores at the fixed false-alarm rates and are never in the 8- or 7-class scores.
-- **DATA-8b** (the protocol C cleaner) must implement this label map: the 13 name matches above,
-  `TCP_IP-DoS-ICMP` → DoS, and the 5 MQTT types as attacks for the attack-vs-benign scores only.
+- **Protocol C scores all CICIoMT2024 rows**, CIC's train and test files together: no model trains on CICIoMT2024,
+  so CIC's split has no role. This gives 230,339 benign rows instead of the 37,607 in CIC's test files, so the
+  false-alarm rates rest on more rows (at 0.1% FPR, about 230 false alarms instead of about 38). All rows per
+  family: Benign 230,339; Spoofing 17,791; Recon 131,402; DDoS 5,846,623; DoS 2,222,205 (1,707,481 from the 3
+  name-matched types plus 514,724 from `TCP_IP-DoS-ICMP`); MQTT types (attack vs benign only) 326,653; in total
+  8,775,013.
+- **DATA-8b** (the protocol C cleaner) must use all rows (train and test files) and implement this label map: the 13
+  name matches above, `TCP_IP-DoS-ICMP` → DoS, and the 5 MQTT types as attacks for the attack-vs-benign scores only.
 - **PREREG_E0 fallback** (protocol C, retrain on DATA-9's feature list): not needed for missing columns, since every
   feature any fold's top 8 can use exists in CICIoMT2024. Whether the features carry over is still DATA-9's check.
 
