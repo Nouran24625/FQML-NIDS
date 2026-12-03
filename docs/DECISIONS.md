@@ -512,6 +512,43 @@ gains that feature and Checkpoint 1 is re-run without it.
     at 1%. This is the strongest reason to drop `Number`, and E0 results under protocol B are expected far below
     the Checkpoint 1 figure.
 
+**Shortcut rule (3 Dec 2026, Nouran; written down before the `Tot sum` check results were read).** "A feature is
+dropped as a window-size shortcut if (1) alone it separates the 100-packet-window families (DDoS, DoS, Mirai)
+from the 10-packet ones nearly as well as `Number` did, and (2) removing it sharply lowers unseen-type detection
+under protocol B while protocol A barely changes. If only one holds, the feature is kept and named as a
+limitation in the E0 report."
+- **Made exact (3 Dec 2026, Nouran; before the check's results were read):** "nearly as well" = single-feature
+  separation within 0.10 of `Number`'s (≥ 0.90 on the DATA-4 measure, |AUC − 0.5| × 2); "sharply" = unseen-type
+  detection at 1% FPR under protocol B falls by ≥ 0.10 while protocol A 8-class macro-F1 changes by ≤ 0.03
+  (`Number`: B 0.98 → 0.52, A 0.607 → 0.587). The DATA-4 separation values (§5: `Number` 0.999, `Rate` 0.810,
+  `Tot sum` 0.778) were already known when the rule was written. Of the check itself, one value had been seen
+  before this line: `Rate`'s separation on protocol B fold 0's training rows (0.861), from a log tail while
+  confirming the job had started.
+- **Outcome (3 Dec 2026, Nouran): `Tot sum` and `Rate` are kept; neither part of the rule holds for either. Both
+  are named as a limitation in the E0 report, with the check's numbers.** Check: fold 0, seed 0, validation
+  blocks only, XGBoost N = 5,000 with the settings of E0's protocol A fold 0 tuning, DATA-6 refitted without the
+  removed features (top 8 re-chosen); Slurm job 684 at `main` 948804e
+  (`results/checks/totsum_f0/` on the workstation).
+  - Part (1), separation of the 100- vs 10-packet windows (threshold 0.90; `Number` 0.999): `Tot sum` 0.778
+    (DATA-4), 0.756 (A fold 0 training rows), 0.840 (B); `Rate` 0.810, 0.811, 0.861.
+  - Part (2), removing `Tot sum` (then `Tot sum` and `Rate`):
+
+    | Features | Inputs | A 8-class macro-F1 | B unseen-type detection at 1% FPR |
+    |---|---|---|---|
+    | top 8 | as now | 0.531 | **0.974** |
+    | top 8 | without `Tot sum` | 0.461 (−0.070) | **0.787** (−0.188) |
+    | top 8 | without `Tot sum` and `Rate` | 0.451 (−0.080) | **0.492** (−0.482) |
+    | all | as now | 0.586 | 0.459 |
+    | all | without `Tot sum` | 0.508 (−0.078) | 0.454 (−0.005) |
+    | all | without `Tot sum` and `Rate` | 0.484 (−0.102) | 0.466 (+0.007) |
+
+    Protocol A changes by more than 0.03 in every case, and with all 35 features protocol B does not fall, so
+    part (2) does not hold either. `Rate` was removed only together with `Tot sum`.
+  - **The limitation to state in the E0 report:** with the top 8, detection of unseen attack types under
+    protocol B depends on these two window-correlated volume features: 0.974 → 0.787 without `Tot sum` →
+    0.492 without both (fold 0, validation). With all 35 features it does not (0.459 → 0.466). The proposed
+    protocol B sensitivity check (`docs/PREREG_E0.md` §7, 3 Dec) measures this for the six core models.
+
 ---
 
 ## D11 (part 1) — Class weighting and training sample, the same for every model
@@ -585,7 +622,7 @@ any E0 run, together with `docs/PREREG_E0.md` (EXP-1).
 
 - **Early stopping** (every PyTorch model): at most 100 epochs, patience 10 epochs, the best epoch's weights are
   kept (H-10). Early stopping scores a **fixed validation sample**: at most 2,000 rows per attack type, spread
-  evenly over time, drawn with seed 0, the same rows for every model. Choosing the best trial and setting the
+  evenly over time, the same rows for every model. Choosing the best trial and setting the
   decision thresholds (D11 part 1) use the **full** validation block.
 - **VQC depth:** 3 layers for every E0 VQC. Side check: `vqc` at 2 and 4 layers, protocol A, 5 folds, seed 0,
   with the 3-layer tuned settings; reported, never used to decide.
@@ -597,16 +634,34 @@ any E0 run, together with `docs/PREREG_E0.md` (EXP-1).
   - the reference models (XGBoost, Random Forest, MLP-large, logistic regression) at **both N = 5,000 and
     N = 50,000**, so the effect of more data is shown separately from the model;
   - side check: `vqc` and `mlp_p64` at N = 20,000, protocol A, 5 folds, seed 0, the N = 5,000 tuned settings.
+- **Attack types with fewer than 5,000 training rows** (protocol A, the training block of each fold, counted with
+  `cap_per_label` over folds 0–4; review 3 Dec). At N = 5,000 these 7 types enter with all the rows they have:
+
+  | Attack type | Family | Training rows per fold | Share of the family's training rows |
+  |---|---|---|---|
+  | Uploading_Attack | Web | 701–727 | 5.0% |
+  | Recon-PingSweep | Recon | 1,267–1,313 | 6.0–6.2% |
+  | Backdoor_Malware | Web | 1,803–1,867 | 12.9% |
+  | XSS | Web | 2,155–2,232 | 15.4–15.5% |
+  | SqlInjection | Web | 2,946–3,047 | 21.1% |
+  | CommandInjection | Web | 3,045–3,146 | 21.8% |
+  | BrowserHijacking | Web | 3,315–3,416 | 23.7% |
+
+  **How the 1/√(family) weights treat them:** the weight is set per family, not per attack type, so every row of
+  a family weighs the same (per row, mean 1 over the 8 families: Web 0.91–0.93 and Recon 0.75 in every fold;
+  DDoS 0.45 in fold 0, with 60,000 rows). Web as a whole (13,966–14,435 rows) is lifted against the large
+  families, but inside Web nothing makes up for a small type's missing rows: Uploading_Attack carries 5% of
+  Web's training weight and BrowserHijacking 24%. The 8-class task only asks for the family, so these types are
+  judged through Web and Recon; the per-type detection results (D17) show how each one fares.
 
 **Why.**
 - **Fairness comes from an equal, pre-committed budget.** Every model gets the same number of trials, the same
   data, the same early-stopping rule and the same selection metric; the trials exist in the repository before any
   result does.
-- **N = 5,000 is set by the VQC's cost, and applied to every compared model.** At 50,000 rows per type one VQC
-  epoch takes about 10 minutes on a T4; E0 needs about 265 VQC runs (3 models × 5 folds × 14 runs under A,
-  45 under B, the depth side check). At 5,000 a run takes about 12 minutes with early stopping, about 50
-  GPU-hours in total, shared across the team's Colab and Kaggle accounts. The same N for the VQC and its
-  rivals keeps the comparison fair; the N = 20,000 side check tests whether the ranking depends on it.
+- **N = 5,000 is the same for every compared model, so the comparison is fair.** The VQCs, the MLP ladder and
+  RFF all train on the same rows, so a difference between them comes from the model, not from the data. Whether
+  the ranking depends on N is tested, not assumed: the N = 20,000 side check retrains `vqc` and `mlp_p64` on four
+  times the rows, and the reference models at N = 50,000 show what more data gives a classical model.
 - **Batch 256:** Q-1 measured the same T4 time per step at small batches (`results/spikes/Q1_shots.json`), so
   256 makes VQC epochs about 4× faster; it is fixed for every PyTorch model.
 - **A fixed validation sample for early stopping:** scoring all ~9.35 M validation rows after every epoch would
@@ -625,10 +680,9 @@ Used by PRIV-2 (`fqml/privacy/dpsgd.py`), PRIV-3 and the privacy pilot PRIV-4.
 
 **Decision.**
 - **Privacy unit in Phase 1: one row** (one 10- or 100-packet feature window). The released CICIoT2023 has no
-  device, host or address column, so a centralised run cannot account per device. Every Phase 1 ε is therefore
-  an **example-level** guarantee and is labelled so. A device or site that contributes k rows is protected only
-  at group level (roughly k·ε), which the E0 report states. Device- or site-level privacy comes with the federated
-  phase (client-level DP on FedAvg, the unit set in `docs/THREAT_MODEL.md`).
+  device, host or address column, so a centralised run cannot account per device. **Every Phase 1 ε is
+  example-level only; no device- or site-level claim is made in Phase 1.** Device- or site-level privacy comes with
+  the federated phase (client-level DP on FedAvg, the unit set in `docs/THREAT_MODEL.md`).
 - **δ = 1e-6** for every Phase 1 DP run. It must stay below 1 / n_train: at N = 5,000 rows per attack type
   (D11 part 2) n_train ≈ 150,000, so 1 / n ≈ 6.7e-6. A run with more than 1,000,000 training rows uses δ = 1e-7.
 - **Batch sampling: Poisson.** At every step each training row is included independently with probability
@@ -659,6 +713,12 @@ sample (then C is set once, for every model, from the non-private median per-sam
    `fqml/privacy/audit.py` as its primary canaries (#45). Requested: an option in `make_canaries` to draw canaries
    from given training rows, for the secondary (in-distribution) canaries of PREREG_MIA.
 
+**Both changes applied (Nouran, 3 Dec 2026).** (1) The privacy-unit bullet above now uses Kareem's wording.
+(2) `make_canaries(..., rows=, labels=, return_index=)` draws m distinct given rows, each with a uniformly random
+wrong label, included with probability 1/2 as before; the uniform canaries are unchanged draw for draw
+(`tests/test_priv3.py`: `test_canaries_from_given_rows`, `test_canaries_from_rows_reject_bad_input`,
+`test_uniform_canaries_unchanged_by_rows_option`).
+
 Status stays "proposed" until the owner (Nouran) answers and the decision is recorded as accepted at a sync.
 
 ---
@@ -676,7 +736,8 @@ due Wed 25 Nov.
 - **Shot-trained subset:** `vqc` and `vqc_lin` trained with 1,024 shots and parameter-shift gradients
   (`shot_grad="shift"`), protocol A, 5 folds, seed 0, each with its exact run's tuned setting. Compared with exact
   training on the same folds (paired, reported, not one of the six comparisons). About 30 minutes per run on a
-  T4, about 5 GPU-hours in total (measured at batch 256, below).
+  T4, about 5 GPU-hours in total (measured at batch 256, below). Shot-trained VQCs choose their epoch on exact
+  validation scores; shots act only in the gradients (`fqml.train.loop._val_macro_f1`, on `main` since #62).
 
 **Why, with the measurement (Q-1, `results/spikes/Q1_shots.json`).**
 - Test-time shots cost almost nothing: 0.005 s per batch of 64 on a T4, so scoring every VQC with shots adds no
