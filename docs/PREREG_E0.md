@@ -104,3 +104,4 @@ Tuning: 12 pre-committed trials per model per fold (`configs/tuning/`), best on 
 | Date | Section | Change | Reason |
 |---|---|---|---|
 | 24 Nov 2026 | 1, 2, 3, 4, 6 | Final version: 35 features (`Number` dropped, DATA-4); twin definition and ceiling (DATA-4); N, ladder rungs, tuning (D11 part 2); shot scores (E5); protocol C fallback via DATA-9; MatchedMLP named `mlp_p64` | Draft → final before any tuning; no result had been seen |
+| 3 Dec 2026 | 4 | Clarification of wording: a VQC score below the smallest ladder rung is reported as "below `mlp_p64` (59 parameters)" instead of "< 64". `mlp_p64` is the smallest rung and has 59 parameters with 8 inputs and 8 classes; the ladder uses each rung's actual parameter count. | A wording fix: no method, threshold or result changes. |
