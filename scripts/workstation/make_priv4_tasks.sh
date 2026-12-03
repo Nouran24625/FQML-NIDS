@@ -47,6 +47,7 @@ done
 echo "wrote $n runs to $TASKS ($skipped already finished)"
 if [ "$n" -gt 0 ]; then
   echo "mkdir -p results/priv4_logs"
-  echo "TASKS=$TASKS sbatch --job-name=priv4 --nice=10000 --output=results/priv4_logs/%A_%a.log --time=12:00:00 --array=0-$((n - 1))%8 scripts/workstation/e0_grid.sbatch"
+  # FQML_REPO must name THIS checkout: ~/bin/fqml otherwise runs ~/FQML-NIDS (the shared federated checkout)
+  echo "FQML_REPO=$PWD TASKS=$TASKS sbatch --job-name=priv4 --nice=10000 --output=results/priv4_logs/%A_%a.log --time=12:00:00 --array=0-$((n - 1))%8 scripts/workstation/e0_grid.sbatch"
   echo "nohup bash scripts/workstation/priv4_throttle.sh <array job id> > results/priv4_logs/throttle.log 2>&1 &"
 fi
