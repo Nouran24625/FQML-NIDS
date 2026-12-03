@@ -50,11 +50,16 @@ git clone https://github.com/Nouran24625/FQML-NIDS.git ~/FQML-NIDS-ganna
 cd ~/FQML-NIDS-ganna
 git config --local user.name "<GitHub user name>"
 git config --local user.email "<email used on GitHub>"
-export FQML_REPO=$HOME/FQML-NIDS-ganna      # ~/bin/fqml runs the code of this clone
+export FQML_REPO=$HOME/FQML-NIDS-ganna      # required: ~/bin/fqml runs the code of this clone, and refuses without it
 ```
 
 - Set `user.name` and `user.email` with `--local` (this clone only). The global git config is shared by all
   four of us, so it stays empty.
+- `FQML_REPO` is required in every shell that runs `~/bin/fqml` or `sbatch`. Without it `fqml` prints "set
+  FQML_REPO to the clone you mean" and exits, and the `scripts/workstation/*.sbatch` jobs stop at once. It has no
+  default, so code never runs in another member's clone by accident. Put the `export` in the member's own
+  shell (not `~/.bashrc`, which all four of us share), or write it before the command:
+  `FQML_REPO=$PWD sbatch ...`.
 - Never edit, pull or reset another member's folder. `~/FQML-NIDS` is Kareem's: his federated grid runs from it.
 - The cleaned parquet is not in git. `~/bin/fqml` binds the checked copy on each node's local disk into the
   clone automatically.
