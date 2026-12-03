@@ -150,14 +150,15 @@ optimizer. More rounds did not close it (FedAvg 0.40 at 300 rounds, 0.38 at 1,00
 (central → central_reset) from what not pooling the rows costs (central_reset → fedavg).
 
 **Correction (3 Dec): over the full stand-in grid there is no IID gap and no optimizer effect.** All arms on IID
-sites, full test block, 8-class macro-F1, mean ± sd over folds and seeds (180 runs of job 360;
+sites, full test block, 8-class macro-F1, mean ± sd over folds and seeds, 15 runs per cell (180 runs of job 360 and 3
+`central_reset` top-up runs of job 659;
 `python -m experiments.fed_final_summary results/fed_final_standin`, its section 5; #64):
 
 | Model | P | Centralised | Centralised, fresh Adam every round | FedAvg | FedAvg − centralised, paired: mean, range | Lower / higher by > 0.02 |
 |---|---|---|---|---|---|---|
-| `mlp_p64` | A | 0.348 ± 0.056 | 0.330 ± 0.047 (n = 13) | 0.342 ± 0.049 | −0.006, −0.15 to +0.09 | 5 / 5 of 15 |
-| `mlp_p64` | B | 0.267 ± 0.095 | 0.271 ± 0.084 | 0.278 ± 0.093 | +0.011, −0.11 to +0.18 | 5 / 5 of 15 |
-| `vqc` | A | 0.364 ± 0.020 | 0.361 ± 0.018 (n = 14) | 0.360 ± 0.014 | −0.004, −0.05 to +0.03 | 3 / 1 of 15 |
+| `mlp_p64` | A | 0.348 ± 0.056 | 0.332 ± 0.044 | 0.342 ± 0.049 | −0.006, −0.15 to +0.09 | 5 / 5 of 15 |
+| `mlp_p64` | B | 0.267 ± 0.095 | 0.271 ± 0.084 | 0.278 ± 0.093 | +0.011, −0.10 to +0.18 | 5 / 5 of 15 |
+| `vqc` | A | 0.364 ± 0.020 | 0.361 ± 0.017 | 0.360 ± 0.014 | −0.004, −0.05 to +0.03 | 3 / 1 of 15 |
 | `vqc` | B | 0.244 ± 0.082 | 0.268 ± 0.072 | 0.250 ± 0.092 | +0.006, −0.18 to +0.20 | 4 / 3 of 15 |
 
 - The three arms are within 0.025 of each other in every row, and FedAvg is as often above centralised training
@@ -166,10 +167,13 @@ sites, full test block, 8-class macro-F1, mean ± sd over folds and seeds (180 r
   is the largest FedAvg deficit of the 15 runs. One run says little here: the same arm moves by up to 0.27 between
   seeds of one fold (`mlp_p64`, protocol B, fold 0, centralised: 0.17 / 0.13 / 0.40). The 30 Nov check was also
   one run, on 1,000 validation rows per type. Only means over folds and seeds are claims.
-- `central_reset` stays in the runner as a control. Its two missing protocol A runs per model (fold 0, seeds 0 and
-  1) are queued on the workstation. Fold 0 seed 0 will show whether, on the test block, the reset matched FedAvg in
-  that run as it did on validation. The centralised and FedAvg columns are already complete (15 runs each), so the
-  missing runs cannot change the conclusion.
+- In that run itself (`mlp_p64`, protocol A, fold 0, seed 0, test block) the reset sits between the other two:
+  centralised 0.461, `central_reset` 0.355, FedAvg 0.310. So on the test block it explains part of that run's gap,
+  not all of it as on validation; over the grid there is no gap to explain.
+- `central_reset` stays in the runner as a control. Three protocol A runs were missing from job 360 (`mlp_p64` fold
+  0 seeds 0 and 1, `vqc` fold 0 seed 0); job 659 added them. It also re-ran `vqc` fold 0 seed 1, which existed as a
+  file from before pooling: the same macro-F1 to the last digit (the summary's duplicate check), a reproducibility
+  check of the runner.
 - The 30 Nov open question (a server-side optimizer such as FedAdam to recover a lost 0.07) is dropped: there is
   nothing lost to recover.
 
