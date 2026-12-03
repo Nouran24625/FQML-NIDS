@@ -1,0 +1,386 @@
+"""Every E0 table and chart, made from the run log by script (task EVAL-4). Owner: Sheghaf. Reviewer: Ganna.
+
+    python scripts/make_e0_tables.py                                   # results/results_log.csv -> results/e0_tables/
+    python scripts/make_e0_tables.py --log results/results_log_standin.csv --out results/e0_tables_standin
+
+Nothing in the output is edited by hand: to change a number, change the runs and run this again. The script works on
+a partial log (the first pass, or a grid still running): a table whose runs are not all there says what is missing
+instead of stopping the rest.
+
+Output (`--out`):
+    E0_tables.md                  every table below, with the log it was made from (SHA-256, rows, date, commit)
+    t1_primary_A.csv              the six comparisons under protocol A (PREREG_E0 section 3), Holm across the six
+    t2_primary_B.csv              the same calculation under protocol B (reported, does not decide)
+    t3_models_A.csv, t3_models_B.csv   every model: mean and sd over folds of the seed means, all reported metrics
+    t4_sizes.csv                  classical-equivalent size of vqc, vqc_lin, vqc_noent (section 4)
+    t5_gap.csv                    gap from each VQC to the best classical model, per metric (description, no test)
+    t6_side_checks.csv            depth 2 / 4, N = 20,000 and shot training against the main setting (seed 0)
+    t7_shots.csv                  every VQC exact against 1,024 shots (E5)
+    c1_score_vs_size.png          8-class and 7-class macro-F1 against parameter count (ladder, VQCs, RFF, trees)
+    c2_comparisons.png            the six comparisons: mean difference with 95% and Bonferroni intervals
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import math
+import subprocess
+import time
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from fqml.eval import stats
+
+ROOT = Path(__file__).resolve().parents[2]
+LOG = ROOT / "results/results_log.csv"
+OUT = ROOT / "results/e0_tables"
+MAIN = stats.MAIN_VARIANT
+CEILING_A = {"all_c8_macro_f1": 0.955, "all_c7m_macro_f1": 0.997}     # DATA-4, protocol A test folds
+METRICS = {                                                            # column -> label (PREREG_E0 section 2)
+    "all_c8_macro_f1": "8-class macro-F1",
+    "all_c7m_macro_f1": "7-class macro-F1",
+    "all_recall_fpr_1pct": "attack recall at 1% FPR",
+    "all_recall_fpr_0.1pct": "attack recall at 0.1% FPR",
+    "all_roc_auc": "ROC-AUC",
+    "mean_detection_fpr_1pct": "mean detection over attack types (1% FPR)",
+    "no_twin_c8_macro_f1": "8-class macro-F1, no twin",
+    "no_twin_c7m_macro_f1": "7-class macro-F1, no twin",
+    "no_conflict_c8_macro_f1": "8-class macro-F1, conflict = 0",
+    "no_conflict_c7m_macro_f1": "7-class macro-F1, conflict = 0",
+    "all_default_f1": "binary F1 at the default threshold (published-work comparison only)",
+}
+METRICS_B = {"unseen_detected_fpr_1pct": "unseen types detected at 1% FPR",
+             "unseen_family_correct": "unseen types: right family (8-class)",
+             "unseen_family_correct_c7m": "unseen types: right family (7-class)"}
+SHOT_METRICS = {"all_c8_macro_f1": "shots_c8_macro_f1", "all_c7m_macro_f1": "shots_c7m_macro_f1",
+                "all_recall_fpr_1pct": "shots_recall_fpr_1pct"}
+TREES = ("xgb", "rf")
+EXTRA = ("vqc_lin", "mlp_p120")         # reported extra comparison (PREREG section 3), not one of the six
+
+
+# ---- summaries that work on partial logs ----------------------------------------------------------------
+def summarise(log: pd.DataFrame, metrics, protocol: str) -> pd.DataFrame:
+    """One row per (model, variant): mean and sd over folds of the per-fold seed means, with fold and run counts."""
+    sub = log[log["protocol"] == protocol]
+    rows = []
+    for (model, variant), g in sub.groupby(["model", "variant"], sort=True):
+        row = {"model": model, "variant": variant, "folds": g["fold"].nunique(), "runs": len(g),
+               "n_params": _one(g.get("n_params"))}
+        for col in metrics:
+            if col not in g:
+                continue
+            per_fold = g.groupby("fold")[col].mean().dropna()
+            row[f"{col}_mean"] = float(per_fold.mean()) if len(per_fold) else math.nan
+            row[f"{col}_sd"] = float(per_fold.std(ddof=1)) if len(per_fold) > 1 else math.nan
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def _one(series):
+    if series is None:
+        return None
+    vals = series.dropna().unique()
+    return int(vals[0]) if len(vals) == 1 else None
+
+
+def _fmt(mean, sd=None, digits=3):
+    if mean is None or (isinstance(mean, float) and math.isnan(mean)):
+        return "–"
+    s = f"{mean:.{digits}f}"
+    if sd is not None and not (isinstance(sd, float) and math.isnan(sd)):
+        s += f" ± {sd:.{digits}f}"
+    return s
+
+
+def md_table(df: pd.DataFrame) -> str:
+    if df is None or df.empty:
+        return "_no rows_\n"
+    cols = list(df.columns)
+    lines = ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
+    for _, r in df.iterrows():
+        lines.append("| " + " | ".join("" if pd.isna(v) else str(v) for v in r.tolist()) + " |")
+    return "\n".join(lines) + "\n"
+
+
+# ---- the tables --------------------------------------------------------------------------------------------
+def t_primary(log, protocol):
+    table = stats.e0_primary(log, protocol)
+    extra = _extra_comparison(log, protocol)
+    show = table[["comparison", "mean", "ci95_lo", "ci95_hi", "ci_bonf_lo", "ci_bonf_hi", "p", "p_adjusted",
+                  "outcome", "role", "r"]].copy()
+    if extra is not None:
+        show = pd.concat([show, extra], ignore_index=True)
+    return table, show
+
+
+def _extra_comparison(log, protocol):
+    """vqc_lin against its same-size twin mlp_p120: reported, unadjusted, not one of the six (PREREG section 3)."""
+    rows = []
+    for task, metric in stats.METRICS.items():
+        try:
+            n_tr, n_te = stats.fold_counts(log, EXTRA[0], protocol, variant=MAIN)
+            a = stats.fold_scores(log, EXTRA[0], metric, protocol, variant=MAIN)
+            b = stats.fold_scores(log, EXTRA[1], metric, protocol, variant=MAIN)
+        except (ValueError, KeyError):
+            return None
+        t = stats.paired_test(a, b, n_tr, n_te)
+        rows.append({"comparison": f"{EXTRA[0]} vs {EXTRA[1]} ({task})", "mean": t["mean"], "ci95_lo": t["ci95"][0],
+                     "ci95_hi": t["ci95"][1], "ci_bonf_lo": t["ci_bonf"][0], "ci_bonf_hi": t["ci_bonf"][1],
+                     "p": t["p"], "p_adjusted": math.nan, "outcome": "extra comparison (unadjusted p)",
+                     "role": "reported, not one of the six", "r": t["r"]})
+    return pd.DataFrame(rows)
+
+
+def t_models(log, protocol):
+    metrics = dict(METRICS, **(METRICS_B if protocol == "B" else {}))
+    s = summarise(log, metrics, protocol)
+    if s.empty:
+        return s, s
+    show = s[["model", "variant", "n_params", "folds", "runs"]].copy()
+    show["n_params"] = show["n_params"].map(lambda v: "" if pd.isna(v) else f"{int(v):,}")
+    for col, label in metrics.items():
+        if f"{col}_mean" in s:
+            show[label] = [_fmt(m, sd) for m, sd in zip(s[f"{col}_mean"], s.get(f"{col}_sd", np.nan))]
+    if protocol == "A":
+        show.insert(5, "ceiling 8-class / 7-class", f"{CEILING_A['all_c8_macro_f1']} / "
+                                                     f"{CEILING_A['all_c7m_macro_f1']}")
+    return s, show
+
+
+def t_sizes(log):
+    sizes = stats.e0_sizes(log)
+    show = sizes[["model", "task", "median", "min", "max", "per_fold", "note"]].copy()
+    show["per_fold"] = show["per_fold"].map(lambda v: ", ".join(v))
+    return sizes, show
+
+
+def t_gap(log):
+    """Gap from each VQC to the best classical model (trees at either N and feature set), per metric: a
+    description, not a test (PREREG section 4, last paragraph)."""
+    s = summarise(log, METRICS, "A")
+    if s.empty:
+        return s
+    trees = s[s["model"].isin(TREES)]
+    rows = []
+    for vqc in stats.VQCS:
+        v = s[(s["model"] == vqc) & (s["variant"] == MAIN)]
+        if v.empty or trees.empty:
+            continue
+        for col, label in METRICS.items():
+            if f"{col}_mean" not in s or trees[f"{col}_mean"].isna().all():
+                continue
+            best = trees.loc[trees[f"{col}_mean"].idxmax()]
+            vm = float(v[f"{col}_mean"].iloc[0])
+            rows.append({"vqc": vqc, "metric": label, "vqc_mean": round(vm, 4),
+                         "best_classical": f"{best['model']} {best['variant']}",
+                         "best_mean": round(float(best[f"{col}_mean"]), 4),
+                         "gap": round(float(best[f"{col}_mean"]) - vm, 4)})
+    return pd.DataFrame(rows)
+
+
+def t_side_checks(log):
+    """Side checks (D11 part 2, E5) against the main setting on the same folds, seed 0, protocol A."""
+    a = log[(log["protocol"] == "A") & (log["seed"] == 0)]
+    rows = []
+    for (model, variant), g in a.groupby(["model", "variant"]):
+        if variant == MAIN or not variant.startswith(MAIN):
+            continue
+        main = a[(a["model"] == model) & (a["variant"] == MAIN)].set_index("fold")
+        side = g.set_index("fold")
+        folds = sorted(set(main.index) & set(side.index))
+        if not folds:
+            continue
+        row = {"model": model, "side check": variant[len(MAIN) + 1:], "folds": len(folds)}
+        for col in ("all_c8_macro_f1", "all_c7m_macro_f1", "all_recall_fpr_1pct"):
+            if col in side:
+                d = side.loc[folds, col] - main.loc[folds, col]
+                row[f"{METRICS[col]}: side"] = round(float(side.loc[folds, col].mean()), 4)
+                row[f"{METRICS[col]}: main"] = round(float(main.loc[folds, col].mean()), 4)
+                row[f"{METRICS[col]}: diff"] = round(float(d.mean()), 4)
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def t_shots(log):
+    rows = []
+    for protocol in ("A", "B"):
+        sub = log[(log["protocol"] == protocol) & log["model"].isin(stats.VQCS) & (log["variant"] == MAIN)]
+        for model, g in sub.groupby("model"):
+            row = {"protocol": protocol, "model": model, "folds": g["fold"].nunique()}
+            for exact, shot in SHOT_METRICS.items():
+                if shot in g and exact in g:
+                    e = g.groupby("fold")[exact].mean()
+                    s = g.groupby("fold")[shot].mean()
+                    row[f"{METRICS[exact]}: exact"] = round(float(e.mean()), 4)
+                    row[f"{METRICS[exact]}: 1,024 shots"] = round(float(s.mean()), 4)
+            rows.append(row)
+    return pd.DataFrame(rows)
+
+
+# ---- the charts --------------------------------------------------------------------------------------------
+def c_score_vs_size(log, path):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    s = summarise(log, METRICS, "A")
+    fig, axes = plt.subplots(1, 2, figsize=(11, 5.0), sharey=False)
+    for ax, col in zip(axes, ("all_c8_macro_f1", "all_c7m_macro_f1")):
+        lad = s[s["model"].isin(stats.LADDER) & (s["variant"] == MAIN)].dropna(subset=["n_params"])
+        lad = lad.groupby("n_params", as_index=False)[[f"{col}_mean", f"{col}_sd"]].mean().sort_values("n_params")
+        if len(lad):
+            ax.errorbar(lad["n_params"], lad[f"{col}_mean"], yerr=lad[f"{col}_sd"].fillna(0), marker="o",
+                        color="#4a6fa5", capsize=3, label="MLP size ladder")
+        for model, marker, color in (("vqc", "*", "#c0392b"), ("vqc_lin", "D", "#e67e22"),
+                                     ("vqc_noent", "s", "#8e44ad"), ("rff", "^", "#27ae60")):
+            m = s[(s["model"] == model) & (s["variant"] == MAIN)].dropna(subset=["n_params"])
+            if len(m):
+                ax.errorbar(m["n_params"], m[f"{col}_mean"], yerr=m[f"{col}_sd"].fillna(0), marker=marker,
+                            ms=10 if marker == "*" else 7, ls="none", color=color, capsize=3, label=model)
+        trees = s[s["model"].isin(TREES)]
+        if len(trees) and trees[f"{col}_mean"].notna().any():
+            best = trees.loc[trees[f"{col}_mean"].idxmax()]
+            ax.axhline(best[f"{col}_mean"], ls="--", color="#555555",
+                       label=f"best tree ({best['model']} {best['variant']})")
+        ax.axhline(CEILING_A[col], ls=":", color="#999999", label="ceiling (identical rows, DATA-4)")
+        ax.set_xscale("log")
+        ax.set_xlabel("trainable parameters (log scale)")
+        ax.set_ylabel(METRICS[col] + " (test, protocol A)")
+        ax.grid(alpha=0.3)
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncol=4, fontsize=8, frameon=False)
+    fig.suptitle("E0: score against model size (mean ± sd over folds of the seed means)", fontsize=10)
+    fig.tight_layout(rect=(0, 0.14, 1, 1))
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def c_comparisons(table, path):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(8, 0.55 * len(table) + 1.2))
+    y = np.arange(len(table))[::-1]
+    ax.hlines(y, table["ci_bonf_lo"], table["ci_bonf_hi"], color="#bbbbbb", lw=6, label="Bonferroni (99.17%)")
+    ax.hlines(y, table["ci95_lo"], table["ci95_hi"], color="#4a6fa5", lw=2.5, label="95%")
+    ax.plot(table["mean"], y, "o", color="#222222", label="mean difference")
+    ax.axvline(0, color="#c0392b", lw=1)
+    ax.set_yticks(y)
+    ax.set_yticklabels([f"{c} — {o}" for c, o in zip(table["comparison"], table["outcome"])], fontsize=8)
+    ax.set_xlabel("model − rival, macro-F1 (protocol A, test)")
+    ax.legend(fontsize=7, loc="lower right")
+    ax.grid(axis="x", alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+# ---- the report --------------------------------------------------------------------------------------------
+def _git_commit():
+    try:
+        out = subprocess.run(["git", "-c", "safe.directory=*", "-C", str(ROOT), "rev-parse", "--short", "HEAD"],
+                             capture_output=True, text=True, timeout=10)
+        return out.stdout.strip() or "unknown"
+    except Exception:
+        return "unknown"
+
+
+def build(log_path=LOG, out=OUT) -> dict:
+    """Write every table and chart that the log allows; return {name: "ok" | reason}."""
+    log_path, out = Path(log_path), Path(out)
+    log = pd.read_csv(log_path)
+    out.mkdir(parents=True, exist_ok=True)
+    sha = hashlib.sha256(log_path.read_bytes()).hexdigest()
+    status, parts = {}, []
+    parts.append("# E0 tables\n\n"
+                 f"Generated by `scripts/make_e0_tables.py` from `{log_path.name}` (SHA-256 `{sha[:16]}…`, "
+                 f"{len(log)} runs) on {time.strftime('%Y-%m-%d %H:%M')} at commit {_git_commit()}. "
+                 "Do not edit: re-run the script.\n\n"
+                 "Scores are test-block scores: per fold, the mean over seeds; then mean ± sd over folds. "
+                 "Protocol A decides the six comparisons; B is reported (PREREG_E0 section 1).\n")
+
+    def section(name, title, fn):
+        try:
+            text = fn()
+            status[name] = "ok"
+        except (ValueError, KeyError) as e:
+            text = f"_Not available yet: {e}_\n"
+            status[name] = str(e)
+        parts.append(f"\n## {title}\n\n{text}")
+
+    def primary(protocol):
+        table, show = t_primary(log, protocol)
+        show.round(4).to_csv(out / f"t{1 if protocol == 'A' else 2}_primary_{protocol}.csv", index=False)
+        if protocol == "A":
+            c_comparisons(table, out / "c2_comparisons.png")
+        return md_table(show.round(4)) + ("\n![six comparisons](c2_comparisons.png)\n" if protocol == "A" else "")
+
+    def models(protocol):
+        s, show = t_models(log, protocol)
+        if s.empty:
+            raise ValueError(f"no protocol {protocol} runs in the log")
+        s.round(5).to_csv(out / f"t3_models_{protocol}.csv", index=False)
+        return md_table(show)
+
+    def sizes():
+        s, show = t_sizes(log)
+        show.to_csv(out / "t4_sizes.csv", index=False)
+        return md_table(show)
+
+    def gap():
+        g = t_gap(log)
+        if g.empty:
+            raise ValueError("needs protocol A runs of the VQCs and of xgb or rf")
+        g.to_csv(out / "t5_gap.csv", index=False)
+        return md_table(g)
+
+    def side():
+        g = t_side_checks(log)
+        if g.empty:
+            raise ValueError("no side-check runs (depth, N = 20,000, shot training) in the log")
+        g.to_csv(out / "t6_side_checks.csv", index=False)
+        return md_table(g)
+
+    def shots():
+        g = t_shots(log)
+        if g.empty:
+            raise ValueError("no VQC runs in the log")
+        g.to_csv(out / "t7_shots.csv", index=False)
+        return md_table(g)
+
+    def size_chart():
+        if not (log["protocol"] == "A").any():
+            raise ValueError("no protocol A runs in the log")
+        c_score_vs_size(log, out / "c1_score_vs_size.png")
+        return "![score against size](c1_score_vs_size.png)\n"
+
+    section("t1", "1. The six comparisons, protocol A (decides)", lambda: primary("A"))
+    section("t2", "2. The same comparisons, protocol B (reported, does not decide)", lambda: primary("B"))
+    section("t3A", "3a. Every model, protocol A", lambda: models("A"))
+    section("t3B", "3b. Every model, protocol B", lambda: models("B"))
+    section("t4", "4. Classical-equivalent size (protocol A)", sizes)
+    section("c1", "Chart: score against model size (protocol A)", size_chart)
+    section("t5", "5. Gap from each VQC to the best classical model (description, no test)", gap)
+    section("t6", "6. Side checks against the main setting (protocol A, seed 0)", side)
+    section("t7", "7. Every VQC exact against 1,024 shots (E5)", shots)
+    (out / "E0_tables.md").write_text("".join(parts))
+    return status
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Every E0 table and chart from the run log (EVAL-4).")
+    ap.add_argument("--log", default=str(LOG))
+    ap.add_argument("--out", default=str(OUT))
+    a = ap.parse_args(argv)
+    status = build(a.log, a.out)
+    for name, s in status.items():
+        print(f"{name:4s} {'ok' if s == 'ok' else 'not available: ' + s[:110]}")
+    print(f"-> {Path(a.out) / 'E0_tables.md'}")
+    return status
+
+
+if __name__ == "__main__":
+    main()

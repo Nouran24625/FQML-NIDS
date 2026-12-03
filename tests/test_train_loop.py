@@ -142,3 +142,30 @@ def test_bad_arguments():
         fit(MatchedMLP(8, 3, target_params=64, seed=0), X, y, 3, X_val=X, y_val=y, select="accuracy")
     with pytest.raises(ValueError):
         fit(MatchedMLP(8, 3, target_params=64, seed=0), X, y[:-1], 3, X_val=X, y_val=y)
+
+
+# ---- review of 29 Nov (Nouran): exact validation for shot-trained VQCs, batch 256 by default --------------------
+def test_shot_trained_vqc_is_scored_exactly_on_validation():
+    from fqml.train.loop import _val_macro_f1
+
+    X, y = blobs(n=64, k=8)
+    X_val, y_val = blobs(n=48, k=8, seed=1)
+    names = [str(i) for i in range(8)]
+    model = build("vqc", n_in=8, n_classes=8, seed=0, shots=16, shot_grad="shift")
+    exact = multiclass(y_val, predict_proba(_exact_copy(model), X_val).argmax(1), names)["macro_f1"]
+    assert _val_macro_f1(model, X_val, y_val, names) == exact and model.shots == 16     # shots back on after
+    r = fit(model, X, y, 8, X_val=X_val, y_val=y_val, max_epochs=1, batch_size=32, lr=0.05)
+    assert model.shots == 16
+    final = multiclass(y_val, predict_proba(_exact_copy(model), X_val).argmax(1), names)["macro_f1"]
+    assert r.best_score == final                       # the chosen epoch's score is the exact one
+
+
+def _exact_copy(model):
+    m = copy.deepcopy(model)
+    m.shots = None
+    return m
+
+
+def test_default_batch_is_256():
+    import inspect
+    assert inspect.signature(fit).parameters["batch_size"].default == 256
