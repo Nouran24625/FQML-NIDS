@@ -9,7 +9,7 @@ amendments, item 7).
 | # | Dataset | Role | Version / source | Size | Status |
 |---|---|---|---|---|---|
 | 1 | CICIoT2023 | Main dataset: every experiment; protocols A and B | CIC, per-capture `CSV.zip` (309 CSV files; the merged CSV cannot be used, see notes) | 310 files, 8.94 GB | Downloaded, fingerprinted. Cleaned file v0 **retired**. **Cleaned with v1 on 17 Nov** (D8): 46,775,660 rows, fingerprint `interim/ciciot2023_v1`, report `results/data_reports/ciciot2023_clean_v1.json` |
-| 2 | CICIoMT2024 | Independent test set (protocol C: train on CICIoT2023, test here) and second site of the two-lab federation | CIC, Wi-Fi / MQTT CSV files, https://www.unb.ca/cic/datasets/iomt-dataset-2024.html | — | **To do (task DATA-8a):** download, fingerprint, feature and label table against CICIoT2023, decision D16 |
+| 2 | CICIoMT2024 | Independent test set (protocol C: train on CICIoT2023, test here) and second site of the two-lab federation | CIC, https://www.unb.ca/cic/datasets/iomt-dataset-2024.html — Wi-Fi/MQTT attack CSVs only (`WiFI_and_MQTT/attacks/CSV/train` and `test`, CIC's own split) and `README.pdf`; one file per Download link after registering (`scripts/data/download_ciciomt2024.sh`). No PCAP, no profiling. Bluetooth not downloaded: the plan names only the Wi-Fi/MQTT CSVs, and BLE is not IP traffic, so its features are not expected to match CICIoT2023's (not checked) | 73 files (72 CSV + README), 2.28 GB, 8,775,013 rows, 45 columns | Downloaded, fingerprinted 3 Dec 2026 (task DATA-8a): fingerprint `raw/ciciomt2024`, stored under `data/raw/ciciomt2024` on the workstation, zip copy on the team Drive. Feature and label table `results/data/ciciomt2024_d16.md`; decision D16 proposed |
 | 3 | CIC-IDS-2017 (improved) | Comparison with earlier QML-IDS papers (E0 only), after the first two | Liu, Engelen, Lynar, Essam, Joosen, IEEE CNS 2022 — `CICIDS2017_improved.zip` from intrusion-detection.distrinet-research.be/CNS2022/Datasets/ | 5 CSV files, 1.15 GB, 2,099,976 rows, 91 columns | Downloaded, fingerprinted (PR #5). Cleaner: task DATA-7, best effort |
 | — | Edge-IIoTset | **Not used.** Fingerprint kept | Kaggle release | 52 files, 11.25 GB | Downloaded, fingerprinted |
 | — | UNSW-NB15 | **Not used.** Fingerprint kept | UNSW Canberra, train/test split + feature list, research.unsw.edu.au/projects/unsw-nb15-dataset | 3 files | Downloaded, fingerprinted (PR #4) |
@@ -79,5 +79,7 @@ downloaded and are not part of the plan.
 - Same lab as CICIoT2023 (Canadian Institute for Cybersecurity), a separate capture campaign: 18 attacks
   in five categories (DDoS, DoS, Recon, MQTT, Spoofing) against 40 IoMT devices.
 - Classes shared with CICIoT2023: Benign, DDoS, DoS, Recon, Spoofing. These are the classes of protocol C.
-- **Not yet verified:** that its feature columns are the same as CICIoT2023's. This is decision D16; until
-  it is recorded, protocol C is not guaranteed.
+- **Columns (DATA-8a, 3 Dec):** all 37 CICIoT2023 cleaner-v1 features are present under the same names, plus 8
+  columns CICIoT2023 v1 does not have. Labels come from the file names (no label column). Same names do not prove
+  the same computation; DATA-9 compares the values. Decision D16 (proposed) records the columns and the shared
+  classes; protocol C is not guaranteed until it is accepted.
