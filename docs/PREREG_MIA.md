@@ -51,8 +51,11 @@ is measured next.
   audit its greatest power; they are the canaries of Steinke, Nasr and Jagielski (2023).
 - **Secondary canaries (reported, do not decide):** rows of the training distribution with a **random wrong
   label**, drawn from `dup_group`s with no other row in the training sample (so no twin carries the true label
-  into training). They measure what an IDS-realistic record leaks. They need an option in `fqml.privacy.audit`
-  (`make_canaries` drawing from given rows), asked of Nouran (PRIV-3 owner) before the pilot.
+  into training). They measure what an IDS-realistic record leaks. They are drawn with
+  `fqml.privacy.audit.make_canaries(..., rows=, labels=, return_index=True)`: m distinct given rows, each with a
+  uniformly random wrong label, included with probability 1/2 (added 3 Dec, D13 review). The caller passes only
+  the eligible rows (`dup_group`s with no other row in the training sample) and leaves the drawn rows out of the
+  ordinary training data.
 - **Federated arms:** `run_audit` trains centrally (`dp_fit`). For the federated arms the canaries are placed on
   one client and the model is trained with `fqml.fl.batched.run_fedavg`; the guessing and the bound
   (`guess_and_count`, `epsilon_lower_bound`) are reused unchanged. That wrapper is Kareem's (FED side) and is
@@ -90,6 +93,9 @@ organisation took part), which needs client-level DP and is stated as such in D1
   the PRIV-3 audit code (`fqml/privacy/audit.py`, merged 24 Nov) uses uniform random points. Both are kept, with the
   audit module's canaries as the primary ones, so one audit serves PRIV-3's DP check and this plan. Model names now
   follow the E0 factory (`mlp_p64`). No membership-inference run existed when this was changed.
+- **3 Dec 2026 (§5).** The secondary canaries' code exists now (`make_canaries` with `rows=`,
+  D13 review); §5 names it instead of "asked of Nouran". The canaries themselves are unchanged. No
+  membership-inference result is in the repository.
 
 ## References
 - S. Yeom, I. Giacomelli, M. Fredrikson, S. Jha. Privacy risk in machine learning: analyzing the connection to
