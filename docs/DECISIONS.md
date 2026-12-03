@@ -598,7 +598,7 @@ any E0 run, together with `docs/PREREG_E0.md` (EXP-1).
 
 - **Early stopping** (every PyTorch model): at most 100 epochs, patience 10 epochs, the best epoch's weights are
   kept (H-10). Early stopping scores a **fixed validation sample**: at most 2,000 rows per attack type, spread
-  evenly over time, drawn with seed 0, the same rows for every model. Choosing the best trial and setting the
+  evenly over time, the same rows for every model. Choosing the best trial and setting the
   decision thresholds (D11 part 1) use the **full** validation block.
 - **VQC depth:** 3 layers for every E0 VQC. Side check: `vqc` at 2 and 4 layers, protocol A, 5 folds, seed 0,
   with the 3-layer tuned settings; reported, never used to decide.
@@ -610,16 +610,34 @@ any E0 run, together with `docs/PREREG_E0.md` (EXP-1).
   - the reference models (XGBoost, Random Forest, MLP-large, logistic regression) at **both N = 5,000 and
     N = 50,000**, so the effect of more data is shown separately from the model;
   - side check: `vqc` and `mlp_p64` at N = 20,000, protocol A, 5 folds, seed 0, the N = 5,000 tuned settings.
+- **Attack types with fewer than 5,000 training rows** (protocol A, the training block of each fold, counted with
+  `cap_per_label` over folds 0–4; review 3 Dec). At N = 5,000 these 7 types enter with all the rows they have:
+
+  | Attack type | Family | Training rows per fold | Share of the family's training rows |
+  |---|---|---|---|
+  | Uploading_Attack | Web | 701–727 | 5.0% |
+  | Recon-PingSweep | Recon | 1,267–1,313 | 6.0–6.2% |
+  | Backdoor_Malware | Web | 1,803–1,867 | 12.9% |
+  | XSS | Web | 2,155–2,232 | 15.4–15.5% |
+  | SqlInjection | Web | 2,946–3,047 | 21.1% |
+  | CommandInjection | Web | 3,045–3,146 | 21.8% |
+  | BrowserHijacking | Web | 3,315–3,416 | 23.7% |
+
+  **How the 1/√(family) weights treat them:** the weight is set per family, not per attack type, so every row of
+  a family weighs the same (per row, mean 1 over the 8 families: Web 0.91–0.93 and Recon 0.75 in every fold;
+  DDoS 0.45 in fold 0, with 60,000 rows). Web as a whole (13,966–14,435 rows) is lifted against the large
+  families, but inside Web nothing makes up for a small type's missing rows: Uploading_Attack carries 5% of
+  Web's training weight and BrowserHijacking 24%. The 8-class task only asks for the family, so these types are
+  judged through Web and Recon; the per-type detection results (D17) show how each one fares.
 
 **Why.**
 - **Fairness comes from an equal, pre-committed budget.** Every model gets the same number of trials, the same
   data, the same early-stopping rule and the same selection metric; the trials exist in the repository before any
   result does.
-- **N = 5,000 is set by the VQC's cost, and applied to every compared model.** At 50,000 rows per type one VQC
-  epoch takes about 10 minutes on a T4; E0 needs about 265 VQC runs (3 models × 5 folds × 14 runs under A,
-  45 under B, the depth side check). At 5,000 a run takes about 12 minutes with early stopping, about 50
-  GPU-hours in total, shared across the team's Colab and Kaggle accounts. The same N for the VQC and its
-  rivals keeps the comparison fair; the N = 20,000 side check tests whether the ranking depends on it.
+- **N = 5,000 is the same for every compared model, so the comparison is fair.** The VQCs, the MLP ladder and
+  RFF all train on the same rows, so a difference between them comes from the model, not from the data. Whether
+  the ranking depends on N is tested, not assumed: the N = 20,000 side check retrains `vqc` and `mlp_p64` on four
+  times the rows, and the reference models at N = 50,000 show what more data gives a classical model.
 - **Batch 256:** Q-1 measured the same T4 time per step at small batches (`results/spikes/Q1_shots.json`), so
   256 makes VQC epochs about 4× faster; it is fixed for every PyTorch model.
 - **A fixed validation sample for early stopping:** scoring all ~9.35 M validation rows after every epoch would
