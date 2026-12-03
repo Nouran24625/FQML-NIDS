@@ -512,6 +512,12 @@ gains that feature and Checkpoint 1 is re-run without it.
     at 1%. This is the strongest reason to drop `Number`, and E0 results under protocol B are expected far below
     the Checkpoint 1 figure.
 
+**Shortcut rule (3 Dec 2026, Nouran; written down before the `Tot sum` check results were read).** "A feature is
+dropped as a window-size shortcut if (1) alone it separates the 100-packet-window families (DDoS, DoS, Mirai)
+from the 10-packet ones nearly as well as `Number` did, and (2) removing it sharply lowers unseen-type detection
+under protocol B while protocol A barely changes. If only one holds, the feature is kept and named as a
+limitation in the E0 report."
+
 ---
 
 ## D11 (part 1) — Class weighting and training sample, the same for every model
