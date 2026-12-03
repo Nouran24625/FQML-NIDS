@@ -524,14 +524,30 @@ limitation in the E0 report."
   `Tot sum` 0.778) were already known when the rule was written. Of the check itself, one value had been seen
   before this line: `Rate`'s separation on protocol B fold 0's training rows (0.861), from a log tail while
   confirming the job had started.
-- **Applied to `Tot sum` (3 Dec 2026; check: fold 0, validation blocks, XGBoost N = 5,000, Slurm job 684 at
-  `main` 948804e).** Part (1) does not hold: separation 0.756 (A fold 0 training rows), 0.840 (B), 0.778 (DATA-4),
-  all below 0.90. Part (2) does not hold: without `Tot sum`, protocol A 8-class macro-F1 falls 0.070 (top 8) and
-  0.078 (all), above the 0.03 limit; protocol B unseen-type detection at 1% FPR falls 0.188 with top 8
-  (0.974 → 0.787) and 0.005 with all features. The rule does not cover "neither holds"; **decided (Nouran,
-  3 Dec): `Tot sum` is kept and named as a limitation in the E0 report**, because protocol B detection with the
-  top 8 leans on it (0.974 → 0.787 without it). `Rate` was removed only together with `Tot sum`, so the check
-  gives no separate result for it; it is kept.
+- **Outcome (3 Dec 2026, Nouran): `Tot sum` and `Rate` are kept; neither part of the rule holds for either. Both
+  are named as a limitation in the E0 report, with the check's numbers.** Check: fold 0, seed 0, validation
+  blocks only, XGBoost N = 5,000 with the settings of E0's protocol A fold 0 tuning, DATA-6 refitted without the
+  removed features (top 8 re-chosen); Slurm job 684 at `main` 948804e
+  (`results/checks/totsum_f0/` on the workstation).
+  - Part (1), separation of the 100- vs 10-packet windows (threshold 0.90; `Number` 0.999): `Tot sum` 0.778
+    (DATA-4), 0.756 (A fold 0 training rows), 0.840 (B); `Rate` 0.810, 0.811, 0.861.
+  - Part (2), removing `Tot sum` (then `Tot sum` and `Rate`):
+
+    | Features | Inputs | A 8-class macro-F1 | B unseen-type detection at 1% FPR |
+    |---|---|---|---|
+    | top 8 | as now | 0.531 | **0.974** |
+    | top 8 | without `Tot sum` | 0.461 (−0.070) | **0.787** (−0.188) |
+    | top 8 | without `Tot sum` and `Rate` | 0.451 (−0.080) | **0.492** (−0.482) |
+    | all | as now | 0.586 | 0.459 |
+    | all | without `Tot sum` | 0.508 (−0.078) | 0.454 (−0.005) |
+    | all | without `Tot sum` and `Rate` | 0.484 (−0.102) | 0.466 (+0.007) |
+
+    Protocol A changes by more than 0.03 in every case, and with all 35 features protocol B does not fall, so
+    part (2) does not hold either. `Rate` was removed only together with `Tot sum`.
+  - **The limitation to state in the E0 report:** with the top 8, detection of unseen attack types under
+    protocol B depends on these two window-correlated volume features: 0.974 → 0.787 without `Tot sum` →
+    0.492 without both (fold 0, validation). With all 35 features it does not (0.459 → 0.466). The proposed
+    protocol B sensitivity check (`docs/PREREG_E0.md` §7, 3 Dec) measures this for the six core models.
 
 ---
 
