@@ -793,28 +793,41 @@ DDoS_DoS, Recon, Web, BruteForce, Spoofing, Mirai). The 8 families stay the prim
    in Phase 1 or E1**: the pinned wheel is built without it (see below). It comes back only through a requirements
    pull request that adds a federated build, with its own test against central XGBoost.
 
-**Why, with the measurement** (`results/fed5/trees_A_f0.json`; protocol A fold 0, 5,000 rows per attack type,
-top-8 stand-in features, validation block, seed 0; 8-class macro-F1):
+**Why, with the measurement** (re-run 3 Dec on DATA-6 inputs, `Number` and `IAT` excluded, as D9 and its addition
+require: `results/fed5/trees_<P>_f<k>[_s<seed>]_xNumber_d6.json`, protocols A and B, 5 folds × 3 seeds, 30 runs;
+`python -m experiments.fed5_trees --summary` → `results/fed5/summary_xNumber_d6.md`). Each fold's DATA-6 top 8,
+5,000 training rows per attack type, validation block; 8-class macro-F1, mean ± sd over the 15 runs of each protocol:
 
-| Split | Central XGBoost | Central RF | Fed XGBoost ensemble | Fed RF ensemble | Local-only RF (mean / worst client) |
+| Protocol A | Central XGBoost | Central RF | Fed XGBoost ensemble | Fed RF ensemble | Local-only RF, mean client / worst client |
 |---|---|---|---|---|---|
-| IID, 50 clients | 0.584 | 0.582 | 0.576 | 0.569 | 0.536 / 0.515 |
-| Sites, 10 × 8 attack types | 0.584 | 0.582 | 0.525 | 0.517 | 0.347 / 0.263 |
-| Whole-family sites, 10 × 3 families | 0.584 | 0.582 | 0.444 | 0.438 | 0.229 / 0.157 |
+| IID, 50 clients | 0.615 ± 0.019 | 0.599 ± 0.015 | 0.586 ± 0.019 | 0.578 ± 0.019 | 0.555 / 0.538 |
+| Sites, 10 × 8 attack types | 0.615 ± 0.019 | 0.599 ± 0.015 | 0.520 ± 0.022 | 0.518 ± 0.026 | 0.327 / 0.244 |
+| Whole-family sites, 10 × 3 families | 0.615 ± 0.019 | 0.599 ± 0.015 | 0.431 ± 0.027 | 0.450 ± 0.025 | 0.222 / 0.138 |
 
-- The ensemble is within 0.01 of pooled training on IID data, loses 0.06 on the sites split and 0.14 when sites hold
-  whole families. It beats the mean site training alone by 0.04 on IID and by 0.18 and 0.21 on the two sites splits,
-where federation is needed. Under whole-family sites it loses DoS and Web
-  entirely (recall 0.00): the sites that never saw a family outvote the ones that did.
+- **Protocol A** (paired on fold and seed): the XGBoost ensemble is 0.03 below pooled XGBoost on IID sites (every
+  run between −0.02 and −0.04), 0.10 below on the sites split and 0.18 below when sites hold whole families. The RF
+  ensemble beats the mean site training alone in 15/15 runs on every split: by 0.02 on IID, by 0.19 on sites and by
+  0.23 on whole-family sites, where federation is needed. Under whole-family sites the ensembles catch no DoS row in
+  7–8 of 15 runs and no Web row in 4–5: the sites that never saw a family outvote the ones that did. Pooled models
+  never lose a family under protocol A.
+- **Protocol B** (the validation block holds attack types no site trained on): every model is low, pooled ones
+  included (XGBoost 0.396 ± 0.049, RF 0.386 ± 0.066), and the ensembles are within 0.05 of them on every split
+  (whole-family sites: XGBoost ensemble 0.400 ± 0.064). The ensemble beats the mean site alone in 14/15 runs on the
+  two sites splits and 7/15 on IID. Families never caught (Spoofing in 12 of 15 runs, Mirai in 6) are missed by the
+  pooled models too, so they come from protocol B, not from federation. DoS is the exception: on whole-family
+  sites the ensembles miss it in 12 of 15 runs, the pooled models in 3–5.
+- **First run, kept for the record** (`results/fed5/trees_A_f0.json`, 24 Nov, protocol A fold 0 seed 0, stand-in top 8
+  with `Number`): central 0.584 / 0.582, ensembles 0.576 / 0.569 (IID), 0.525 / 0.517 (sites), 0.444 / 0.438
+  (whole-family sites). Without `Number` and over 15 runs the ordering is the same; the IID gap is 0.03 instead of
+  0.01, and the whole-family gap 0.18 instead of 0.14.
 - Histogram-based federation: XGBoost 3.2.0 in the image (`xgboost-cpu`, H-9) reports `USE_FEDERATED: False` in
   `xgboost.build_info()`; `experiments/fed5_xgb_federated.py` (10 site processes and a federated server) stops at
   `assert is_distributed()`. Using it needs XGBoost built with the federated plugin or NVIDIA FLARE.
 - Flower's `FedXgbBagging` (every sampled client adds trees to the shared model each round) and `FedXgbCyclic`
   (clients boost in turn) exist and Flower is in the image, but they are not measured here. Bagging run for one
   round is close to the ensemble above.
-- Caveats: one fold, one seed, validation block; `Number` is among the 8 stand-in features until DATA-4 decides
-  whether it is a shortcut. The decision rests on the ordering of the options, which is large, not on the third
-  decimal.
+- Caveats: validation block, 5,000 rows per type, CICIoT2023 only. The decision rests on the ordering of the
+  options, which holds in every run, not on the third decimal.
 
 **Revisit if:** a federated XGBoost build is added to the lock file; Flower bagging over several rounds closes the
 whole-family gap in a measured run; or the E1 design needs trees updated every round.
