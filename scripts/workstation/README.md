@@ -6,6 +6,16 @@ per user at a time, 2 days per job**. Docker isn't available; the project image 
 the `fqml` wrapper in the account's `~/bin`. The wrapper also copies the 1.5 GB parquet to each node's local disk
 on first use (the network file system reads at about 14 MB/s).
 
+**The wrapper** is `scripts/workstation/fqml`; the copy in use is `~/bin/fqml`. Install or update it with
+`install -m 755 scripts/workstation/fqml ~/bin/fqml` (`install` writes it whole, so running jobs are not affected).
+- It runs the code of `$FQML_REPO` (default `~/FQML-NIDS`) at `/workspace` in the image.
+- It stages and uses the dataset only when that clone holds `data/interim/ciciot2023_v1/ciciot2023_clean_v1.parquet`,
+  because the parquet isn't in git. In a new clone, add it first with a hard link (no second 1.5 GB copy):
+  `mkdir -p data/interim/ciciot2023_v1 && ln ~/FQML-NIDS/data/interim/ciciot2023_v1/ciciot2023_clean_v1.parquet data/interim/ciciot2023_v1/`
+- It runs with `--cleanenv`, so no host variable reaches the code except the MLflow address and the four Slurm ids
+  (`SLURM_JOB_ID`, `SLURM_ARRAY_JOB_ID`, `SLURM_ARRAY_TASK_ID`, `SLURMD_NODENAME`), which every result file records
+  under `environment.slurm` (D14; passed on since 2 Dec, earlier files have `{}`).
+
 ## Run (from the repository root on the login node)
 
 ```bash
