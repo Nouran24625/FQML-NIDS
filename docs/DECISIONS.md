@@ -821,6 +821,64 @@ whole-family gap in a measured run; or the E1 design needs trees updated every r
 
 ---
 
+## D16 — CICIoMT2024 against CICIoT2023: the same 37 features, five shared families, 13 attack types matched by name
+
+**Date:** 3 Dec 2026 · **Owner:** Ganna · **Reviewer:** Nouran · **Status:** proposed (task DATA-8a).
+
+**Decision.**
+- **Columns.** CICIoMT2024 (Wi-Fi/MQTT attack CSVs) has all 37 CICIoT2023 cleaner-v1 features under the same
+  names, so protocol C uses the same inputs as E0: the 35 features left after D9 (`IAT` and `Number` are never
+  model inputs), preprocessed with each fold's CICIoT2023 settings (DATA-6; confirmed by Nouran in the PR #70 review).
+  Its 8 extra columns (`Duration`, `Srate`, `Drate`, `IGMP`, `Magnitue`, `Radius`, `Covariance`, `Weight`) are
+  dropped: cleaner v1 has none of them (7 are missing from the CICIoT2023 per-capture CSVs, `IGMP` is ignored).
+- **Same names do not prove the same computation.** Both datasets come from the same lab, but a feature
+  with the same name may still be computed or scaled differently (for example with another packet-window size).
+  DATA-9 compares the values of every shared feature on the shared attack types before protocol C relies on it.
+- **Labels.** CICIoMT2024 has no label column; the attack type is the file name, as in CICIoT2023. Five families
+  are shared: Benign, DDoS, DoS, Recon, Spoofing. 13 CICIoMT2024 types match a CICIoT2023 type by name:
+
+  | Family | CICIoMT2024 type → CICIoT2023 type |
+  |---|---|
+  | Benign | Benign → BenignTraffic |
+  | Spoofing | ARP_Spoofing → MITM-ArpSpoofing |
+  | Recon | Recon-OS_Scan → Recon-OSScan · Recon-Ping_Sweep → Recon-PingSweep · Recon-Port_Scan → Recon-PortScan · Recon-VulScan → VulnerabilityScan |
+  | DDoS | TCP_IP-DDoS-ICMP → DDoS-ICMP_Flood · TCP_IP-DDoS-SYN → DDoS-SYN_Flood · TCP_IP-DDoS-TCP → DDoS-TCP_Flood · TCP_IP-DDoS-UDP → DDoS-UDP_Flood |
+  | DoS | TCP_IP-DoS-SYN → DoS-SYN_Flood · TCP_IP-DoS-TCP → DoS-TCP_Flood · TCP_IP-DoS-UDP → DoS-UDP_Flood |
+
+- **The two types without a counterpart** (decided by the team on 3 Dec 2026 in the team chat, Nouran):
+  1. **`TCP_IP-DoS-ICMP` is mapped to the DoS family** (416,292 train / 98,432 test rows). CICIoT2023 has no
+     DoS-ICMP type, so it is scored as a DoS type the models never saw, as in protocol B.
+  2. **The 5 MQTT types are kept, scored only as attack vs benign** (MQTT-DDoS-Connect_Flood,
+     MQTT-DDoS-Publish_Flood, MQTT-DoS-Connect_Flood, MQTT-DoS-Publish_Flood, MQTT-Malformed_Data; 262,938 train /
+     63,715 test rows). CICIoT2023 has no MQTT attacks and no MQTT family, so these rows count as attacks in the
+     detection scores at the fixed false-alarm rates and are never in the 8- or 7-class scores.
+- **Protocol C scores all CICIoMT2024 rows**, CIC's train and test files together: no model trains on CICIoMT2024,
+  so CIC's split has no role. This gives 230,339 benign rows instead of the 37,607 in CIC's test files, so the
+  false-alarm rates rest on more rows (at 0.1% FPR, about 230 false alarms instead of about 38). All rows per
+  family: Benign 230,339; Spoofing 17,791; Recon 131,402; DDoS 5,846,623; DoS 2,222,205 (1,707,481 from the 3
+  name-matched types plus 514,724 from `TCP_IP-DoS-ICMP`); MQTT types (attack vs benign only) 326,653; in total
+  8,775,013.
+- **DATA-8b** (the protocol C cleaner) must use all rows (train and test files) and implement this label map: the 13
+  name matches above, `TCP_IP-DoS-ICMP` → DoS, and the 5 MQTT types as attacks for the attack-vs-benign scores only.
+- **PREREG_E0 fallback** (protocol C, retrain on DATA-9's feature list): not needed for missing columns, since every
+  feature any fold's top 8 can use exists in CICIoMT2024. Whether the features carry over is still DATA-9's check.
+
+**Why, with the measurement** (`results/data/ciciomt2024_d16.md`, built by `scripts/data/d16_table.py`;
+fingerprint `raw/ciciomt2024` in `data/checksums.json`).
+- 72 CSV files (51 train, 21 test, CIC's own split) and `README.pdf`, 2.28 GB, downloaded 3 Dec 2026. All 72 share
+  one 45-column header; every file ends with a newline and its last line has 45 fields (no truncated file).
+- 8,775,013 rows (7,160,831 train, 1,614,182 test). Matched types per family, train / test rows: Benign 192,732 /
+  37,607; Spoofing 16,047 / 1,744; Recon 103,726 / 27,676; DDoS 4,779,859 / 1,066,764; DoS 1,389,237 / 318,244
+  (1,805,529 / 416,676 with `TCP_IP-DoS-ICMP`).
+- The match covers part of each CICIoT2023 family: Spoofing only ARP (no DNS spoofing), Recon without
+  HostDiscovery, DoS without HTTP flood. Some shared types are small: Recon-Ping_Sweep has 740 train / 186 test
+  rows, ARP_Spoofing 16,047 / 1,744.
+
+**Revisit if:** DATA-9 finds a shared feature computed or scaled differently; CIC publishes a corrected release; or
+protocol C is extended to the Bluetooth part of the dataset.
+
+---
+
 ## Pending decisions
 
 **Written, waiting for approval at a sync.** They were on the SYNC-2 agenda (Thu 26 Nov), but no outcome is recorded
@@ -834,11 +892,11 @@ the result. Next sync: Thu 3 Dec.
 | D13 | DP-SGD settings (Kareem's review: approve with two changes, see D13) | Nouran | Kareem |
 | E5 | Shots: exact training, shot evaluation, shot-trained subset | Nouran + Sheghaf | Sheghaf |
 | D12 | Federated tree models | Kareem | Nouran |
+| D16 | CICIoMT2024 columns, shared classes and the protocol C label map | Ganna | Nouran |
 
 **Not written yet:**
 
 | # | Decision | Owner | Due |
 |---|---|---|---|
 | D14 | Where runs happen; result files; environment tags | Sheghaf | Mon 23 Nov |
-| D16 | Second dataset: whether CICIoMT2024's feature columns match CICIoT2023's, and the shared classes | Ganna | Fri 27 Nov |
 | D10 | CICIDS2017 labels and split | Ganna | Fri 18 Dec |
