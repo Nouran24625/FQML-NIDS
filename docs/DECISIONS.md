@@ -524,6 +524,14 @@ limitation in the E0 report."
   `Tot sum` 0.778) were already known when the rule was written. Of the check itself, one value had been seen
   before this line: `Rate`'s separation on protocol B fold 0's training rows (0.861), from a log tail while
   confirming the job had started.
+- **Applied to `Tot sum` (3 Dec 2026; check: fold 0, validation blocks, XGBoost N = 5,000, Slurm job 684 at
+  `main` 948804e).** Part (1) does not hold: separation 0.756 (A fold 0 training rows), 0.840 (B), 0.778 (DATA-4),
+  all below 0.90. Part (2) does not hold: without `Tot sum`, protocol A 8-class macro-F1 falls 0.070 (top 8) and
+  0.078 (all), above the 0.03 limit; protocol B unseen-type detection at 1% FPR falls 0.188 with top 8
+  (0.974 → 0.787) and 0.005 with all features. The rule does not cover "neither holds"; **decided (Nouran,
+  3 Dec): `Tot sum` is kept and named as a limitation in the E0 report**, because protocol B detection with the
+  top 8 leans on it (0.974 → 0.787 without it). `Rate` was removed only together with `Tot sum`, so the check
+  gives no separate result for it; it is kept.
 
 ---
 
