@@ -712,7 +712,8 @@ due Wed 25 Nov.
 - **Shot-trained subset:** `vqc` and `vqc_lin` trained with 1,024 shots and parameter-shift gradients
   (`shot_grad="shift"`), protocol A, 5 folds, seed 0, each with its exact run's tuned setting. Compared with exact
   training on the same folds (paired, reported, not one of the six comparisons). About 30 minutes per run on a
-  T4, about 5 GPU-hours in total (measured at batch 256, below).
+  T4, about 5 GPU-hours in total (measured at batch 256, below). Shot-trained VQCs choose their epoch on exact
+  validation scores; shots act only in the gradients (`fqml.train.loop._val_macro_f1`, on `main` since #62).
 
 **Why, with the measurement (Q-1, `results/spikes/Q1_shots.json`).**
 - Test-time shots cost almost nothing: 0.005 s per batch of 64 on a T4, so scoring every VQC with shots adds no
