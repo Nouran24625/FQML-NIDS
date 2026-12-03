@@ -1,23 +1,39 @@
 #!/bin/bash
-# Download CICIoMT2024 (WiFI_and_MQTT/attacks/CSV/train + test, and README.pdf) from CIC, one file at a time.
-# Login node, lowest CPU and I/O priority, 8 MB/s cap. Keeps CIC's folder structure under data/raw/ciciomt2024/.
-# Log: one line per file -> time, relative path, bytes, ok|failed|skipped (+ reason). The cookie is never printed.
+# Download CICIoMT2024 (WiFI_and_MQTT/attacks/CSV/train + test, and README.pdf) from CIC, one file at a time
+# (task DATA-8a). Login node, lowest CPU and I/O priority, 8 MB/s cap. Keeps CIC's folder structure under
+# <repo>/data/raw/ciciomt2024/ (ignored by git). The file list is scripts/data/links.tsv (CIC's file paths only).
+# Log: data/raw/ciciomt2024.download.log, one line per file -> time, relative path, bytes, ok|failed|skipped (+ reason).
 # Stops at the first failure (the cookie may have expired). Re-running skips files that are already present and valid.
+# Afterwards: python -m fqml.data.checksums verify raw/ciciomt2024 (or record it, for a new release).
 #
-#   bash download_ciciomt2024.sh          (run inside tmux)
-#   DRY_RUN=1 bash download_ciciomt2024.sh  (only list where each file would go; no network, no writes)
+# Before running: CIC serves the files only to a registered session.
+#   1. Register on CIC's dataset page (https://www.unb.ca/cic/datasets/iomt-dataset-2024.html) in a browser, and copy
+#      the value of the cookie named "Token" for cicresearch.ca from the browser's developer tools.
+#   2. Save it into a file only you can read, without it appearing on screen or in the shell history:
+#        read -rs -p "Paste the Token value, then Enter: " CICTOKEN; echo
+#        (umask 077; printf '.cicresearch.ca\tTRUE\t/\tTRUE\t2147483647\tToken\t%s\n' "$CICTOKEN" > ~/.cic_cookies.txt)
+#        unset CICTOKEN
+#   3. Run the download, then delete the cookie: rm ~/.cic_cookies.txt
+# The cookie is only passed to curl with -b; it is never printed or logged. Never commit it.
+#
+#   bash scripts/data/download_ciciomt2024.sh                    (from any clone; run inside tmux)
+#   CIC_COOKIES=/path/to/cookies bash scripts/data/download_ciciomt2024.sh
+#   DRY_RUN=1 bash scripts/data/download_ciciomt2024.sh          (list where each file would go; no network, no writes)
 set -uo pipefail
 
 BASE="https://cicresearch.ca/IOTDataset/CICIoMT2024"
 HERE="$(cd "$(dirname "$0")" && pwd)"
-LINKS="$HERE/links.tsv"
-DEST="/pool/home/sheghaf.320230169/ganna-work/FQML-NIDS/data/raw/ciciomt2024"
-LOG="$HERE/download.log"
-COOKIES="$HOME/.cic_cookies.txt"
+ROOT="$(git -C "$HERE" rev-parse --show-toplevel)" || { echo "not inside a git clone: $HERE"; exit 1; }
+LINKS="$ROOT/scripts/data/links.tsv"
+DEST="$ROOT/data/raw/ciciomt2024"
+LOG="$ROOT/data/raw/ciciomt2024.download.log"     # beside the data folder, so the fingerprint never includes it
+COOKIES="${CIC_COOKIES:-$HOME/.cic_cookies.txt}"
 
-[ -r "$COOKIES" ] || { echo "cookie file not readable: $COOKIES"; exit 1; }
 [ -r "$LINKS" ] || { echo "link list not found: $LINKS"; exit 1; }
-[ -n "${DRY_RUN:-}" ] || mkdir -p "$DEST"
+if [ -z "${DRY_RUN:-}" ]; then
+  [ -r "$COOKIES" ] || { echo "cookie file not readable: $COOKIES (see the header of this script)"; exit 1; }
+  mkdir -p "$DEST"
+fi
 
 log() { printf '%s\t%s\t%s\t%s\n' "$(date '+%F %T')" "$1" "$2" "$3" | tee -a "$LOG"; }
 

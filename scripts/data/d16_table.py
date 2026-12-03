@@ -1,7 +1,12 @@
 """D16 table: CICIoMT2024 (Wi-Fi/MQTT attack CSVs) against CICIoT2023 cleaner v1. Read-only on the data.
 
-Run from the repository root (inside the image: fqml python - < d16_table.py). Standard library only.
-Writes results/data/ciciomt2024_d16.json and results/data/ciciomt2024_d16.md.
+Run from the repository root, in the project image (standard library only; reads the whole 2.3 GB once, so on the
+workstation run it through sbatch):
+    python scripts/data/d16_table.py              # Docker: docker compose -f docker/compose.yml exec dev ...
+    ~/bin/fqml python scripts/data/d16_table.py   # workstation (FQML_REPO = this clone)
+Needs data/raw/ciciomt2024/ (scripts/data/download_ciciomt2024.sh) and results/data_reports/ciciot2023_clean_v1.json.
+Writes results/data/ciciomt2024_d16.json and results/data/ciciomt2024_d16.md. An optional argument names another
+repository root.
 
 Columns: every CICIoMT2024 column against CICIoT2023's 37 cleaner-v1 features (and the columns cleaner v1 found
 missing or ignored in the CICIoT2023 per-capture CSVs).
@@ -15,7 +20,7 @@ import re
 import sys
 from pathlib import Path
 
-ROOT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(".")
+ROOT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2]
 RAW = ROOT / "data/raw/ciciomt2024/WiFI_and_MQTT/attacks/CSV"
 REPORT = ROOT / "results/data_reports/ciciot2023_clean_v1.json"
 OUT = ROOT / "results/data"
