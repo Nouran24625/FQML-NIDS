@@ -694,6 +694,11 @@ due Wed 25 Nov.
 **Revisit if:** the subset shows shot training changes the 8-class macro-F1 by more than 0.01 on average (then the
 shot-trained `vqc` is added to the core comparison as a reported model).
 
+*Implementation note, 2 Dec 2026 (Sheghaf, from Nouran's review of 29 Nov):* for the shot-trained subset the
+early-stopping epoch is chosen on **exact** validation scores (`fqml.train.loop` switches `shots` off while it
+scores the validation sample and back on after), so shots change only the gradients and the comparison with exact
+training isolates that. The 1,024-shot test scores are unchanged.
+
 ---
 
 ## D17 — The 7-class task (DDoS and DoS merged) is reported beside the 8-class task
@@ -760,6 +765,56 @@ whole-family gap in a measured run; or the E1 design needs trees updated every r
 
 ---
 
+## D14 — Where runs happen, what every run records, and where its result goes
+
+**Date:** 2 Dec 2026 · **Owner:** Sheghaf (infrastructure) · **Reviewer:** Kareem · **Status:** proposed for the
+Thu 3 Dec sync. Written late (due 23 Nov); the workstation set-up of 24 Nov (#47) and the runner (#55) answered most
+of it in practice, so this entry records what is already in use and adds three rules.
+
+**Decision.**
+- **Reported runs happen on the university workstation** (CSIT compute pool, Slurm), from the team image:
+  `docker/Dockerfile` built with rootless Podman and converted to Singularity, run through `~/bin/fqml`, one run per
+  1-core, 2 GB array task (`scripts/workstation/`: `make_e0_tasks.sh` + `e0_grid.sbatch` for E0, Nouran;
+  `make_fed_tasks.sh` + `fed_grid.sbatch` for the federated grid, Kareem). Checked on 25 Nov: `pip freeze`
+  identical to the laptop image, 364 tests pass.
+- **Laptops (Docker)** are for development, tests and smoke runs (`--smoke` writes to `runs/e0_smoke/`, never
+  committed). **Colab or Kaggle** only if the workstation is unavailable: install `requirements/lock.txt` exactly
+  and check the parquet's SHA-256 against `data/checksums.json` first (as `demo/A8_vqc_gpu_colab.ipynb` does).
+  GPU runs need a CUDA image (a requirements PR, D5); until then every reported run is CPU.
+- **One table, one machine (new rule).** The same run and seed differ by up to 0.06 macro-F1 between laptop and
+  workstation (3,000-parameter MLP, CONTEXT §5), so all runs of one comparison (every model, fold and seed of a
+  protocol) come from the same machine type. A run re-done elsewhere replaces nothing unless the whole setting is
+  re-done there.
+- **Data.** One cleaned file, `ciciot2023_clean_v1.parquet`, SHA-256 in `data/checksums.json`. Copies: the shared
+  Drive (verified 20 Nov), the workstation (verified 24 Nov) and the node-local copies the `fqml` wrapper stages and
+  checks (`/var/tmp/$USER/data`). Every result file records the recorded checksum and the file's size.
+- **Every run writes one result file** (`fqml/exp/results.py`, format `fqml-e0-result/1`):
+  `results/e0/runs/<run ID>.json`, written through a temporary file and a rename; a finished run is skipped, so a
+  grid can be re-launched safely. Kareem's federated final runner writes the same format (#57). Stand-in results
+  go to `results/e0_standin/` and are never reported. Weights go to `runs/` (not committed).
+- **Environment tags in every result file:** machine name, platform, Python, the versions of torch, numpy, pandas,
+  scikit-learn, xgboost, pyarrow and pennylane, the **environment hash** (SHA-256 of `requirements/lock.txt`),
+  the **git commit** and whether the checkout had uncommitted changes, device and threads, the Slurm job, array
+  task and node, and the GPU name when one is used.
+- **A result from a dirty checkout is not reported (new rule).** If `environment.git.dirty` is true, the run is
+  re-done from a clean checkout before it enters a table.
+- **The results log is built, never edited (new rule):** `python -m fqml.exp.results` writes
+  `results/results_log.csv` from the result files; tables and charts come from that file by script (EVAL-4).
+- **MLflow** stays available for exploring laptop runs (port 5001) but is not the record: nothing is reported from
+  MLflow alone. INTERFACES §5 still lists MLflow parameters; the same fields are in the result file. Saying "the
+  result file is the record" in INTERFACES would be an "Interface change" PR.
+
+**Why.** One image everywhere and the measured speeds (CONTEXT §3: a run is no faster on the workstation, but 15
+runs finished in 621 s as one array against ~40 min one after another on a laptop) make the workstation the place
+for grids. The result file carries what is needed to repeat a run: commit, lock-file hash, data checksum, run ID,
+settings and machine.
+
+**Revisit if:** the workstation account is not extended past its end date (8 Dec 2026 in the allocation email;
+an extension must be requested before then); the team adopts a CUDA image; a run's result file is found to be
+missing a field a table needs.
+
+---
+
 ## Pending decisions
 
 **Written, waiting for approval at a sync.** They were on the SYNC-2 agenda (Thu 26 Nov), but no outcome is recorded
@@ -773,11 +828,11 @@ the result. Next sync: Thu 3 Dec.
 | D13 | DP-SGD settings (Kareem's review: approve with two changes, see D13) | Nouran | Kareem |
 | E5 | Shots: exact training, shot evaluation, shot-trained subset | Nouran + Sheghaf | Sheghaf |
 | D12 | Federated tree models | Kareem | Nouran |
+| D14 | Where runs happen; result files; environment tags (written 2 Dec) | Sheghaf | Kareem |
 
 **Not written yet:**
 
 | # | Decision | Owner | Due |
 |---|---|---|---|
-| D14 | Where runs happen; result files; environment tags | Sheghaf | Mon 23 Nov |
 | D16 | Second dataset: whether CICIoMT2024's feature columns match CICIoT2023's, and the shared classes | Ganna | Fri 27 Nov |
 | D10 | CICIDS2017 labels and split | Ganna | Fri 18 Dec |
