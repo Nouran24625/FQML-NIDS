@@ -5,7 +5,7 @@
 #
 #   bash scripts/workstation/make_fed_final_tasks.sh
 #   MODELS="vqc" SPLITS="sites" PROTOCOLS="A" FOLDS="0" SEEDS="0" bash scripts/workstation/make_fed_final_tasks.sh
-#   sbatch --array=0-<tasks - 1>%8 --export=ALL,TASKS=results/fed_final_tasks.txt scripts/workstation/fed_grid.sbatch
+#   FQML_REPO=$PWD sbatch --array=0-<tasks - 1>%8 --export=ALL,TASKS=results/fed_final_tasks.txt scripts/workstation/fed_grid.sbatch
 #
 # Default: the matched pair of PREREG_E0 (vqc, 64 parameters, against mlp_p64) on IID, sites and whole-family
 # sites, protocols A and B, 5 folds, 3 seeds. Inputs are DATA-6 when fqml/data/preprocess.py is in the checkout
@@ -43,4 +43,4 @@ for p in $PROTOCOLS; do
   done
 done
 echo "$(wc -l < "$OUT") tasks in $OUT (results in $dir); submit with:"
-echo "  sbatch --array=0-$(( $(wc -l < "$OUT") - 1 ))%8 --export=ALL,TASKS=$OUT scripts/workstation/fed_grid.sbatch"
+echo "  FQML_REPO=$PWD sbatch --array=0-$(( $(wc -l < "$OUT") - 1 ))%8 --export=ALL,TASKS=$OUT scripts/workstation/fed_grid.sbatch"
