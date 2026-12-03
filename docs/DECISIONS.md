@@ -656,10 +656,9 @@ Used by PRIV-2 (`fqml/privacy/dpsgd.py`), PRIV-3 and the privacy pilot PRIV-4.
 
 **Decision.**
 - **Privacy unit in Phase 1: one row** (one 10- or 100-packet feature window). The released CICIoT2023 has no
-  device, host or address column, so a centralised run cannot account per device. Every Phase 1 ε is therefore
-  an **example-level** guarantee and is labelled so. A device or site that contributes k rows is protected only
-  at group level (roughly k·ε), which the E0 report states. Device- or site-level privacy comes with the federated
-  phase (client-level DP on FedAvg, the unit set in `docs/THREAT_MODEL.md`).
+  device, host or address column, so a centralised run cannot account per device. **Every Phase 1 ε is
+  example-level only; no device- or site-level claim is made in Phase 1.** Device- or site-level privacy comes with
+  the federated phase (client-level DP on FedAvg, the unit set in `docs/THREAT_MODEL.md`).
 - **δ = 1e-6** for every Phase 1 DP run. It must stay below 1 / n_train: at N = 5,000 rows per attack type
   (D11 part 2) n_train ≈ 150,000, so 1 / n ≈ 6.7e-6. A run with more than 1,000,000 training rows uses δ = 1e-7.
 - **Batch sampling: Poisson.** At every step each training row is included independently with probability
@@ -689,6 +688,12 @@ sample (then C is set once, for every model, from the non-private median per-sam
 2. **One canary set for PRIV-3 and PRIV-5.** `docs/PREREG_MIA.md` now uses the uniform random canaries of
    `fqml/privacy/audit.py` as its primary canaries (#45). Requested: an option in `make_canaries` to draw canaries
    from given training rows, for the secondary (in-distribution) canaries of PREREG_MIA.
+
+**Both changes applied (Nouran, 3 Dec 2026).** (1) The privacy-unit bullet above now uses Kareem's wording.
+(2) `make_canaries(..., rows=, labels=, return_index=)` draws m distinct given rows, each with a uniformly random
+wrong label, included with probability 1/2 as before; the uniform canaries are unchanged draw for draw
+(`tests/test_priv3.py`: `test_canaries_from_given_rows`, `test_canaries_from_rows_reject_bad_input`,
+`test_uniform_canaries_unchanged_by_rows_option`).
 
 Status stays "proposed" until the owner (Nouran) answers and the decision is recorded as accepted at a sync.
 
