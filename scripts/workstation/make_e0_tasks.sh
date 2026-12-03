@@ -20,6 +20,9 @@
 #
 # Inputs: DATA-6 when fqml/data/preprocess.py is in the checkout (results/e0/), otherwise the labelled stand-in
 # (results/e0_standin/: a pipeline and first-pass check, never reported). The runner makes the same choice.
+# With DATA-6, a fold whose settings file results/preprocess/<dataset>_<protocol>_f<fold>.json is missing is
+# skipped (the runner would stop on it); fit it with python -m fqml.data.preprocess and run this script again.
+# E0_OUTDIR=<dir> writes the results there instead (e.g. results/e0_preliminary before DATA-6 is on main).
 set -euo pipefail
 
 FOLDS=${FOLDS:-"0 1 2 3 4"}
@@ -30,12 +33,15 @@ BIG_THREADS=${BIG_THREADS:-4}
 DATASET=ciciot2023
 CACHE=${FQML_CACHE_DIR:-data/interim/e0_cache}
 
-if [ -f fqml/data/preprocess.py ]; then OUTDIR=results/e0; INPUTS="DATA-6"
-else OUTDIR=results/e0_standin; INPUTS="stand-in (DATA-6 not in this checkout: first-pass results, never reported)"; fi
+if [ -f fqml/data/preprocess.py ]; then OUTDIR=results/e0; INPUTS="DATA-6"; DATA6=1
+else OUTDIR=results/e0_standin; INPUTS="stand-in (DATA-6 not in this checkout: first-pass results, never reported)"; DATA6=0; fi
+OUTARG=""
+if [ -n "${E0_OUTDIR:-}" ]; then OUTDIR=${E0_OUTDIR%/}; OUTARG=" --out-dir $OUTDIR"; fi
 
 TASKS=results/e0_tasks.txt; BIG=results/e0_tasks_big.txt; WARM=results/e0_warmup.txt
 : > "$TASKS"; : > "$BIG"; : > "$WARM"
-n_done=0; n_wait=0
+n_done=0; n_wait=0; n_nosettings=0
+declare -A no_settings=()
 
 # Settings: "model features rows_per_type layers train_shots". Variant names follow fqml.exp.e0.Setting.variant.
 core="vqc:top8:5000 vqc_lin:top8:5000 vqc_noent:top8:5000 mlp_p64:top8:5000 mlp_p120:top8:5000 rff:top8:5000"
@@ -57,7 +63,7 @@ tuning() { echo "$OUTDIR/tuning/E0-$DATASET-$1-$2-A-f$3.json"; }   # model base-
 declare -A warm_needed=()
 caches_ready() {   # protocol fold: twin mask (and stand-in inputs when DATA-6 is missing) for this fold
   compgen -G "$CACHE/twins_${DATASET}_$1_f$2_*.npy" > /dev/null || return 1
-  [ "$OUTDIR" = results/e0 ] || compgen -G "$CACHE/standin_${DATASET}_$1_f$2_*.json" > /dev/null || return 1
+  [ "$DATA6" = 1 ] || compgen -G "$CACHE/standin_${DATASET}_$1_f$2_*.json" > /dev/null || return 1
 }
 
 emit() {   # protocol fold seed model features rows layers shots
@@ -72,8 +78,11 @@ emit() {   # protocol fold seed model features rows layers shots
   elif [ "$s" != 0 ] || [ "$v" != "$base" ]; then
     [ -f "$(tuning "$m" "$base" "$f")" ] || { n_wait=$((n_wait + 1)); return; }
   fi
+  if [ "$DATA6" = 1 ] && [ ! -f "results/preprocess/${DATASET}_${p}_f${f}.json" ]; then
+    no_settings["$p $f"]=1; n_nosettings=$((n_nosettings + 1)); return
+  fi
   if ! caches_ready "$p" "$f"; then warm_needed["$p $f"]=1; n_wait=$((n_wait + 1)); return; fi
-  local cmd="python -m fqml.exp.e0 --model $m --features $feat --protocol $p --fold $f --seed $s --rows-per-type $n"
+  local cmd="python -m fqml.exp.e0 --model $m --features $feat --protocol $p --fold $f --seed $s --rows-per-type $n$OUTARG"
   [ "$L" != 3 ] && cmd+=" --layers $L"
   [ "$sh" != 0 ] && cmd+=" --train-shots $sh"
   case $m in
@@ -115,6 +124,10 @@ sort -o "$WARM" "$WARM"
 nt=$(wc -l < "$TASKS"); nb=$(wc -l < "$BIG"); nw=$(wc -l < "$WARM")
 echo "Inputs: $INPUTS -> $OUTDIR"
 echo "Ready: $nt normal + $nb big runs; finished: $n_done; waiting on earlier runs or caches: $n_wait"
+if [ "$n_nosettings" -gt 0 ]; then
+  echo "Skipped $n_nosettings runs: no DATA-6 settings file for $(printf '%s\n' "${!no_settings[@]}" | sort | sed 's/^\(.\) \(.*\)/\1 f\2/' | paste -sd, -)"
+  echo "  fit them first: python -m fqml.data.preprocess --dataset $DATASET --protocol <A|B> --fold <k>"
+fi
 if [ "$nw" -gt 0 ]; then
   echo "First build the caches ($nw warm-up runs; %1 if $CACHE has no keys_*.npy yet, otherwise %4):"
   echo "  TASKS=$WARM sbatch --array=0-$((nw - 1))%1 scripts/workstation/e0_grid.sbatch"

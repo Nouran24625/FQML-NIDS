@@ -1,6 +1,6 @@
 # FQML-NIDS — Team context (read this first)
 
-**Last updated:** Thu 3 Dec 2026 · **Status covered up to:** Mon 30 Nov 2026, and the federated finals to Thu 3 Dec (E0 workstation scripts #56 on `main`; federated final runner #57 merged, its stand-in grid done, the 30 Nov optimizer finding withdrawn; INTERFACES 2.4.0)
+**Last updated:** Thu 3 Dec 2026 · **Status covered up to:** Thu 3 Dec 2026 (E0 workstation scripts #56 and federated final runner #57 merged on `main`; stand-in grid done and 30 Nov optimizer finding withdrawn; DATA-6 built on branch `data6/preprocess`, all 10 A/B folds fitted, PR not yet opened; INTERFACES 2.4.0 on `main`, 2.5.0 on `data6/preprocess`)
 **Rule:** this file is the single source of truth for project status. Whoever finishes a work session that changes status, a decision or a deadline updates it in the same pull request (see "How to keep this file current" at the end). Details live in the files linked from each section.
 
 ---
@@ -61,7 +61,9 @@ FQML-NIDS is an E-JUST graduation project (Sep 2026 – Jun 2027): a **leakage-a
 - Federated and security (Kareem): H-8 scope (#26), SEC-1 + FED-2 (#24), FED-1/3/7 (#25, INTERFACES 2.2.0), FED-4, FED-5 (D12), FED-6 (INTERFACES 2.3.0) and the attack grid (rescued via #38, on `main` since #41), PRIV-5 (#29), ABS-1 (#30), attacks chapter outline (#31); H-3 passed (358 tests, PQ smoke, 25 Nov); federated runs without `Number` (#43); protocol B and every federated model from the E0 factory (#43, #46); DATA-6 switch, `--lr`, Slurm grid scripts, PRIV-5 federated canary audit (#48); university workstation set up (#47); PREREG_MIA amended to the PRIV-3 audit (#45); live demo with RFF and 1,024-shot VQC scoring (#44); chapter sections 1–4 drafted (#49); federated grid over 5 folds and 3 seeds, plus the VQC at lr 0.003 over 5 folds under protocols A and B, and EVAL-1 scores in every arm of FED-4 (#53); attack grid under protocol B, 5 folds × 3 seeds (#53); **federated final runner** `experiments/fed_final.py` (#57, merged 30 Nov): FedAvg, local-only, centralised and centralised with FedAvg's optimizer schedule, on EXP-0's rows and inputs, thresholds from validation, the test block scored once with EVAL-1, E0 result files; its stand-in grid (`vqc` vs `mlp_p64`, 3 splits, A and B, 5 folds × 3 seeds, 180 runs) finished 2 Dec, 4 `central_reset` top-up runs queued; summary script `experiments/fed_final_summary.py` (#64, open).
 - Team: CONTEXT.md and CLAUDE.md (#23); H-1, H-2.
 
-**Not on GitHub yet (30 Nov), all past due:** **DATA-6 build (Ganna, Fri 27)** — now the only missing link of the Gate 1 chain; DATA-8a, D16 and IAT-DOC (Ganna, Fri 27); D14 (Sheghaf, 23 Nov). The E0 first pass runs now on the stand-in inputs (fold 0, never reported); the real E0 runs, Q-1b on real rows, the PRIV-3 real-data run and Kareem's FED-1/FED-4 finals wait for DATA-6 (the federated final grid runs now on the stand-in and is re-run on DATA-6 with one command). SYNC-2 (Thu 26): no outcome recorded; the five pending approvals are listed under "Pending decisions" in `docs/DECISIONS.md`.
+**DATA-6 (3 Dec):** built from the spec on branch `data6/preprocess` (not on `main`; reviewer Ganna; PR "Interface change: DATA-6 per-fold preprocessing" not opened yet): `fqml/data/preprocess.py`, `tests/test_preprocess.py` (447 tests pass on the workstation, job 632), INTERFACES 1.3 → 2.5.0, settings for protocol A and B folds 0–4 in `results/preprocess/` (fitted at commit da22d78, job 636). Choices made where the spec was open (Nouran, 2 Dec): Spearman ρ on the clipped values; a skip records the chosen feature with the highest |ρ|; "binary" = only 0 and 1. The E0 runner reads the files (`auto` → DATA-6, checked on 5,000 real test rows, A and B fold 0). Top 8 differs between folds: Tot sum, AVG, Header_Length, ack_count, Rate and TCP in most; `Max` is skipped at ρ 0.9504 with AVG in A fold 0 only and chosen in every other fold; `Tot size` (ρ 1.000 with AVG) is skipped in all 10. The CICIoT2023 flag columns are fractions, not 0/1, so they get log1p under the spec rule.
+
+**Not on GitHub yet (3 Dec), all past due:** DATA-8a, D16 and IAT-DOC (Ganna, Fri 27); D14 (Sheghaf, 23 Nov). The E0 first pass runs now on the stand-in inputs (fold 0, never reported); the real E0 runs, Q-1b on real rows, the PRIV-3 real-data run and Kareem's FED-1/FED-4 finals wait for DATA-6 to reach `main` (the federated final grid runs now on the stand-in and is re-run on DATA-6 with one command). SYNC-2 (Thu 26): no outcome recorded; the five pending approvals are listed under "Pending decisions" in `docs/DECISIONS.md`.
 
 ## 5. Key results so far
 
@@ -109,7 +111,8 @@ FQML-NIDS is an E-JUST graduation project (Sep 2026 – Jun 2027): a **leakage-a
 | Wed 25 Nov | E5 confirmed | Sheghaf (with Nouran) |
 | Thu 26 Nov | SYNC-2: no outcome recorded anywhere (repo, GitHub, Drive, checked 29 Nov). Whoever took notes writes them into `docs/DECISIONS.md` and here | All |
 | **Thu 3 Dec** | **Sync: approve the D9 addition (`Number`), D11 part 2, D13 (with Kareem's review), E5, D12; record Integrator and Scribe** (unless SYNC-2's outcomes are recorded first) | All |
-| Fri 27 Nov | **DATA-6 build** from the spec; DATA-8a (CICIoMT2024 fingerprint); IAT-DOC | Ganna |
+| **Now** | **DATA-6: review and merge** branch `data6/preprocess` (built 3 Dec) | Ganna (review), Nouran (PR) |
+| Fri 27 Nov | DATA-8a (CICIoMT2024 fingerprint); IAT-DOC | Ganna |
 | Fri 27 Nov | D14 (overdue); PR for `eval/stats` (EVAL-2) | Sheghaf |
 | Fri 27 Nov | D16 (do CICIoMT2024 columns match?) | Ganna |
 | Fri 27 Nov | LEARN-1 notebook run, 5 questions answered | Ganna, Kareem, Sheghaf |

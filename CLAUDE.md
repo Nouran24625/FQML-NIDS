@@ -14,3 +14,4 @@ Read `CONTEXT.md` first: it is the team's single source of truth for status, own
 - Propose a design change only if a checked fact shows it raises the value of the results; time or compute cost is not a reason against it.
 - No "first" claims, no quantum-advantage claims, no "post-quantum secured federation" unless built and measured.
 - At the end of a session that changes status, a decision or a deadline, update `CONTEXT.md` (replace stale lines, bump the dates at the top).
+- If a decision can't be applied exactly as given, say so and explain before acting, not only in the report afterwards.
