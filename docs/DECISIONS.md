@@ -517,6 +517,13 @@ dropped as a window-size shortcut if (1) alone it separates the 100-packet-windo
 from the 10-packet ones nearly as well as `Number` did, and (2) removing it sharply lowers unseen-type detection
 under protocol B while protocol A barely changes. If only one holds, the feature is kept and named as a
 limitation in the E0 report."
+- **Made exact (3 Dec 2026, Nouran; before the check's results were read):** "nearly as well" = single-feature
+  separation within 0.10 of `Number`'s (≥ 0.90 on the DATA-4 measure, |AUC − 0.5| × 2); "sharply" = unseen-type
+  detection at 1% FPR under protocol B falls by ≥ 0.10 while protocol A 8-class macro-F1 changes by ≤ 0.03
+  (`Number`: B 0.98 → 0.52, A 0.607 → 0.587). The DATA-4 separation values (§5: `Number` 0.999, `Rate` 0.810,
+  `Tot sum` 0.778) were already known when the rule was written. Of the check itself, one value had been seen
+  before this line: `Rate`'s separation on protocol B fold 0's training rows (0.861), from a log tail while
+  confirming the job had started.
 
 ---
 
