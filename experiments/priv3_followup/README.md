@@ -21,6 +21,6 @@ working directory at the repository root. Since then only two things have change
 
 Every other line is identical.
 
-**ε.** All reported ε values come from Opacus's RDP accountant, for ours and for Opacus. That is the looser
+**ε.** Reported ε are RDP, not PRV. All reported ε values come from Opacus's RDP accountant, for ours and for Opacus. That is the looser
 (larger) of the two bounds, as D13 specifies. `dp_fit` also records the PRV accountant's estimate (`epsilon_prv`).
 For example, check 1's run at target ε = 8 has RDP 7.995 and PRV 6.746.

@@ -126,7 +126,7 @@ sites, **0.59 → 0.26 on whole-family sites**; median and trimmed mean do not r
 3. **A frequent family can also be hidden when only a few sites hold it** (Mirai on whole-family sites, where an
    attacker is one of its few holders: 0.59 → 0.26), and no robust rule restores it.
 
-## 0d. The final runner, and an optimizer effect it exposed (30 Nov; `experiments/fed_final.py`)
+## 0d. The final runner, and an optimizer check (30 Nov; corrected 3 Dec; `experiments/fed_final.py`)
 
 With EXP-0 on `main` (#55), the federated finals are scored as E0 runs are: EXP-0's rows and inputs, alarm
 thresholds from the full validation block, the test block scored once with EVAL-1, E0 result files
@@ -143,15 +143,39 @@ validation rows per type, lr 0.01, 100 rounds):
 | EXP-0 stand-in (log on heavy-tailed features) | 0.430 | **0.507** | 0.439 |
 | First federated stand-in (section 0) | 0.448 | 0.439 | 0.442 |
 
-- **The gap is the optimizer, not the federation.** FedAvg starts a fresh Adam on each client every round (D3); the
-  centralised arm kept one Adam for the whole run. Centralised training with FedAvg's schedule scores 0.439, the
-  same as FedAvg. With the first inputs the reset cost nothing, which is why section 0 saw no gap.
-- More rounds do not close it (FedAvg 0.40 at 300 rounds, 0.38 at 1,000).
-- **Change to the runner:** a fourth arm, `central_reset` (pooled rows, FedAvg's optimizer schedule). The FED-4
-  comparison now separates what resetting Adam costs (central → central_reset) from what not pooling the rows
-  costs (central_reset → fedavg). Without it the second would be over-stated.
-- Open question for the federated phase (not changed in Phase 1): a server-side optimizer (FedAdam, Reddi et al.,
-  2021) or client optimizer state kept between rounds might recover the lost 0.07; it would be measured first.
+**30 Nov reading (kept for the record, withdrawn below).** FedAvg starts a fresh Adam on each client every round
+(D3), and centralised training with that schedule scored like FedAvg (0.439), so the gap was put down to the
+optimizer. More rounds did not close it (FedAvg 0.40 at 300 rounds, 0.38 at 1,000). The runner got a fourth arm,
+`central_reset` (pooled rows, FedAvg's optimizer schedule), to separate what resetting Adam costs
+(central → central_reset) from what not pooling the rows costs (central_reset → fedavg).
+
+**Correction (3 Dec): over the full stand-in grid there is no IID gap and no optimizer effect.** All arms on IID
+sites, full test block, 8-class macro-F1, mean ± sd over folds and seeds, 15 runs per cell (180 runs of job 360 and 3
+`central_reset` top-up runs of job 659;
+`python -m experiments.fed_final_summary results/fed_final_standin`, its section 5; #64):
+
+| Model | P | Centralised | Centralised, fresh Adam every round | FedAvg | FedAvg − centralised, paired: mean, range | Lower / higher by > 0.02 |
+|---|---|---|---|---|---|---|
+| `mlp_p64` | A | 0.348 ± 0.056 | 0.332 ± 0.044 | 0.342 ± 0.049 | −0.006, −0.15 to +0.09 | 5 / 5 of 15 |
+| `mlp_p64` | B | 0.267 ± 0.095 | 0.271 ± 0.084 | 0.278 ± 0.093 | +0.011, −0.10 to +0.18 | 5 / 5 of 15 |
+| `vqc` | A | 0.364 ± 0.020 | 0.361 ± 0.017 | 0.360 ± 0.014 | −0.004, −0.05 to +0.03 | 3 / 1 of 15 |
+| `vqc` | B | 0.244 ± 0.082 | 0.268 ± 0.072 | 0.250 ± 0.092 | +0.006, −0.18 to +0.20 | 4 / 3 of 15 |
+
+- The three arms are within 0.025 of each other in every row, and FedAvg is as often above centralised training
+  as below it. Federation costs nothing on IID sites with these inputs, and there is no optimizer effect to report.
+- The final runner reproduces the 30 Nov run (protocol A, fold 0, seed 0: centralised 0.46, FedAvg 0.31), but it
+  is the largest FedAvg deficit of the 15 runs. One run says little here: the same arm moves by up to 0.27 between
+  seeds of one fold (`mlp_p64`, protocol B, fold 0, centralised: 0.17 / 0.13 / 0.40). The 30 Nov check was also
+  one run, on 1,000 validation rows per type. Only means over folds and seeds are claims.
+- In that run itself (`mlp_p64`, protocol A, fold 0, seed 0, test block) the reset sits between the other two:
+  centralised 0.461, `central_reset` 0.355, FedAvg 0.310. So on the test block it explains part of that run's gap,
+  not all of it as on validation; over the grid there is no gap to explain.
+- `central_reset` stays in the runner as a control. Three protocol A runs were missing from job 360 (`mlp_p64` fold
+  0 seeds 0 and 1, `vqc` fold 0 seed 0); job 659 added them. It also re-ran `vqc` fold 0 seed 1, which existed as a
+  file from before pooling: the same macro-F1 to the last digit (the summary's duplicate check), a reproducibility
+  check of the runner.
+- The 30 Nov open question (a server-side optimizer such as FedAdam to recover a lost 0.07) is dropped: there is
+  nothing lost to recover.
 
 ## 1. FED-4 trial run: does federation help a site? (`results/fed4/trial_A_f0_r100_xNumber.json`)
 

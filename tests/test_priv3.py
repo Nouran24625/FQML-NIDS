@@ -68,6 +68,47 @@ def test_canaries_and_guessing():
     assert guess_and_count(perfect, inc, 200) == (400, 400)
 
 
+def test_uniform_canaries_unchanged_by_rows_option():
+    """The primary canaries (PRIV-3, PRIV-5) are the same draws as before the rows option was added."""
+    X, y, inc = make_canaries(300, 8, 8, seed=4)
+    rng = np.random.default_rng(4)
+    assert np.array_equal(X, (rng.random((300, 8)) * np.pi).astype(np.float32))
+    assert np.array_equal(y, rng.integers(0, 8, 300)) and np.array_equal(inc, rng.random(300) < 0.5)
+
+
+def test_canaries_from_given_rows():
+    """Secondary canaries (PREREG_MIA section 5, D13 review): distinct given rows with a random wrong label."""
+    rng = np.random.default_rng(5)
+    pool = (rng.random((5000, 8)) * np.pi).astype(np.float32)
+    true = rng.integers(0, 8, 5000)
+    X, y, inc, idx = make_canaries(1000, 8, 8, seed=6, rows=pool, labels=true, return_index=True)
+    assert X.shape == (1000, 8) and X.dtype == np.float32 and y.dtype == np.int64
+    assert len(np.unique(idx)) == 1000 and np.array_equal(X, pool[idx])          # distinct rows, copied as given
+    assert (y != true[idx]).all() and y.min() >= 0 and y.max() < 8                # always a wrong label
+    shift = (y - true[idx]) % 8                                                   # uniform over the 7 others
+    assert set(np.unique(shift)) == set(range(1, 8)) and np.bincount(shift)[1:].min() > 100
+    assert abs(inc.mean() - 0.5) < 0.05
+    X2, y2, inc2 = make_canaries(1000, 8, 8, seed=6, rows=pool, labels=true)      # same seed, same canaries
+    assert np.array_equal(X, X2) and np.array_equal(y, y2) and np.array_equal(inc, inc2)
+    X[0, 0] = -1.0
+    assert pool.min() >= 0                                                        # the caller's rows are untouched
+    _, y2c, _, i2c = make_canaries(50, 8, 2, seed=1, rows=pool[:100], labels=true[:100] % 2, return_index=True)
+    assert np.array_equal(y2c, 1 - true[i2c] % 2)                                 # two classes: the other one
+
+
+@pytest.mark.parametrize("kw, msg", [
+    (dict(rows=np.zeros((10, 8)), labels=None), "true labels"),
+    (dict(rows=np.zeros((10, 7)), labels=np.zeros(10, int)), "must be"),
+    (dict(rows=np.zeros((10, 8)), labels=np.zeros(9, int)), "labels must be"),
+    (dict(rows=np.zeros((10, 8)), labels=np.full(10, 8)), "0 .. 7"),
+    (dict(rows=np.zeros((5, 8)), labels=np.zeros(5, int)), "from 5 rows"),
+    (dict(labels=np.zeros(10, int)), "go with rows"),
+])
+def test_canaries_from_rows_reject_bad_input(kw, msg):
+    with pytest.raises(ValueError, match=msg):
+        make_canaries(10, 8, 8, **kw)
+
+
 def test_scores_prefer_fitted_canaries():
     m = build("mlp_p256", n_in=8, n_classes=8, seed=2)
     X, y, _ = make_canaries(50, 8, 8, seed=2)

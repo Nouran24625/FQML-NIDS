@@ -17,7 +17,7 @@ Gaussian noise N(0, σ²C² I) is added before dividing by B. Per coordinate of 
 
   Var_DP = σ² C² / B²
 
-This note works at fixed σ, not ε. Where an ε goes with a σ (D13 runs, PRIV-3, PRIV-4), the reported ε comes from
+**Reported ε are RDP, not PRV.** This note works at fixed σ, not ε. Where an ε goes with a σ (D13 runs, PRIV-3, PRIV-4), the reported ε comes from
 Opacus's RDP accountant: σ is calibrated so that RDP gives ε ≤ the target. RDP is the looser (larger) of the two
 bounds; the PRV accountant's estimate is recorded beside it (`epsilon_prv`). In PRIV-3 check 1 on real rows,
 RDP 7.995 / PRV 6.746 at a target of 8, and RDP 0.995 / PRV 0.680 at a target of 1. So the privacy actually

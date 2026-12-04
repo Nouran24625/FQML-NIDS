@@ -34,14 +34,14 @@ import torch.nn.functional as F
 
 from fqml.data.rows import CICIOT2023_V1, cap_per_label, read_rows
 from fqml.data.folds import fold_rows, load_manifest, manifest_path
-from fqml.data.preprocess import Preprocessor
+from fqml.data.preprocess import Preprocessor, settings_path
 from fqml.eval.checkpoint1 import REPORT, label_ranges
 from fqml.models.classical import build
 from fqml.privacy.audit import run_audit
 from fqml.privacy.dpsgd import dp_fit
 
 ROOT = Path(__file__).resolve().parents[1]        # repository root: paths work from any directory
-PREPROCESS = ROOT / "results/preprocess/ciciot2023_A_f0.json"
+PREPROCESS = settings_path("ciciot2023", "A", 0)       # results/preprocess/ciciot2023_A_f0.json (DATA-6)
 
 
 def load(train_per_type, val_per_type, seed=0):
