@@ -73,8 +73,8 @@ The other two attackers belong elsewhere. The outsider on the link is countered 
 inference in section 6.
 
 The threat model also says whose privacy matters. One flow record is a 10- or 100-packet window, and a device
-produces thousands of near-identical windows: 56.5% of the cleaned rows have an exact copy (D8). A guarantee per
-record therefore says little about a device or a site. Phase 1 privacy results are example-level and labelled so
+produces thousands of near-identical windows: 61.1% of the cleaned rows have at least one exact copy (D8,
+DATA-4). A guarantee per record therefore says little about a device or a site. Phase 1 privacy results are example-level and labelled so
 (D13); device- and site-level guarantees need client-level differential privacy and come with the federated phase.
 
 ## 3. Poisoning attacks
