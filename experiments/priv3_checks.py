@@ -10,6 +10,8 @@ PrivacyEngine.make_private_with_epsilon, same seed, Poisson sampling, batch 256,
 Adam, unweighted cross-entropy. Reported: noise multiplier and epsilon of each, validation macro-F1 of each.
 Pass: noise multipliers within 5% and epsilons within 10% (the two use the same RDP analysis; ours searches more
 orders, so it may be slightly tighter); macro-F1 within 0.05 (different random batches, same mechanism).
+Every reported epsilon comes from the RDP accountant (D13), for ours and for Opacus. That is the looser of the two
+bounds; ours also records the PRV accountant's estimate beside it (epsilon_prv).
 
 Check 3, for each epsilon in {inf, 8, 1}: 1,000 canaries, MLP-3000, one training run each, empirical lower bound on
 epsilon at 95% confidence. Pass: every private run's bound is at most its accountant epsilon.
@@ -38,7 +40,8 @@ from fqml.models.classical import build
 from fqml.privacy.audit import run_audit
 from fqml.privacy.dpsgd import dp_fit
 
-PREPROCESS = Path("results/preprocess/ciciot2023_A_f0.json")
+ROOT = Path(__file__).resolve().parents[1]        # repository root: paths work from any directory
+PREPROCESS = ROOT / "results/preprocess/ciciot2023_A_f0.json"
 
 
 def load(train_per_type, val_per_type, seed=0):
@@ -90,7 +93,7 @@ def main():
     ap.add_argument("--epochs", type=int, default=5)
     ap.add_argument("--audit-epochs", type=int, default=30)
     ap.add_argument("--canaries", type=int, default=1000)
-    ap.add_argument("--out", default="results/priv3/checks_A_f0.json")
+    ap.add_argument("--out", default=str(ROOT / "results/priv3/checks_A_f0.json"))
     a = ap.parse_args()
     torch.set_num_threads(max(1, torch.get_num_threads()))
     delta, clip, batch, lr = 1e-6, 1.0, 256, 0.01
