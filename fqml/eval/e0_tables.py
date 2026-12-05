@@ -16,6 +16,9 @@ Output (`--out`):
     t5_gap.csv                    gap from each VQC to the best classical model, per metric (description, no test)
     t6_side_checks.csv            depth 2 / 4, N = 20,000 and shot training against the main setting (seed 0)
     t7_shots.csv                  every VQC exact against 1,024 shots (E5)
+    t8_sensitivity_B.csv          protocol B sensitivity check: main against top 8 without Tot sum/Rate (PREREG_E0
+                                  section 7), with each fold's re-chosen top 8 printed in E0_tables.md; only when
+                                  the log holds runs of that variant
     c1_score_vs_size.png          8-class and 7-class macro-F1 against parameter count (ladder, VQCs, RFF, trees)
     c2_comparisons.png            the six comparisons: mean difference with 95% and Bonferroni intervals
 """
@@ -35,6 +38,7 @@ from fqml.eval import stats
 
 ROOT = Path(__file__).resolve().parents[2]
 LOG = ROOT / "results/results_log.csv"
+PREPROCESS = ROOT / "results/preprocess"
 OUT = ROOT / "results/e0_tables"
 MAIN = stats.MAIN_VARIANT
 CEILING_A = {"all_c8_macro_f1": 0.955, "all_c7m_macro_f1": 0.997}     # DATA-4, protocol A test folds
@@ -57,6 +61,13 @@ METRICS_B = {"unseen_detected_fpr_1pct": "unseen types detected at 1% FPR",
 SHOT_METRICS = {"all_c8_macro_f1": "shots_c8_macro_f1", "all_c7m_macro_f1": "shots_c7m_macro_f1",
                 "all_recall_fpr_1pct": "shots_recall_fpr_1pct"}
 TREES = ("xgb", "rf")
+CORE = ("vqc", "vqc_lin", "vqc_noent", "mlp_p64", "mlp_p120", "rff")    # fqml.exp.e0.CORE_MODELS
+SENS = "noTotRate"                                                     # fqml.exp.e0.EXCLUDE_SETS
+SENS_VARIANT = f"{MAIN}.{SENS}"
+SENS_LABEL = "B, top 8 without Tot sum/Rate (sensitivity check; does not create or remove a win, §1)"
+SENS_METRICS = {"unseen_detected_fpr_1pct": "unseen types detected at 1% FPR",
+                "unseen_detected_fpr_0.1pct": "unseen types detected at 0.1% FPR",
+                "all_c8_macro_f1": "8-class macro-F1"}
 EXTRA = ("vqc_lin", "mlp_p120")         # reported extra comparison (PREREG section 3), not one of the six
 
 
@@ -219,6 +230,50 @@ def t_shots(log):
     return pd.DataFrame(rows)
 
 
+def t_sensitivity_B(log):
+    """Protocol B sensitivity check (PREREG_E0 section 7): per core model, main against the top 8 re-chosen
+    without Tot sum and Rate, on the folds where both exist; mean over folds of the per-fold seed means and the
+    difference (noTotRate - main). A report beside the results, not a comparison: no test."""
+    b = log[log["protocol"] == "B"]
+    rows = []
+    for model in CORE:
+        main = b[(b["model"] == model) & (b["variant"] == MAIN)]
+        sens = b[(b["model"] == model) & (b["variant"] == SENS_VARIANT)]
+        if main.empty or sens.empty:
+            continue
+        folds = sorted(set(main["fold"]) & set(sens["fold"]))
+        if not folds:
+            continue
+        row = {"model": model, "folds": len(folds)}
+        for col, label in SENS_METRICS.items():
+            if col not in b:
+                continue
+            m = main[main["fold"].isin(folds)].groupby("fold")[col].mean()
+            x = sens[sens["fold"].isin(folds)].groupby("fold")[col].mean()
+            row[f"{label}: main"] = round(float(m.mean()), 4)
+            row[f"{label}: {SENS}"] = round(float(x.mean()), 4)
+            row[f"{label}: diff"] = round(float((x - m).mean()), 4)
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def sensitivity_top8(preprocess_dir=PREPROCESS, dataset="ciciot2023", folds=range(5)) -> pd.DataFrame:
+    """Each protocol B fold's top 8, main against re-chosen without Tot sum/Rate, from the settings files, so a
+    near-copy taking their place (e.g. Tot size or AVG for Tot sum) is visible."""
+    import json
+    rows = []
+    for k in folds:
+        files = {"main": Path(preprocess_dir) / f"{dataset}_B_f{k}.json",
+                 SENS: Path(preprocess_dir) / f"{dataset}_B_f{k}.{SENS}.json"}
+        if not files[SENS].is_file():
+            continue
+        top = {name: json.loads(f.read_text())["top8"] if f.is_file() else None for name, f in files.items()}
+        new = [f for f in top[SENS] if top["main"] is None or f not in top["main"]]
+        rows.append({"fold": k, "top 8, main": ", ".join(top["main"]) if top["main"] else "–",
+                     f"top 8, {SENS}": ", ".join(top[SENS]), "new in the top 8": ", ".join(new) or "–"})
+    return pd.DataFrame(rows)
+
+
 # ---- the charts --------------------------------------------------------------------------------------------
 def c_score_vs_size(log, path):
     import matplotlib
@@ -288,7 +343,7 @@ def _git_commit():
         return "unknown"
 
 
-def build(log_path=LOG, out=OUT) -> dict:
+def build(log_path=LOG, out=OUT, preprocess_dir=PREPROCESS) -> dict:
     """Write every table and chart that the log allows; return {name: "ok" | reason}."""
     log_path, out = Path(log_path), Path(out)
     log = pd.read_csv(log_path)
@@ -357,6 +412,16 @@ def build(log_path=LOG, out=OUT) -> dict:
         c_score_vs_size(log, out / "c1_score_vs_size.png")
         return "![score against size](c1_score_vs_size.png)\n"
 
+    def sensitivity():
+        g = t_sensitivity_B(log)
+        if g.empty:
+            raise ValueError(f"no protocol B runs of a core model in both {MAIN} and {SENS_VARIANT}")
+        g.to_csv(out / "t8_sensitivity_B.csv", index=False)
+        top = sensitivity_top8(preprocess_dir)
+        return (f"{SENS_LABEL}. Mean over the folds where both exist of the per-fold seed means; diff = "
+                f"{SENS} − main. No test: a report beside the results (PREREG_E0 section 7).\n\n" + md_table(g)
+                + "\nEach fold's top 8 (DATA-6 settings files):\n\n" + md_table(top))
+
     section("t1", "1. The six comparisons, protocol A (decides)", lambda: primary("A"))
     section("t2", "2. The same comparisons, protocol B (reported, does not decide)", lambda: primary("B"))
     section("t3A", "3a. Every model, protocol A", lambda: models("A"))
@@ -366,6 +431,8 @@ def build(log_path=LOG, out=OUT) -> dict:
     section("t5", "5. Gap from each VQC to the best classical model (description, no test)", gap)
     section("t6", "6. Side checks against the main setting (protocol A, seed 0)", side)
     section("t7", "7. Every VQC exact against 1,024 shots (E5)", shots)
+    if (log["variant"] == SENS_VARIANT).any():               # optional check: only when its runs are in the log
+        section("t8", "8. " + SENS_LABEL, sensitivity)
     (out / "E0_tables.md").write_text("".join(parts))
     return status
 
@@ -374,8 +441,10 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Every E0 table and chart from the run log (EVAL-4).")
     ap.add_argument("--log", default=str(LOG))
     ap.add_argument("--out", default=str(OUT))
+    ap.add_argument("--preprocess-dir", default=str(PREPROCESS), help="DATA-6 settings files (for the top 8 "
+                                                                      "of table 8)")
     a = ap.parse_args(argv)
-    status = build(a.log, a.out)
+    status = build(a.log, a.out, a.preprocess_dir)
     for name, s in status.items():
         print(f"{name:4s} {'ok' if s == 'ok' else 'not available: ' + s[:110]}")
     print(f"-> {Path(a.out) / 'E0_tables.md'}")
