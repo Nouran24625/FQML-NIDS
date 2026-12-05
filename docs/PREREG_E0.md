@@ -6,7 +6,7 @@
 | **Author** | Nouran (AI and quantum ML) |
 | **Reviewers** | Ganna, Kareem |
 | **Version** | Final, 24 Nov 2026 (draft 1: 21 Nov). Fixed before any tuning; later changes go in §7 |
-| **Depends on** | D8, D8a, D9, D11 part 1, D17 (accepted 19 Nov); D9 addition on `Number`, D11 part 2, D13, E5 (proposed); DATA-4 (quality report); DATA-6 (preprocessing spec); D16 and DATA-9 (protocol C) |
+| **Depends on** | D8, D8a, D9, D11 part 1, D17 (accepted 19 Nov); D9 addition on `Number`, D11 part 2, D13, E5 (accepted Dec 2026); DATA-4 (quality report); DATA-6 (preprocessing spec); D16 and DATA-9 (protocol C) |
 
 ## 0. Purpose
 
