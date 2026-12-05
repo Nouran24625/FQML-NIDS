@@ -219,14 +219,17 @@ def dp_fit(model: nn.Module, X, y, n_classes: int, *, target_epsilon: float, del
     model.train()
 
     for epoch in range(max_epochs):
-        total = 0.0
+        total, ep_sampled, ep_clipped = 0.0, 0, 0
         for idx in poisson_batches(n, q, steps_per_epoch, gen, device):
             if len(idx):
                 grads = per_sample_grads(model, Xt[idx], yt[idx], cw)
                 sums, norms = clip_and_sum(grads, C)
                 n_sampled += len(idx)
+                ep_sampled += len(idx)
                 if private:
-                    n_clipped += int((norms > C).sum())
+                    k_clip = int((norms > C).sum())
+                    n_clipped += k_clip
+                    ep_clipped += k_clip
                 total += float(norms.mean()) * len(idx)
             else:
                 sums = {k: torch.zeros_like(params[k]) for k in names}
@@ -239,7 +242,8 @@ def dp_fit(model: nn.Module, X, y, n_classes: int, *, target_epsilon: float, del
             opt.zero_grad(set_to_none=True)
             acc.step(sigma, q)
 
-        rec = {"epoch": epoch, "mean_grad_norm": total / max(n_sampled, 1), "seconds": time.time() - t0,
+        rec = {"epoch": epoch, "mean_grad_norm": total / max(ep_sampled, 1), "seconds": time.time() - t0,
+               "clipped_share": ep_clipped / max(ep_sampled, 1) if private else 0.0,
                "epsilon": acc.epsilon(delta) if private else float("inf")}
         if Xv is not None and (epoch + 1) % eval_every == 0:
             score = _macro_f1(model, Xv, np.asarray(y_val), n_classes)
