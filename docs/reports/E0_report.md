@@ -37,21 +37,71 @@ The VQC (64 parameters) scores like an MLP of **{{t4 vqc c8 median}}** parameter
 over folds). The best classical model, {{t5 best_classical, 8-class}}, is {{t5 gap, 8-class}} 8-class macro-F1
 above it. No quantum advantage is claimed.
 
-## 1. Setup (as pre-registered in `docs/PREREG_E0.md`, final 24 Nov)
+## 1. Setup
 
-- **Data:** CICIoT2023, cleaner v1 (D8); 35 features (IAT and `Number` removed, D9); per-fold preprocessing to
-  [0, π] and a top 8 chosen on each fold's training rows only (DATA-6). Training sample N = 5,000 rows per attack
-  type for every compared model, class weights ∝ 1/√(family count) (D11).
-- **Protocols:** **A** time-blocked, 5 folds, gap 100 rows (decides); **B** an attack type held out of training
-  within its family, 5 folds (reported); **C** train on CICIoT2023, test on the CICIoMT2024 classes shared with
-  it (reported) — {{C status: run / run on "C-features" / moved to Phase 2}}; see section 2.
-- **Models:** `vqc` (64 parameters), `vqc_lin` and `vqc_noent` (120); MatchedMLP `mlp_p64` (59) and `mlp_p120`
-  (127); RFF; MLP size ladder (64–3,000); reference LR, MLP-large, XGBoost, Random Forest (top 8 and all 35;
-  N = 5,000 and 50,000). 12 pre-committed tuning trials per model per fold, chosen on validation; test scored once.
-- **Metrics and decision:** 8-class and 7-class (`c7m`) macro-F1 decide. Per comparison: paired differences over
-  5 folds (seed means), corrected resampled t-test, Holm over the six. Attack recall at 1% and 0.1% FPR, ROC-AUC
-  and per-type detection are reported only.
-- **Changes after pre-registration:** {{every row of PREREG_E0 §7, with date and reason}}.
+E0 follows the pre-registration `docs/PREREG_E0.md` (final 24 Nov 2026, fixed before any tuning). Every change
+made after that date is listed at the end of this section with its date and reason.
+
+**Data.** CICIoT2023 after cleaner v1 (D8): 46,775,660 network-flow records in 34 attack types and benign traffic,
+grouped into 8 classes (Benign, DDoS, DoS, Recon, Web, BruteForce, Spoofing, Mirai). Duplicate records are marked,
+not deleted. Two of the dataset's 37 features are never model inputs: `IAT`, which leaks the attack
+type (D9), and `Number`, the packet-window size the dataset was recorded with (D9 addition). Without `Number`,
+unseen attack types caught at 1% FPR under protocol B fell from 98.0% to 51.9% in the 24 Nov check, so most of
+that earlier detection came from the recording setting, not the traffic. The remaining 35 features are scaled to
+[0, π] and a top 8 is chosen per fold, using that fold's training rows only (DATA-6).
+
+**Splits.** *Protocol A* (decides): inside every attack type and the benign capture, records are split in time
+into 5 blocks with a 100-row gap between blocks (D8a), so a model is always tested on later traffic of the types
+it learned. A random split instead lets exact copies of test rows into training and inflated 8-class macro-F1
+by about 5 points in Checkpoint 1 (XGBoost: 0.628 random vs 0.575 time-blocked). *Protocol B* (reported): one
+attack type per family is held out of training, 5 folds, to test types a model has never seen. *Protocol C*
+(reported): the protocol A models are scored on CICIoMT2024, a second dataset from the same lab, on the
+families both share; nothing is trained or tuned on it (D16). {{C status: run / run on "C-features" / moved to
+Phase 2}}.
+
+**Models.** The circuit `vqc` (top-8 inputs, 3 layers, chain entanglement, 64 parameters) and two 120-parameter
+variants with a linear readout: `vqc_lin` (with entanglement) and `vqc_noent` (the same circuit without CNOTs).
+Its rivals are the MatchedMLP `mlp_p64` (59 parameters, the closest an 8-input, 8-output network gets to 64),
+`mlp_p120` (127 parameters, for `vqc_lin`) and RFF, a classical model built from the same sine and cosine
+frequencies the circuit can express. An MLP size ladder (59 to 3,000 parameters) places the circuits on a
+classical size scale. Logistic regression, a large MLP (2 × 256), XGBoost and Random Forest, on the top 8 and on
+all 35 features, show how far the best classical models are. The circuits are simulated exactly; each is also
+scored with 1,024 measurement shots at test time (E5).
+
+**Training.** Every model in the comparisons and on the ladder trains on the same sample: up to N = 5,000
+records per attack type (D11; 7 small types have fewer, 701–3,416), with class weights proportional to
+1/√(family size). Each model gets the same budget: 12 pre-committed settings per fold, the best chosen on that
+fold's validation block, with early stopping on a fixed validation sample. Each final model scores its test
+block once. Every setting runs on 5 folds × 3 seeds.
+
+**Deciding metric and test.** 8-class macro-F1 and 7-class macro-F1 (DDoS and DoS merged, from the same
+predictions) decide; everything else is reported. For each comparison, seed scores are averaged within a fold
+and the five paired fold differences are tested with the corrected resampled t-test (Nadeau and Bengio, 2003),
+which widens the interval because folds share training data; the six p-values are Holm-adjusted at α = 0.05. A
+comparison is a *win* or *loss* only if its adjusted p < 0.05, and a win below 0.01 macro-F1 is called
+negligible. Detection is reported as attack recall at a fixed false-alarm rate (1% and 0.1% of benign traffic,
+threshold set on validation) and as the mean recall over the 33 attack types, so large flood types cannot hide
+weak ones.
+
+**Twins.** A test record whose 35 feature values equal a record in the fold's training block is a *twin*;
+{{log test_twin_share, range over A folds}} of protocol A test records have one. Every score is also given on
+records without a twin (section 6), since those measure learning rather than recall.
+
+**Runs.** All runs used one code version per stage (protocol A: commit {{acf7673 / final}}; fold 0, seed 0:
+903cc56, with an identical E0 runner) on the university cluster, one CPU thread per run, logged to one result
+file each; every table is generated from those files by script.
+
+**Changes after pre-registration** (`docs/PREREG_E0.md` §7):
+
+| Date | Change | Status |
+|---|---|---|
+| 1 Dec 2026 | The t-test's training-size term is the fold's training block, not the training sample (r ≈ 1/3, not ≈ 62); with the sample the test could never declare a result with five folds | {{approved, merged with #59 / pending}} |
+| 3 Dec 2026 | Protocol B sensitivity check: the six core models without `Tot sum` and `Rate` (section 7) | {{approved by all four / not approved}} |
+| 3 Dec 2026 | Protocol C runs only if CICIoMT2024 is ready by 11 Dec; otherwise it moves to Phase 2 | {{approved / not approved}} |
+| 3 Dec 2026 | Below the smallest ladder model, the size reads "below `mlp_p64` (59 parameters)" (wording only) | {{approved / not approved}} |
+
+Two facts found after the final version change no rule: `mlp_p64` has 59 parameters, not 64, and `mlp_p120` and
+`mlp_p128` are the same 127-parameter network (both are kept, as pre-registered; see section 3).
 
 ## 2. VQC against MatchedMLP, RFF and the entanglement control
 
@@ -70,9 +120,10 @@ outcome under A only; B and C are reported beside A and cannot create or remove 
 
 Figure: `c2_comparisons.png` (mean difference with 95% and Bonferroni 99.17% intervals, protocol A).
 
-{{Two to three sentences: the outcome of 1–4 in the words of PREREG_E0 §5; 5–6 in their own words; any
-difference smaller than the tuning noise level (two different 12-trial draws of the same network,
-`mlp_p120` vs `mlp_p128`, measured on the final runs) called out as such; whether B points the same way.}}
+{{Comparisons 1–4: the outcome in the words of PREREG_E0 §5.}} {{Comparisons 5–6: entanglement helps / hurts /
+no detectable effect.}} Two tunings of the same network (`mlp_p120` and `mlp_p128`) differ by {{measured gap}};
+any difference in Table 1 of that size or smaller is within tuning noise, whatever its p-value. {{Whether
+protocol B points the same way.}}
 
 **Protocol C (CICIoMT2024).** C is run only if CICIoMT2024 is ready by Fri 11 Dec 2026, meaning its shared classes
 are matched (D16), its features are checked (DATA-9), and the protocol A models are scored on it. If it is not
@@ -169,14 +220,23 @@ what a model learned rather than recalled.
   calculation as t2}}. {{One sentence: how much of each core model's protocol B result rests on the two
   features. If the check was not approved or not run, say so and give no evidence.}} This check is reported
   beside the main protocol B results and never replaces them.
-- One dataset decides (CICIoT2023); protocol C is {{C status; Phase 2 if CICIoMT2024 was not ready by 11 Dec}}. VQCs are simulated exactly; shot scores are in
-  section 2, hardware runs come later. The same run on two machines differs by up to 0.06 macro-F1, so only
-  means over folds and seeds are claims.
+- **One dataset decides.** All decisions rest on CICIoT2023; protocol C is {{C status}}.
+- **Simulation, not hardware.** The circuits are simulated exactly. Shot scores (section 2) show the effect of a
+  finite number of measurements; hardware noise is tested in a later phase.
+- **Small training sample, by design.** N = 5,000 per type keeps every compared model on the same data. Whether
+  the ranking depends on N is tested, not assumed: `vqc` and `mlp_p64` were retrained at N = 20,000
+  ({{same ranking / ranking changed}}). Seven attack types have fewer than 5,000 training records in every fold
+  (701–3,416), so their per-type detection rests on fewer examples.
+- **Thresholds are set on validation.** The false-alarm rate reached on test differs from the 1% and 0.1%
+  targets; the achieved rates are in the full tables.
+- **Variation between runs.** Seeds of the same model on the same fold differ by up to {{max seed spread, t3A}}
+  macro-F1, so only means over folds and seeds are results, never a single run.
 
-**Random Forest at 0.1% FPR.** {{Which RF settings and folds}} detect {{t3A value}} of attacks at 0.1% FPR. This is an
-artefact of the threshold rule, not of detection. Many benign validation rows get the top score 1.0, so the
-0.1% FPR threshold is exactly 1.0. An alarm needs score > threshold, so no row can raise one. These cells are
-marked in Tables 3 and t3A; {{decision: shown as is, or excluded from the "best classical" column}}.
+**Random Forest at 0.1% FPR.** {{Which RF settings and folds}} detect {{t3A value}} of attacks at 0.1% FPR.
+Random Forest scores are coarse (the share of trees voting "attack"), and more than 0.1% of benign validation
+records receive the top score 1.0. The threshold for 0.1% FPR is therefore exactly 1.0, and since an alarm needs
+a score above the threshold, no record can raise one. The rule was fixed before the runs and is kept (team
+decision, 3 Dec); these cells are shown as they are and marked in Tables 3 and t3A.
 
 ---
 *Tables generated by `scripts/make_e0_tables.py` from `results/results_log.csv` (SHA-256 {{…}}, {{n}} runs,
