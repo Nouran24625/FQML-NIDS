@@ -284,6 +284,10 @@ def e0_sizes(log: pd.DataFrame, protocol: str = "A", *, variant: str = MAIN_VARI
         by_params.setdefault(n, []).append(rung)
     shared = [f"{' and '.join(r)} are the same network ({n} parameters): scores averaged"
               for n, r in by_params.items() if len(r) > 1]
+    # Below the smallest rung: named by the rung, not "< 64" (PREREG section 7, 3 Dec: wording only).
+    lowest = min(by_params)
+    below = {f"< {lowest:g}": f"below {' and '.join(by_params[lowest])} ({lowest} parameters)"}
+    name = (lambda label: below.get(label, label))
     for task, metric in METRICS.items():
         ladder = {n: pd.concat([fold_scores(log, r, metric, protocol, folds=folds, seeds=seeds, variant=variant)
                                 for r in rungs], axis=1).mean(axis=1)
@@ -291,9 +295,9 @@ def e0_sizes(log: pd.DataFrame, protocol: str = "A", *, variant: str = MAIN_VARI
         for model in VQCS:
             res = classical_equivalent_size(ladder, fold_scores(log, model, metric, protocol, folds=folds,
                                                                 seeds=seeds, variant=variant))
-            rows.append({"model": model, "task": task, "protocol": protocol, "median": res["median"]["label"],
-                         "min": res["min"]["label"], "max": res["max"]["label"],
-                         "per_fold": [e["label"] for e in res["per_fold"]], "ladder_params": res["params"],
+            rows.append({"model": model, "task": task, "protocol": protocol, "median": name(res["median"]["label"]),
+                         "min": name(res["min"]["label"]), "max": name(res["max"]["label"]),
+                         "per_fold": [name(e["label"]) for e in res["per_fold"]], "ladder_params": res["params"],
                          "note": "; ".join(shared)})
     return pd.DataFrame(rows)
 

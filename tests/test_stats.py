@@ -211,10 +211,10 @@ def test_e0_sizes_uses_actual_parameter_counts():
     assert table["ladder_params"].iloc[0] == [59, 127, 263, 518, 994, 3000]
     assert "mlp_p120 and mlp_p128" in table["note"].iloc[0]
     vqc = table[(table["model"] == "vqc") & (table["task"] == "c8")].iloc[0]
-    assert vqc["median"] == "< 59"                              # vqc (0.55) is below the smallest rung (0.58)
+    assert vqc["median"] == "below mlp_p64 (59 parameters)"  # vqc (0.55) is below the smallest rung (0.58)
     lin = table[(table["model"] == "vqc_lin") & (table["task"] == "c8")].iloc[0]
     # fold 2: rungs 59 -> 0.60 and 127 -> mean(0.64, 0.65) = 0.645; vqc_lin 0.59 is below the first rung
-    assert lin["per_fold"][2] == "< 59"
+    assert lin["per_fold"][2] == "below mlp_p64 (59 parameters)"
     mid = e0_sizes(make_log(score={**BASE, "vqc": 0.6025}))
     got = mid[(mid["model"] == "vqc") & (mid["task"] == "c8")].iloc[0]["per_fold"][0]
     assert got == f"{math.exp((math.log(59) + math.log(127)) / 2):.0f}"   # halfway from 0.58 to 0.625 in log
