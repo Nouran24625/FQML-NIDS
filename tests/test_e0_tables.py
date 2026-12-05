@@ -96,6 +96,30 @@ def test_gap_and_side_checks_are_computed_from_the_log():
     assert side.loc[("vqc", "L2"), "8-class macro-F1: diff"] == pytest.approx((l2 - l3).mean(), abs=1e-4)
 
 
+def test_sensitivity_rows_only_in_table_8(tmp_path):
+    """Protocol B sensitivity check (PREREG_E0 section 7): its runs never appear in table 3b, only in table 8."""
+    sens = "c8.top8.noTotRate"
+    log = pd.concat([full_log(), pd.DataFrame(sum((rows_for(m, sens, "B", shift=-0.05) for m in e0_tables.CORE),
+                                                  []))], ignore_index=True)
+    _, show = e0_tables.t_models(log, "B")
+    assert set(show["variant"]) == {"c8.top8"} and set(e0_tables.CORE) <= set(show["model"])
+    t8 = e0_tables.t_sensitivity_B(log).set_index("model")
+    assert set(t8.index) == set(e0_tables.CORE) and (t8["folds"] == 5).all()
+    col = "unseen types detected at 1% FPR"
+    for m in e0_tables.CORE:
+        b = log[(log["protocol"] == "B") & (log["model"] == m)]
+        main = b[b["variant"] == "c8.top8"]["unseen_detected_fpr_1pct"].mean()
+        other = b[b["variant"] == sens]["unseen_detected_fpr_1pct"].mean()
+        assert t8.loc[m, f"{col}: main"] == pytest.approx(main, abs=1e-4)
+        assert t8.loc[m, f"{col}: noTotRate"] == pytest.approx(other, abs=1e-4)
+        assert t8.loc[m, f"{col}: diff"] == pytest.approx(other - main, abs=1e-4)
+    path = tmp_path / "log.csv"
+    log.to_csv(path, index=False)
+    status = e0_tables.build(path, tmp_path / "out", tmp_path / "no_settings")
+    assert status["t8"] == "ok" and status["t3B"] == "ok"
+    assert sens not in set(pd.read_csv(tmp_path / "out" / "t3_models_B.csv")["variant"])
+
+
 def test_partial_log_still_gives_what_it_can(tmp_path):
     log = full_log()
     first_pass = log[(log["fold"] == 0) & (log["seed"] == 0)]          # the E0 first pass: fold 0, seed 0

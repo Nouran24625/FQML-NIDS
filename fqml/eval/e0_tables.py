@@ -145,7 +145,9 @@ def _extra_comparison(log, protocol):
 
 
 def t_models(log, protocol):
+    """Every model and variant, except the sensitivity-check variant (table 8 only)."""
     metrics = dict(METRICS, **(METRICS_B if protocol == "B" else {}))
+    log = log[~log["variant"].astype(str).str.contains(f".{SENS}", regex=False)]
     s = summarise(log, metrics, protocol)
     if s.empty:
         return s, s
