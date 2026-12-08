@@ -20,7 +20,7 @@ with its status. Final E0 numbers come from the E0 report on 18 Dec; **none is q
      false-alarm rates instead.
 3. **A fair rival for the circuit.** The VQC (64 parameters) is compared with an MLP of the same size, with RFF
    (a classical model built from the same frequencies the circuit can express), and with itself without
-   entanglement. Every model gets the same data, the same 12 tuning settings and 5 folds × 3 seeds; a fixed
+   entanglement. Every model gets the same data, 12 tuning settings per model and 5 folds × 3 seeds; a fixed
    statistical test decides.
 4. **What ran.** Per-fold preprocessing (DATA-6) is merged and tested; the full protocol A grid (435 runs) ran
    on the university cluster from one code version; {{protocol B status}}. {{fill on 18 Dec: outcome
@@ -38,7 +38,7 @@ with its status. Final E0 numbers come from the E0 report on 18 Dec; **none is q
 |---|---|---|
 | EXP-1: E0 pre-registration | final 24 Nov; §7 changes listed with dates | `docs/PREREG_E0.md` |
 | DATA-6: per-fold preprocessing | merged; built from the spec, reviewed by Ganna | #65 |
-| CLS-2 / Q-4: tuning (fold 0, seed 0) | done on DATA-6 inputs | `results/e0/tuning/` |
+| CLS-2 / Q-4: tuning (fold 0, seed 0) | done on DATA-6 inputs | `results/e0/tuning/` on the workstation (not in the repo) |
 | E0 protocol A grid | running, ends about 6–7 Dec (power cut 4 Dec may delay it) | `~/FQML-NIDS-grid` |
 | E0 protocol B + sensitivity check | after protocol A; sensitivity check needs all four approvals | PREREG_E0 §7 |
 | Protocol C (CICIoMT2024) | data downloaded and matched (D16, #70); cleaner DATA-8b next; cut-off 11 Dec | #70, PREREG_E0 §7 |
@@ -70,14 +70,14 @@ with its status. Final E0 numbers come from the E0 report on 18 Dec; **none is q
   size, so the comparison does not rest on one network.
 - **"Why compare with RFF?"** A VQC's output is a sum of sines and cosines of its inputs. RFF uses the same kind
   of features classically; if the circuit cannot beat it, the quantum part adds nothing beyond its feature map.
-- **"Couldn't a better-tuned VQC win?"** Every model gets the same 12 pre-committed settings, and the stop rule
+- **"Couldn't a better-tuned VQC win?"** Every model gets 12 pre-committed tuning settings of its own, and the stop rule
   forbids re-tuning the VQC after the result. Two tunings of the same classical network give us the size of
   tuning noise, and differences below it are not claimed.
 - **"Why only 5,000 rows per attack type?"** The same N keeps every compared model on the same data. Whether the
   ranking depends on N is tested at N = 20,000.
 - **"Why drop `Number` but keep `Tot sum`?"** `Number` is a recording setting, and removing it changed only
   unseen-type detection (a shortcut's fingerprint). `Tot sum` also carries real traffic information: removing it
-  costs protocol A 0.07–0.10 macro-F1. The rule was written before the check, and its effect is reported.
+  costs protocol A 0.070–0.078 macro-F1 (0.10 with `Rate` removed too). The rule was written before the check, and its effect is reported.
 - **"Why simulation, not a quantum computer?"** Phase 1 asks whether the model helps at all; exact simulation
   removes hardware noise from that question. Shot scores show the effect of finite measurements; hardware comes
   later.
