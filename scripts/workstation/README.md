@@ -6,6 +6,16 @@ per user at a time, 2 days per job**. Docker isn't available; the project image 
 the `fqml` wrapper in the account's `~/bin`. The wrapper also copies the 1.5 GB parquet to each node's local disk
 on first use (the network file system reads at about 14 MB/s).
 
+**The wrapper** is `scripts/workstation/fqml`; the copy in use is `~/bin/fqml`. Install or update it with
+`install -m 755 scripts/workstation/fqml ~/bin/fqml` (`install` writes it whole, so running jobs are not affected).
+- It runs the code of `$FQML_REPO` (default `~/FQML-NIDS`) at `/workspace` in the image.
+- It stages and uses the dataset only when that clone holds `data/interim/ciciot2023_v1/ciciot2023_clean_v1.parquet`,
+  because the parquet isn't in git. In a new clone, add it first with a hard link (no second 1.5 GB copy):
+  `mkdir -p data/interim/ciciot2023_v1 && ln ~/FQML-NIDS/data/interim/ciciot2023_v1/ciciot2023_clean_v1.parquet data/interim/ciciot2023_v1/`
+- It runs with `--cleanenv`, so no host variable reaches the code except the MLflow address and the four Slurm ids
+  (`SLURM_JOB_ID`, `SLURM_ARRAY_JOB_ID`, `SLURM_ARRAY_TASK_ID`, `SLURMD_NODENAME`), which every result file records
+  under `environment.slurm` (D14; passed on since 2 Dec, earlier files have `{}`).
+
 ## Run (from the repository root on the login node)
 
 ```bash
@@ -68,10 +78,21 @@ Order of the stages: seed 0 of protocol A on every fold (tunes it) → seeds 1 a
 `run_fed_grid.sh` runs the same experiments with `xargs` on a machine with Docker and no scheduler (the plan
 before the workstation was set up). It still works there; on the workstation use the Slurm path above.
 
-## Before results are reported
-The grid scores on the validation block. Reported results also need:
-- EVAL-1 (shared metrics, Sheghaf);
-- thresholds from validation, applied once to the test block by the runner (EXP-0);
-- DATA-6 inputs (Ganna).
+## Final runs, scored like E0 (FED-1 / FED-4 finals)
+The grid above scores on the validation block, with thresholds set on the rows they are applied to. The final runs
+use `experiments/fed_final.py` (arms: FedAvg, local-only, centralised, and centralised with FedAvg's fresh-Adam-per-round
+schedule, `central_reset`; `results/FED_FIRST_PASS.md` §0d): EXP-0's rows, inputs and class weights, thresholds from the validation block, the
+test block scored once with EVAL-1 (no-twin rows, per type, unseen types), 1,024-shot scores for the VQC, and E0
+result files (`results/fed_final[_standin]/runs/`).
 
-The grid is re-run once those are in. Finished tasks are skipped, and `_d6` names keep the two sets apart.
+```bash
+bash scripts/workstation/make_fed_final_tasks.sh       # writes results/fed_final_tasks.txt
+sbatch --array=0-<N-1>%8 --export=ALL,TASKS=results/fed_final_tasks.txt scripts/workstation/fed_grid.sbatch
+python -m fqml.exp.results --dirs results/fed_final_standin --out results/results_log_fed_standin.csv
+```
+
+Default: `vqc` against `mlp_p64` on IID, sites and whole-family sites, protocols A and B, 5 folds, 3 seeds. Until
+DATA-6 is on `main` the inputs are EXP-0's stand-in and the files go to `results/fed_final_standin/`. The learning
+rate comes from EXP-0's tuning file for the same model and fold once Nouran's tuning runs exist (D11 part 2), a fixed
+value before that (recorded as `lr_from`). The first run of a node hashes every row once for the twin test
+(`data/interim/e0_cache/`, about 375 MB).

@@ -1,7 +1,7 @@
 # FQML-NIDS — Frozen interfaces
 
-**Version:** 2.4.0 (see change log) · **First frozen:** 2 Nov 2026 (Gate 0) · **Amended:** 24 Nov 2026
-(finite-shot mode of `TorchVQC`, Q-1; federated section 3, FED-1 / FED-3 / FED-6 / FED-7; earlier amendments in the change log and `docs/DECISIONS.md`)
+**Version:** 2.5.1 (see change log) · **First frozen:** 2 Nov 2026 (Gate 0) · **Amended:** 2 Dec 2026
+(per-fold preprocessing, DATA-6, section 1.3; finite-shot mode of `TorchVQC`, Q-1; federated section 3, FED-1 / FED-3 / FED-6 / FED-7; earlier amendments in the change log and `docs/DECISIONS.md`)
 
 Every track codes against what is written here. **Any change to an item in this file needs a pull request
 that (1) says "Interface change" in its title, (2) updates this file and its change log, and (3) is approved
@@ -82,14 +82,28 @@ else is implemented and tested on `main`.
   (`fqml.data.folds.twin_mask`). Scores are reported on all test rows and again without twins.
 
 ### 1.3 Preprocessing (fitted per fold, on that fold's training rows only)
-- Feature selection, clipping (1st/99th percentile) and min-max scaling are fitted on the training rows of
-  one fold, then applied to that fold's validation and test rows; the fitted settings are saved per fold
-  **(Phase 1: DATA-6)**.
-- **Model inputs are float32 in [0, π].** The VQC needs this range; classical models use the same inputs
-  so comparisons stay fair.
-- Default feature counts: all features and top-8 by mutual information (8 = one per qubit).
-- `file`, `file_seq`, `row_index`, `row_id`, `dup_group`, `conflict`, `sample_rate` and `ts` are never model
-  inputs. Whether `IAT` is excluded is decision D9.
+Spec: `docs/specs/DATA-6_preprocessing.md`. Code: `fqml/data/preprocess.py`.
+- **Fitting sample:** at most 20,000 of the fold's **training** rows per native attack type, spread evenly over
+  time (`cap_per_label`, no randomness); labels for selection = the 8-class family `y`. The same fitted settings
+  serve every model of the fold, whatever its own training-sample size. Validation and test rows are only transformed.
+- **Features:** the cleaner's `report["features"]` minus `exclude` (default `("IAT", "Number")`, D9 and its
+  addition) → 35 for CICIoT2023. `row_id`, `file`, `file_seq`, `row_index`, `dup_group`, `conflict`,
+  `sample_rate`, `ts`, `y` are never model inputs.
+- **Steps, in order:** (1) `log1p` if training min ≥ 0 and p99 > 100 × median (median 0: heavy if p99 > 0 and the
+  feature is not a 0/1 flag); (2) clip to the 1st/99th training percentiles `[lo, hi]`; (3) `hi == lo` → constant:
+  maps to 0, never chosen; (4) mutual information with `y` from 32 equal-count bins, in nats; (5) top 8 in
+  decreasing MI, skipping a feature with |Spearman ρ| ≥ 0.95 (on the clipped fitting sample) with an already
+  chosen one; (6) `x' = π · (clip(x) − lo) / (hi − lo)`.
+- **Model inputs are float32 in [0, π]**, for every model (quantum and classical), from the same fitted settings.
+  Feature sets: `all` (35, order of `report["features"]`) and `top8` (rank order).
+- **API:** `fit(train_df, y_train, *, features, exclude=("IAT", "Number"), top_k=8, log_ratio=100.0, n_bins=32,
+  max_abs_rho=0.95)` → `Preprocessor`; `pre.transform(df, feature_set="top8"|"all")` → float32 `[n, k]` (columns
+  read by name); `pre.to_json(path)`, `Preprocessor.from_json(path)`. `Preprocessor` holds per feature `log`, `lo`,
+  `hi`, `constant`, `mi`; plus `top8`, `skipped` (feature, the chosen feature it duplicated with the highest |ρ|,
+  ρ), `exclude`, `fit_rows` (fitting-sample size per family), `dataset`, `protocol`, `fold`, `commit`.
+- **Settings files (committed):** `results/preprocess/<dataset>_<protocol>_f<fold>.json`, format
+  `fqml-preprocess/1`, written by `python -m fqml.data.preprocess --dataset <d> --protocol <A|B> [--fold k]`.
+  The E0 runner reads them and refuses a fold without a file; the federated scripts read them when present.
 
 ---
 
@@ -297,7 +311,9 @@ run_fedavg(model, X, y, parts, *, rounds, clients_per_round, local_steps=50, bat
 |---|---|---|---|
 | 1.0.0 | 2 Nov 2026 | First freeze: circuit v2 + chain (D6, D7), batched FedAvg (D3), capture column and capture-disjoint split announced for Phase 1 | Kareem, Sheghaf, Nouran, Ganna |
 | 1.1.0 | 5 Nov 2026 | Section 4: post-quantum channel API (`fqml/pq`, D15): settings files, key files, `Link` API for E7, error types. The frozen choice (ML-KEM-768, ML-DSA-65, liboqs 0.16.0) is unchanged and is the default | Nouran, Sheghaf (PR #12) |
-| 2.0.0 | 16 Nov 2026 | Phase 0 amendments. Section owners follow the new areas. **1:** cleaner v1 file (`row_id`, `file`, `file_seq`, `row_index`, `dup_group`, `conflict`, `sample_rate`, optional `ts`; fixed row order; duplicates marked, not deleted), v0 file retired, label-map variants (`c7m`), protocols A / B / C and fold manifests (`fqml-folds/1`) replace the capture-disjoint split, preprocessing fitted per fold. **2:** `entangler="none"`, `readout="linear"` (the control is always `none` + `linear`, compared with `chain` + `linear`), model size setting and MLP size ladder. **3:** sites split, one-type-per-client split and local-only mode (signatures), partition path carries protocol and fold, real-data FedAvg equivalence check. **5:** run ID carries protocol and fold; 5 folds × 3 seeds replaces "seeds 0, 1, 2 on one split" | Pending: Ganna, Kareem, Sheghaf, Nouran (this PR) |
-| 2.2.0 | 23 Nov 2026 | Section 3 (Kareem): `type_partition`, `sites_partition` (+ optional `groups`) implemented (FED-3); `mode="local"`, `FedResult.client_params`, `fqml.fl.unseen` (FED-7); `evaluate(..., families=)`, `predict_proba`, `FedResult.final_val`, `run_fedavg(..., families=)` (FED-1); label attacks (FED-2). Existing calls unchanged | Pending: Ganna, Kareem, Sheghaf, Nouran (this PR) |
-| 2.3.0 | 24 Nov 2026 | Section 3 (Kareem): `run_fedavg(..., aggregator=, attack=, malicious=)` and `fqml.fl.robust` (median, trimmed mean) (FED-6). Existing calls unchanged | Pending: Ganna, Kareem, Sheghaf, Nouran (this PR) |
+| 2.0.0 | 16 Nov 2026 | Phase 0 amendments. Section owners follow the new areas. **1:** cleaner v1 file (`row_id`, `file`, `file_seq`, `row_index`, `dup_group`, `conflict`, `sample_rate`, optional `ts`; fixed row order; duplicates marked, not deleted), v0 file retired, label-map variants (`c7m`), protocols A / B / C and fold manifests (`fqml-folds/1`) replace the capture-disjoint split, preprocessing fitted per fold. **2:** `entangler="none"`, `readout="linear"` (the control is always `none` + `linear`, compared with `chain` + `linear`), model size setting and MLP size ladder. **3:** sites split, one-type-per-client split and local-only mode (signatures), partition path carries protocol and fold, real-data FedAvg equivalence check. **5:** run ID carries protocol and fold; 5 folds × 3 seeds replaces "seeds 0, 1, 2 on one split" | Ganna, Kareem, Sheghaf, Nouran (recorded in the approvals PR, Dec 2026) |
+| 2.2.0 | 23 Nov 2026 | Section 3 (Kareem): `type_partition`, `sites_partition` (+ optional `groups`) implemented (FED-3); `mode="local"`, `FedResult.client_params`, `fqml.fl.unseen` (FED-7); `evaluate(..., families=)`, `predict_proba`, `FedResult.final_val`, `run_fedavg(..., families=)` (FED-1); label attacks (FED-2). Existing calls unchanged | Ganna, Kareem, Sheghaf, Nouran (recorded in the approvals PR, Dec 2026) |
+| 2.3.0 | 24 Nov 2026 | Section 3 (Kareem): `run_fedavg(..., aggregator=, attack=, malicious=)` and `fqml.fl.robust` (median, trimmed mean) (FED-6). Existing calls unchanged | Ganna, Kareem, Sheghaf, Nouran (recorded in the approvals PR, Dec 2026) |
 | 2.4.0 | 24 Nov 2026 | Section 2.2 (Nouran): finite-shot mode of `TorchVQC` (`shots`, `shot_grad`, `probs`, `shot_generator`, `shot_max_rows`; Q-1). Default behaviour unchanged. Duplicate per-sample-weights line removed. (Written 21 Nov as 2.1.0; renumbered after 2.2.0 and 2.3.0 were merged first) | Nouran + reviewer of #21 |
+| 2.5.0 | 2 Dec 2026 | Section 1.3 (Ganna): per-fold preprocessing implemented as specified in DATA-6 (`fqml.data.preprocess`: `fit`, `Preprocessor`, settings files `results/preprocess/<dataset>_<protocol>_f<fold>.json`, format `fqml-preprocess/1`); `IAT` and `Number` excluded by default (35 features); `all` and `top8` feature sets | Ganna, Kareem, Sheghaf, Nouran (recorded in the approvals PR, Dec 2026) |
+| 2.5.1 | 5 Dec 2026 | Section 1.3 (Ganna), additive: `settings_path(dataset, protocol, fold, out_dir, suffix="")` and `python -m fqml.data.preprocess ... --suffix <s>` write settings files `results/preprocess/<dataset>_<protocol>_f<fold><suffix>.json` (E0 protocol B sensitivity check, PREREG_E0 §7: suffix `.noTotRate`, fitted with `--exclude "IAT,Number,Tot sum,Rate"`). Existing calls and files unchanged | Pending (this PR) |
