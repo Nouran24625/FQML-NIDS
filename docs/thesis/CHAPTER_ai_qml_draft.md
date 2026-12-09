@@ -26,7 +26,8 @@ attack type in time instead (protocol A, section 5) lowered XGBoost's 8-class ma
 *[DATA-4]*, so we also report every score on the rows without one.
 
 **Shortcut features.** Two of the dataset's features describe how the data was recorded rather than the traffic.
-`IAT` reveals the attack type (D9). `Number` is the size of the packet window the authors used, 100 packets for
+`IAT` is removed because removing it costs nothing measurable and published audits tie it to the capture setup
+(D9); on our data it separates DDoS from DoS at most 0.565 (IAT-DOC, #80). `Number` is the size of the packet window the authors used, 100 packets for
 DDoS, DoS and Mirai and 10 for the rest, so it tells a model which family it is looking at. Without `Number`,
 attack types a model never saw are caught at 1% false alarms in 51.9% of cases instead of 98.0% *[checkpoint 1,
 protocol B]*: the earlier score came from the recording setting. Both features are removed from every model. A
@@ -111,7 +112,7 @@ show how far a small model is from the best classical detectors.
 
 ## 5. Experimental protocol (E0)
 
-**Data and features.** After cleaning (D8), CICIoT2023 has 46,775,660 records in 34 attack types and benign
+**Data and features.** After cleaning (D8), CICIoT2023 has 46,775,660 records in 33 attack types and benign
 traffic, grouped into 8 classes: Benign, DDoS, DoS, Recon, Web, BruteForce, Spoofing and Mirai. Duplicates are
 marked, not deleted. Of the 37 features, `IAT` and `Number` are removed (section 1). The remaining 35 are
 prepared separately for each fold, using only that fold's training rows (DATA-6): heavy-tailed features are log-
@@ -121,8 +122,9 @@ chosen. The 8-input models use that top 8; the reference models also run on all 
 
 **Protocols.** *Protocol A* decides. Inside every attack type and the benign capture, records are split in time
 into 5 consecutive blocks with a 100-row gap between them (D8a); each fold tests on one block and trains on
-earlier and later ones, so test traffic is never a near neighbour of training traffic. *Protocol B* holds one
-attack type per family out of training and tests whether a model detects it and names its family. *Protocol C*
+earlier and later ones, so test traffic is never a near neighbour of training traffic. *Protocol B* holds attack
+types out of training whole: each of 5 folds holds out 4–9 types, up to 3 from one family, and some families have
+none held out in a given fold; it tests whether a model detects the held-out types and names their family. *Protocol C*
 scores the protocol A models on CICIoMT2024 (Dadkhah et al., 2024†), a second dataset from the same laboratory,
 on the five families both datasets share (D16); nothing is trained or tuned on it. B and C are reported beside
 A but cannot create or remove a result.
@@ -131,7 +133,7 @@ A but cannot create or remove a result.
 with the window size that made `Number` a shortcut. Before checking them, we wrote down when a feature counts as
 a shortcut: it must separate the two window sizes on its own almost as well as `Number`, *and* removing it must
 sharply lower unseen-type detection under protocol B while protocol A barely changes (D9, 3 Dec). Neither
-feature meets the rule: removing them costs protocol A 0.07–0.10 macro-F1, so they carry real traffic
+feature meets the rule: removing `Tot sum` costs protocol A 0.070–0.078 macro-F1 (0.10 with `Rate` removed too), so they carry real traffic
 information. But with the top 8, unseen-type detection under protocol B fell from 0.974 to 0.787 without
 `Tot sum` and to 0.492 without both *[D9 check, fold 0]*. Both are kept, and a protocol B sensitivity check
 without them is reported beside the main results.
@@ -177,11 +179,13 @@ passed at ε = 1 (0.440 and 0.441) and failed at ε = 8 by 0.002 (gap 0.052 agai
 reported as failed. A follow-up over 25 seeds found a mean gap of +0.003 (95% interval −0.014 to +0.020): the
 single-seed difference was chance: the gap between the two implementations varies from seed to seed with a
 standard deviation of 0.040. A canary
-audit, which hides 1,000 marked records in the training data and tries to tell which were used, detects
+audit, which makes 1,000 marked records, includes each in the training data with probability 1/2 (484 were in
+training) and tries to tell which were used, detects
 leakage when no privacy is applied (184 of 200 guesses correct) and finds none beyond the promised ε at ε = 8 or
 ε = 1.
 
-**The pilot (PRIV-4).** Every circuit, RFF, logistic regression and the MLP size ladder are trained at
+**The pilot (PRIV-4).** Eleven models, `vqc`, `vqc_noent`, RFF, logistic regression and the 7 ladder MLPs
+(`vqc_lin` is not included), are trained at
 ε ∈ {∞, 8, 4, 1}, on protocol A fold 0 with 5 seeds (220 runs; plan fixed in `docs/notes/PRIV4_plan.md`
 before any run). The measured quantity is the accuracy *lost* to privacy at each ε against model size: whether
 a small circuit loses less, more or the same as classical models of its size. *Results after the runs finish.*
