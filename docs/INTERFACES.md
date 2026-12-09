@@ -1,6 +1,6 @@
 # FQML-NIDS — Frozen interfaces
 
-**Version:** 2.5.0 (see change log) · **First frozen:** 2 Nov 2026 (Gate 0) · **Amended:** 2 Dec 2026
+**Version:** 2.5.1 (see change log) · **First frozen:** 2 Nov 2026 (Gate 0) · **Amended:** 2 Dec 2026
 (per-fold preprocessing, DATA-6, section 1.3; finite-shot mode of `TorchVQC`, Q-1; federated section 3, FED-1 / FED-3 / FED-6 / FED-7; earlier amendments in the change log and `docs/DECISIONS.md`)
 
 Every track codes against what is written here. **Any change to an item in this file needs a pull request
@@ -316,3 +316,4 @@ run_fedavg(model, X, y, parts, *, rounds, clients_per_round, local_steps=50, bat
 | 2.3.0 | 24 Nov 2026 | Section 3 (Kareem): `run_fedavg(..., aggregator=, attack=, malicious=)` and `fqml.fl.robust` (median, trimmed mean) (FED-6). Existing calls unchanged | Ganna, Kareem, Sheghaf, Nouran (recorded in the approvals PR, Dec 2026) |
 | 2.4.0 | 24 Nov 2026 | Section 2.2 (Nouran): finite-shot mode of `TorchVQC` (`shots`, `shot_grad`, `probs`, `shot_generator`, `shot_max_rows`; Q-1). Default behaviour unchanged. Duplicate per-sample-weights line removed. (Written 21 Nov as 2.1.0; renumbered after 2.2.0 and 2.3.0 were merged first) | Nouran + reviewer of #21 |
 | 2.5.0 | 2 Dec 2026 | Section 1.3 (Ganna): per-fold preprocessing implemented as specified in DATA-6 (`fqml.data.preprocess`: `fit`, `Preprocessor`, settings files `results/preprocess/<dataset>_<protocol>_f<fold>.json`, format `fqml-preprocess/1`); `IAT` and `Number` excluded by default (35 features); `all` and `top8` feature sets | Ganna, Kareem, Sheghaf, Nouran (recorded in the approvals PR, Dec 2026) |
+| 2.5.1 | 5 Dec 2026 | Section 1.3 (Ganna), additive: `settings_path(dataset, protocol, fold, out_dir, suffix="")` and `python -m fqml.data.preprocess ... --suffix <s>` write settings files `results/preprocess/<dataset>_<protocol>_f<fold><suffix>.json` (E0 protocol B sensitivity check, PREREG_E0 §7: suffix `.noTotRate`, fitted with `--exclude "IAT,Number,Tot sum,Rate"`). Existing calls and files unchanged | Pending (this PR) |
