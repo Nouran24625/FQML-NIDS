@@ -1,7 +1,8 @@
 # FQML-NIDS — Membership-inference plan, pre-registered (PRIV-5)
 
 **Owner:** Kareem (attacks and defences) · **Reviewer:** Nouran · **Status:** proposed, Phase 1 (23 Nov 2026);
-amended 25 Nov 2026 before any run (§5 canaries, §3 model names; see "Amendments")
+amended before any run: 25 Nov (§5 canaries, §3 model names), 3 Dec (§5) and 4 Dec 2026 (§3 twin share); see
+"Amendments"
 **Runs:** after Gate 1 (the pilot is not part of Phase 1). Written before any membership-inference run, so the
 settings, metrics and decision rule below cannot be tuned to the result.
 **Depends on:** DP-SGD module and checks (PRIV-2, PRIV-3, Nouran), δ and the privacy unit (D13, Nouran), shot
@@ -24,10 +25,10 @@ is measured next.
 - Protocol A, fold 0, 3 seeds (0, 1, 2). Top-8 features from DATA-6, IAT never used (D9).
 - **Small clients, many local epochs:** 10 clients of 500 rows, 20 local epochs per round, 20 rounds; plus the
   realistic reference (the FED-4 setting: 50 clients, 50 local steps).
-- **Twins handled:** 56.5% of cleaned rows have an exact copy (D8). A non-member that is an exact copy of a member
-  would be scored as a member by any attack and also by a perfect "no leak" model, which biases the AUC. Members
-  and non-members are therefore drawn from **different `dup_group`s**, and the audit reports how many candidate
-  rows this removes.
+- **Twins handled:** 61.1% of cleaned rows have at least one exact copy (D8, DATA-4). A non-member that is an exact
+  copy of a member would be scored as a member by any attack and also by a perfect "no leak" model, which biases the
+  AUC. Members and non-members are therefore drawn from **different `dup_group`s**, and the audit reports how many
+  candidate rows this removes.
 - **Models:** `vqc` and `mlp_p64` (MatchedMLP, same parameter count); `vqc_noent` as the entanglement control.
   All built with `fqml.models.classical.build` (CLS-1), the factory E0 uses.
 - **Arms per model:** exact; finite shots at 1,024 (and 128 if E5 keeps shot training); DP-SGD at ε ∈ {8, 4, 1}
@@ -96,6 +97,10 @@ organisation took part), which needs client-level DP and is stated as such in D1
 - **3 Dec 2026 (§5).** The secondary canaries' code exists now (`make_canaries` with `rows=`,
   D13 review); §5 names it instead of "asked of Nouran". The canaries themselves are unchanged. No
   membership-inference result is in the repository.
+- **4 Dec 2026 (§3), before any run.** Wording of the twin share: "56.5% of cleaned rows have an exact copy" was
+  the share of surplus copies (1 − distinct / rows). The share of rows with at least one exact copy is 61.1%
+  (DATA-4, `results/data/ciciot2023_quality_v1.md` §2; D8). Only the number and its wording change; members and
+  non-members are still drawn from different `dup_group`s. No membership-inference run exists.
 
 ## References
 - S. Yeom, I. Giacomelli, M. Fredrikson, S. Jha. Privacy risk in machine learning: analyzing the connection to
