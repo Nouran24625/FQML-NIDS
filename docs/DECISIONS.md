@@ -706,7 +706,9 @@ sample (then C is set once, for every model, from the non-private median per-sam
 
 **Review (Kareem, reviewer, 29 Nov 2026): approve with two changes.**
 1. **Group-privacy wording.** "Protected only at group level (roughly k·ε)" gives a number that cannot be computed:
-   the data has no device column and 56.5% of rows have an exact copy (D8), so k is unknown and very large.
+   the data has no device column and 61.1% of rows have at least one exact copy (D8), so k is unknown and very
+   large. *(Number corrected 4 Dec 2026: the review said "56.5% of rows have an exact copy", which is the share of
+   surplus copies; DATA-4.)*
    Replace with: *"Every Phase 1 ε is example-level only; no device- or site-level claim is made in Phase 1."*
    This answers what `docs/THREAT_MODEL.md` §4 leaves to D13: which guarantee is claimed.
 2. **One canary set for PRIV-3 and PRIV-5.** `docs/PREREG_MIA.md` now uses the uniform random canaries of
