@@ -75,9 +75,10 @@ ln ~/FQML-NIDS/data/interim/ciciot2023_v1/ciciot2023_clean_v1.parquet data/inter
   second 1.5 GB copy. `fqml` then checks it against `data/checksums.json` and stages it to the node's local
   disk as usual. `cp` works too.
 - Never edit, pull or reset another member's folder.
-- Never edit, pull or reset `~/FQML-NIDS` either. It holds the dataset that every clone links or copies from,
-  and it is the default `FQML_REPO` of `~/bin/fqml`. (Kareem's federated grid runs from
-  `/pool/scratch/<account>/kareem-fed`, not from it.)
+- Never edit, pull or reset `~/FQML-NIDS` either. It is Kareem's clone, and it holds the dataset file that every
+  other clone hard-links to (or copies from). Before #71 it was also `~/bin/fqml`'s fallback when `FQML_REPO`
+  was not set, which caused three silent failures; since #71 there is no fallback. (Kareem's federated grid
+  runs from `/pool/scratch/<account>/kareem-fed`, not from it.)
 
 ## 4. The shared rules: `~/.claude/CLAUDE.md`
 
