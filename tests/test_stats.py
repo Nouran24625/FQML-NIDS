@@ -118,6 +118,9 @@ def test_size_median_and_range_over_folds():
     assert [e["label"] for e in res["per_fold"]] == ["< 64", "91", "128", "181", "> 256"]
     assert res["median"]["value"] == pytest.approx(128)
     assert res["min"]["label"] == "< 64" and res["max"]["label"] == "> 256"
+    named = classical_equivalent_size(ladder, series([0.45, 0.55, 0.60, 0.65, 0.75]), {64.0: "mlp_p64"})
+    assert named["per_fold"][0]["label"] == named["min"]["label"] == "below mlp_p64 (64 parameters)"
+    assert named["median"]["value"] == pytest.approx(128) and named["max"]["label"] == "> 256"
 
 
 # ---- 6. missing data ------------------------------------------------------------------------------------
@@ -211,10 +214,13 @@ def test_e0_sizes_uses_actual_parameter_counts():
     assert table["ladder_params"].iloc[0] == [59, 127, 263, 518, 994, 3000]
     assert "mlp_p120 and mlp_p128" in table["note"].iloc[0]
     vqc = table[(table["model"] == "vqc") & (table["task"] == "c8")].iloc[0]
-    assert vqc["median"] == "< 59"                              # vqc (0.55) is below the smallest rung (0.58)
+    below = "below mlp_p64 (59 parameters)"                     # PREREG_E0 section 7, wording row of 3 Dec
+    assert vqc["median"] == below                               # vqc (0.55) is below the smallest rung (0.58)
+    assert vqc["min"] == below
     lin = table[(table["model"] == "vqc_lin") & (table["task"] == "c8")].iloc[0]
     # fold 2: rungs 59 -> 0.60 and 127 -> mean(0.64, 0.65) = 0.645; vqc_lin 0.59 is below the first rung
-    assert lin["per_fold"][2] == "< 59"
+    assert lin["per_fold"][2] == below
+    assert lin["min"] == below
     mid = e0_sizes(make_log(score={**BASE, "vqc": 0.6025}))
     got = mid[(mid["model"] == "vqc") & (mid["task"] == "c8")].iloc[0]["per_fold"][0]
     assert got == f"{math.exp((math.log(59) + math.log(127)) / 2):.0f}"   # halfway from 0.58 to 0.625 in log
