@@ -19,6 +19,16 @@ Output (`--out`):
     t8_sensitivity_B.csv          protocol B sensitivity check: main against top 8 without Tot sum/Rate (PREREG_E0
                                   section 7), with each fold's re-chosen top 8 printed in E0_tables.md; only when
                                   the log holds runs of that variant
+    t9_per_type.csv               detection per attack type (protocol A): every model and setting, every type, mean
+                                  and sd over folds of the seed means (needs the log's type:<type>:<field> columns)
+    t9_per_family.csv             report table 4: per family, F1 of vqc, mlp_p64 and the best XGBoost setting, and
+                                  each family's lowest-detected type at 1% FPR (vqc and XGBoost)
+    t10_twins.csv                 report table 5: macro-F1 on all test rows, rows with no twin, rows with
+                                  conflict = 0 (8-class; 7-class in E0_tables.md too), core models + best XGBoost
+    t10b_comparisons_twins.csv    the six comparisons' mean differences on those three row sets (description, no
+                                  test): does any change sign on no-twin rows?
+    t11_twin_share.csv            share of test rows with a twin in training, per protocol and fold, and its spread
+                                  over runs (it depends only on the fold, so the spread should be 0)
     c1_score_vs_size.png          8-class and 7-class macro-F1 against parameter count (ladder, VQCs, RFF, trees)
     c2_comparisons.png            the six comparisons: mean difference with 95% and Bonferroni intervals
 """
@@ -69,6 +79,13 @@ SENS_METRICS = {"unseen_detected_fpr_1pct": "unseen types detected at 1% FPR",
                 "unseen_detected_fpr_0.1pct": "unseen types detected at 0.1% FPR",
                 "all_c8_macro_f1": "8-class macro-F1"}
 EXTRA = ("vqc_lin", "mlp_p120")         # reported extra comparison (PREREG section 3), not one of the six
+TYPE_PREFIX = "type:"                   # fqml.exp.results.TYPE_PREFIX: type:<native label>:<field>
+TYPE_NUMERIC = ("rows", "family_recall", "share_to_it", "detection_fpr_1pct", "detection_fpr_0.1pct")
+TYPE_TEXT = ("family", "is_attack", "most_confused_with")
+REPORT_MODELS = ("vqc", "mlp_p64")      # report table 4, beside the best XGBoost setting
+LOWEST_FOR = ("vqc", "xgb")             # report table 4: lowest-detected type per family for these two
+TWIN_SUBSETS = {"all": "all test rows", "no_twin": "no twin", "no_conflict": "conflict = 0"}
+TASKS = {"c8": "8-class", "c7m": "7-class"}
 
 
 # ---- summaries that work on partial logs ----------------------------------------------------------------
@@ -276,6 +293,237 @@ def sensitivity_top8(preprocess_dir=PREPROCESS, dataset="ciciot2023", folds=rang
     return pd.DataFrame(rows)
 
 
+def _fold_stats(g: pd.DataFrame, col: str) -> tuple[float, float, int]:
+    """Mean and sd over folds of the per-fold seed means of `col`, and the number of folds with a value."""
+    if col not in g:
+        return math.nan, math.nan, 0
+    per_fold = pd.to_numeric(g[col], errors="coerce").groupby(g["fold"]).mean().dropna()
+    mean = float(per_fold.mean()) if len(per_fold) else math.nan
+    sd = float(per_fold.std(ddof=1)) if len(per_fold) > 1 else math.nan
+    return mean, sd, len(per_fold)
+
+
+def _not_sens(log):
+    return log[~log["variant"].astype(str).str.contains(f".{SENS}", regex=False)]
+
+
+def best_variant(log, model, protocol="A", col="all_c8_macro_f1"):
+    """The setting of `model` with the highest mean `col` (over folds of the seed means); None if no runs. Used to
+    pick 'XGBoost (best setting)' for the report: a description, like table 5's best classical model."""
+    s = summarise(_not_sens(log[log["model"] == model]), [col], protocol)
+    if s.empty or f"{col}_mean" not in s or s[f"{col}_mean"].isna().all():
+        return None
+    return str(s.loc[s[f"{col}_mean"].idxmax(), "variant"])
+
+
+def _report_models(log, protocol="A"):
+    """[(label, model, variant)]: vqc and mlp_p64 in the main setting, then the best XGBoost setting, if present."""
+    out = [(m, m, MAIN) for m in REPORT_MODELS
+           if ((log["protocol"] == protocol) & (log["model"] == m) & (log["variant"] == MAIN)).any()]
+    xgb = best_variant(log, "xgb", protocol)
+    if xgb is not None:
+        out.append((f"xgb ({xgb})", "xgb", xgb))
+    return out
+
+
+def per_type_long(log, protocol="A") -> pd.DataFrame:
+    """One row per run and attack type, from the log's per-type columns (type:<label>:<field>)."""
+    cols = [c for c in log.columns if str(c).startswith(TYPE_PREFIX)]
+    if not cols:
+        raise ValueError("the log has no per-type columns: rebuild it with `python -m fqml.exp.results` "
+                         "(per-type columns are in the log since 10 Dec)")
+    sub = log[log["protocol"] == protocol]
+    if sub.empty:
+        raise ValueError(f"no protocol {protocol} runs in the log")
+    keys = ["model", "variant", "fold", "seed"]
+    parts = []
+    for label in sorted({c[len(TYPE_PREFIX):].rsplit(":", 1)[0] for c in cols}):
+        d = sub[keys].copy()
+        d["type"] = label
+        for f in (*TYPE_NUMERIC, *TYPE_TEXT):
+            c = f"{TYPE_PREFIX}{label}:{f}"
+            d[f] = sub[c].to_numpy() if c in sub else np.nan
+        parts.append(d)
+    long = pd.concat(parts, ignore_index=True)
+    for f in TYPE_NUMERIC:
+        long[f] = pd.to_numeric(long[f], errors="coerce")
+    long["is_attack"] = long["is_attack"].map(lambda v: str(v).strip().lower() in ("true", "1", "1.0"))
+    return long.dropna(subset=["rows"])
+
+
+def t_per_type(log, protocol="A"):
+    """Every model and setting (not the sensitivity variant), every attack type: test rows, family recall and
+    detection at 1% / 0.1% FPR, mean and sd over folds of the seed means; the family it is most often mistaken for
+    (most common over runs) and the mean share of its rows that go there."""
+    long = _not_sens(per_type_long(log, protocol))
+    rows = []
+    for (model, variant, typ), g in long.groupby(["model", "variant", "type"], sort=True):
+        fam = g["family"].dropna()
+        conf = g["most_confused_with"].dropna()
+        row = {"model": model, "variant": variant, "type": typ, "family": fam.mode().iloc[0] if len(fam) else None,
+               "is_attack": bool(g["is_attack"].any()), "folds": g["fold"].nunique(), "runs": len(g)}
+        rows_mean, _, _ = _fold_stats(g, "rows")
+        row["test_rows"] = int(round(rows_mean)) if not math.isnan(rows_mean) else None
+        for f in ("family_recall", "detection_fpr_1pct", "detection_fpr_0.1pct", "share_to_it"):
+            m, sd, _ = _fold_stats(g, f)
+            row[f"{f}_mean"], row[f"{f}_sd"] = m, sd
+        row["most_confused_with"] = conf.mode().iloc[0] if len(conf) else None
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def _families(log):
+    return [c[len("all_f1_"):] for c in log.columns if str(c).startswith("all_f1_")]
+
+
+def t_per_family(log, protocol="A", per_type=None):
+    """Report table 4: per family, test F1 of vqc, mlp_p64 and the best XGBoost setting (mean and sd over folds),
+    and the family's attack type with the lowest detection at 1% FPR, for vqc and XGBoost."""
+    pt = t_per_type(log, protocol) if per_type is None else per_type
+    models = _report_models(log, protocol)
+    if not models:
+        raise ValueError(f"no protocol {protocol} runs of {', '.join(REPORT_MODELS)} or xgb")
+    fams = _families(log) or sorted(pt["family"].dropna().unique())
+    sub = log[log["protocol"] == protocol]
+    rows = []
+    for fam in fams:
+        row = {"family": fam}
+        for label, model, variant in models:
+            g = sub[(sub["model"] == model) & (sub["variant"] == variant)]
+            m, sd, _ = _fold_stats(g, f"all_f1_{fam}")
+            row[f"{label} F1_mean"], row[f"{label} F1_sd"] = m, sd
+        for label, model, variant in models:
+            if model not in LOWEST_FOR:
+                continue
+            t = pt[(pt["model"] == model) & (pt["variant"] == variant) & (pt["family"] == fam) & pt["is_attack"]]
+            t = t.dropna(subset=["detection_fpr_1pct_mean"])
+            if t.empty:
+                row[f"{label} lowest type"], row[f"{label} lowest detection_fpr_1pct"] = None, math.nan
+                continue
+            low = t.loc[t["detection_fpr_1pct_mean"].idxmin()]
+            row[f"{label} lowest type"] = low["type"]
+            row[f"{label} lowest detection_fpr_1pct"] = float(low["detection_fpr_1pct_mean"])
+            row[f"{label} lowest test_rows"] = low["test_rows"]
+        rows.append(row)
+    return pd.DataFrame(rows), models
+
+
+def _per_family_md(table, models):
+    show = pd.DataFrame({"Family": table["family"]})
+    for label, _, _ in models:
+        show[f"{label} F1"] = [_fmt(m, sd) for m, sd in zip(table[f"{label} F1_mean"], table[f"{label} F1_sd"])]
+    lows = [label for label, model, _ in models if model in LOWEST_FOR]
+    if lows:
+        cells = []
+        for _, r in table.iterrows():
+            parts = []
+            for label in lows:
+                typ = r.get(f"{label} lowest type")
+                parts.append("–" if typ is None or (isinstance(typ, float) and math.isnan(typ))
+                             else f"{typ} {r[f'{label} lowest detection_fpr_1pct']:.3f}")
+            cells.append(" / ".join(parts))
+        show[f"lowest-detected type at 1% FPR ({' / '.join(lows)})"] = cells
+    return md_table(show)
+
+
+def _per_type_md(pt, models, families):
+    """The report models side by side, one row per ATTACK type in family order. Benign types are left out here:
+    their "detection" is the false-alarm rate (in t9_per_type.csv and, as the FPR reached, in the log)."""
+    order = {f: i for i, f in enumerate(families)}
+    base = pt[pt["is_attack"]][["type", "family"]].drop_duplicates("type")
+    base = base.assign(_o=base["family"].map(lambda f: order.get(f, len(order)))).sort_values(["_o", "type"])
+    show = pd.DataFrame({"type": base["type"].to_numpy(), "family": base["family"].to_numpy()})
+    first = pt[(pt["model"] == models[0][1]) & (pt["variant"] == models[0][2])].set_index("type")
+    show["test rows"] = [f"{int(n):,}" if pd.notna(n := first["test_rows"].get(t)) else "–" for t in show["type"]]
+    for col, name in (("detection_fpr_1pct", "detected at 1% FPR"), ("family_recall", "right family")):
+        for label, model, variant in models:
+            t = pt[(pt["model"] == model) & (pt["variant"] == variant)].set_index("type")
+            show[f"{name}: {label}"] = [_fmt(t[f"{col}_mean"].get(x, math.nan)) for x in show["type"]]
+    return md_table(show)
+
+
+def t_twins(log, protocol="A"):
+    """Report table 5: macro-F1 on all test rows, on rows with no twin in the training block and on rows with
+    conflict = 0, 8-class and 7-class, mean and sd over folds of the seed means; core models and the best XGBoost
+    setting."""
+    sub = log[log["protocol"] == protocol]
+    models = [(m, m, MAIN) for m in CORE]
+    xgb = best_variant(log, "xgb", protocol)
+    if xgb is not None:
+        models.append((f"xgb ({xgb}, best 8-class)", "xgb", xgb))
+    rows = []
+    for label, model, variant in models:
+        g = sub[(sub["model"] == model) & (sub["variant"] == variant)]
+        if g.empty:
+            continue
+        row = {"model": label, "variant": variant, "folds": g["fold"].nunique(), "runs": len(g)}
+        for task in TASKS:
+            for name in TWIN_SUBSETS:
+                m, sd, _ = _fold_stats(g, f"{name}_{task}_macro_f1")
+                row[f"{task}_{name}_mean"], row[f"{task}_{name}_sd"] = m, sd
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def _twins_md(table, task):
+    show = pd.DataFrame({"model": table["model"], "folds": table["folds"]})
+    for name, label in TWIN_SUBSETS.items():
+        show[label] = [_fmt(m, sd) for m, sd in zip(table[f"{task}_{name}_mean"], table[f"{task}_{name}_sd"])]
+    return md_table(show)
+
+
+def t_comparisons_by_subset(log, protocol="A"):
+    """The six comparisons (PREREG_E0 section 3): mean over folds of the difference model - rival, on all test rows,
+    on no-twin rows and on conflict = 0 rows. A description beside table 1, no test: it shows whether a difference
+    changes sign or size once rows that repeat the training data are left out."""
+    rows = []
+    for model, rival in stats.PAIRS:
+        for task in stats.METRICS:
+            row = {"comparison": f"{model} vs {rival} ({task})"}
+            for name, label in TWIN_SUBSETS.items():
+                col = f"{name}_{task}_macro_f1"
+                a = stats.fold_scores(log, model, col, protocol, variant=MAIN)
+                b = stats.fold_scores(log, rival, col, protocol, variant=MAIN)
+                row[label] = round(float((a - b).mean()), 4)
+            ref = np.sign(row[TWIN_SUBSETS["all"]])
+            row["same sign as all rows"] = "yes" if all(np.sign(row[TWIN_SUBSETS[k]]) == ref
+                                                        for k in ("no_twin", "no_conflict")) else "NO"
+            rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def t_twin_share(log):
+    """Share of test rows with a twin (35 input features equal to a row of the fold's training block), per
+    protocol and fold, from every run's `test_twin_share`. It depends on the fold only, so all runs of a fold
+    should agree: the spread (max - min over runs) shows whether they do."""
+    if "test_twin_share" not in log:
+        raise KeyError("test_twin_share")
+    sub = log.assign(test_twin_share=pd.to_numeric(log["test_twin_share"], errors="coerce"))
+    sub = sub.dropna(subset=["test_twin_share"])
+    if sub.empty:
+        raise ValueError("no run in the log has test_twin_share")
+    rows = []
+    for (protocol, fold), g in sub.groupby(["protocol", "fold"], sort=True):
+        s = g["test_twin_share"]
+        rows.append({"protocol": protocol, "fold": int(fold), "twin share": round(float(s.mean()), 4),
+                     "runs": len(g), "spread over runs": round(float(s.max() - s.min()), 6),
+                     "test rows": _one(g.get("test_rows"))})
+    return pd.DataFrame(rows)
+
+
+def _twin_share_md(table):
+    lines = []
+    for protocol, g in table.groupby("protocol", sort=True):
+        lo, hi = g["twin share"].min(), g["twin share"].max()
+        lines.append(f"- Protocol {protocol}: {lo:.1%}–{hi:.1%} of test rows have a twin in the training block "
+                     f"(folds {', '.join(str(f) for f in g['fold'])}).")
+    bad = table[table["spread over runs"] > 1e-6]
+    if len(bad):
+        lines.append("- **Check:** the runs of " + ", ".join(f"{p} fold {f}" for p, f in zip(bad["protocol"],
+                     bad["fold"])) + " disagree on the twin share; it should depend on the fold only.")
+    return "\n".join(lines) + "\n\n" + md_table(table)
+
+
 # ---- the charts --------------------------------------------------------------------------------------------
 def c_score_vs_size(log, path):
     import matplotlib
@@ -435,6 +683,45 @@ def build(log_path=LOG, out=OUT, preprocess_dir=PREPROCESS) -> dict:
     section("t7", "7. Every VQC exact against 1,024 shots (E5)", shots)
     if (log["variant"] == SENS_VARIANT).any():               # optional check: only when its runs are in the log
         section("t8", "8. " + SENS_LABEL, sensitivity)
+
+    def per_type():
+        pt = t_per_type(log, "A")
+        if pt.empty:
+            raise ValueError("no per-type values in the protocol A runs")
+        pt.round(5).to_csv(out / "t9_per_type.csv", index=False)
+        fam, models = t_per_family(log, "A", per_type=pt)
+        fam.round(5).to_csv(out / "t9_per_family.csv", index=False)
+        return ("Report table 4. Per family: test F1 (mean ± sd over folds of the seed means), and the family's "
+                "attack type with the lowest detection at 1% FPR (mean over folds). XGBoost is its setting with "
+                "the highest 8-class macro-F1 (a description, as in table 5).\n\n" + _per_family_md(fam, models)
+                + "\nEvery attack type, the same models (mean over folds; benign and every other model and "
+                "setting in `t9_per_type.csv`):\n\n" + _per_type_md(pt, models, _families(log)))
+
+    def twins():
+        g = t_twins(log, "A")
+        if g.empty:
+            raise ValueError("no protocol A runs of the core models")
+        g.round(5).to_csv(out / "t10_twins.csv", index=False)
+        return ("Report table 5. Macro-F1 on all test rows, on rows with no twin in the training block and on "
+                "rows with conflict = 0; mean ± sd over folds of the seed means.\n\n**8-class**\n\n"
+                + _twins_md(g, "c8") + "\n**7-class** (appendix)\n\n" + _twins_md(g, "c7m"))
+
+    def comparisons_by_subset():
+        g = t_comparisons_by_subset(log, "A")
+        g.to_csv(out / "t10b_comparisons_twins.csv", index=False)
+        return ("Mean difference (model − rival) over folds on each set of rows. A description beside table 1, "
+                "no test.\n\n" + md_table(g))
+
+    def twin_share():
+        g = t_twin_share(log)
+        g.to_csv(out / "t11_twin_share.csv", index=False)
+        return _twin_share_md(g)
+
+    section("t9", "9. Detection per attack type (protocol A)", per_type)
+    section("t10", "10. Scores with and without twins (protocol A)", twins)
+    section("t10b", "10b. The six comparisons on all, no-twin and conflict = 0 rows (description, no test)",
+            comparisons_by_subset)
+    section("t11", "11. Share of test rows with a twin in training, per fold", twin_share)
     (out / "E0_tables.md").write_text("".join(parts))
     return status
 
