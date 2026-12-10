@@ -723,6 +723,15 @@ wrong label, included with probability 1/2 as before; the uniform canaries are u
 
 Status: accepted by all four in the approvals PR, Dec 2026, with both changes applied.
 
+**Equivalence checks use the mean over seeds (Kareem, #68 review, 4 Dec 2026).** A check that our DP-SGD and
+Opacus train equally well compares the **mean over seeds** of the paired difference (same seed, same rows,
+same settings), reported with its 95% interval, not a single seed's difference. The tolerance stays as
+pre-specified (8-class macro-F1 within 0.05). The per-seed spread is large: at ε = 8 the SD of one seed's
+gap is 0.040 (25 seeds), so one seed can miss 0.05 by chance. This applies to checks specified from 4 Dec on.
+**PRIV-3 check 1 is not re-scored.** It was pre-specified on one seed, and its verdict stays False at ε = 8
+(gap 0.052, job 701). The 25-seed follow-up (mean gap +0.003, 95% CI [−0.014, +0.020];
+`experiments/priv3_followup/`) is reported beside it, not in its place. **Reported ε are RDP, not PRV.**
+
 ---
 
 ## E5 — Shots: exact training, shot evaluation for every VQC, and a shot-trained subset
