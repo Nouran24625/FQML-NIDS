@@ -8,8 +8,11 @@ else is the record of a run: tables and charts are made from these files by scri
 
 `results/results_log.csv` has one row per run, sorted by run ID: the run ID and its parts, the setting, the tuning
 choice, and the headline scores of the test block (all rows, rows with no twin in training, rows with
-conflict == 0, per attack type, unseen types under protocol B, and the 1,024-shot scores of every VQC). Everything
-else (per-class scores, confusion matrices, per-type tables, training history) stays in the JSON files.
+conflict == 0, per attack type, unseen types under protocol B, and the 1,024-shot scores of every VQC). Per attack
+type, every field of `test.per_type.types.<type>` is a column `type:<type>:<field>` (TYPE_FIELDS: rows, family,
+family recall, the family it is most mistaken for and that share, detection at each FPR target). Everything else
+(per-class precision and recall, confusion matrices, training history, the per-type block of unseen types) stays
+in the JSON files.
 
 A result file is plain JSON with "format": "fqml-e0-result/1". Undefined scores are NaN (EVAL-1 rule 6), written
 as the JSON token NaN, which Python's json module reads back.
@@ -39,6 +42,9 @@ TUNING_FORMAT = "fqml-e0-tuning/1"
 LOG = ROOT / "results/results_log.csv"
 PACKAGES = ("torch", "numpy", "pandas", "scikit-learn", "xgboost-cpu", "xgboost", "pyarrow", "pennylane")
 FPR_NAMES = ("fpr_1pct", "fpr_0.1pct")
+TYPE_PREFIX = "type:"                    # per-type log columns: type:<native label>:<field> (test.per_type.types)
+TYPE_FIELDS = ("rows", "family", "is_attack", "family_recall", "most_confused_with", "share_to_it",
+               *(f"detection_{t}" for t in FPR_NAMES))
 
 
 # ---- writing -----------------------------------------------------------------------------------------
@@ -186,6 +192,9 @@ def flatten(r: dict) -> dict:
     row["mean_family_recall"] = pt.get("mean_family_recall")
     for t in FPR_NAMES:
         row[f"mean_detection_{t}"] = pt.get(f"mean_detection_{t}")
+    for label, entry in sorted((pt.get("types") or {}).items()):        # one column per attack type and field
+        for field in TYPE_FIELDS:
+            row[f"{TYPE_PREFIX}{label}:{field}"] = entry.get(field)
     u = test.get("unseen") or {}
     row["unseen_rows"] = u.get("rows")
     for t in FPR_NAMES:

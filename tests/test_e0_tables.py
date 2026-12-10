@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 
 from fqml.eval import e0_tables, stats
+from fqml.exp.results import TYPE_FIELDS, TYPE_PREFIX, flatten
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = {"vqc": 0.55, "vqc_lin": 0.57, "vqc_noent": 0.56, "rff": 0.52, "mlp_p64": 0.58, "mlp_p120": 0.62,
@@ -16,6 +17,24 @@ BASE = {"vqc": 0.55, "vqc_lin": 0.57, "vqc_noent": 0.56, "rff": 0.52, "mlp_p64":
 PARAMS = {"vqc": 64, "vqc_lin": 120, "vqc_noent": 120, "rff": 4104, "mlp_p64": 59, "mlp_p120": 127,
           "mlp_p128": 127, "mlp_p256": 263, "mlp_p512": 518, "mlp_p1000": 994, "mlp_p3000": 3000,
           "mlp_large": 70664, "xgb": None, "rf": None, "lr": None}
+FAMS = ("Benign", "DDoS", "DoS", "Recon", "Web", "BruteForce", "Spoofing", "Mirai")
+TYPES = {"BenignTraffic": "Benign", "DDoS-ICMP_Flood": "DDoS", "DDoS-SYN_Flood": "DDoS", "DoS-UDP_Flood": "DoS",
+         "Recon-PortScan": "Recon", "Recon-PingSweep": "Recon", "SqlInjection": "Web", "XSS": "Web",
+         "DictionaryBruteForce": "BruteForce", "MITM-ArpSpoofing": "Spoofing", "Mirai-greeth_flood": "Mirai"}
+TWIN_SHARE = {"A": (0.67, 0.70, 0.73, 0.69, 0.71), "B": (0.40, 0.42, 0.45, 0.41, 0.43)}
+NO_TWIN_DROP = {"rff": -0.02}           # rff gains on no-twin rows, so vqc vs rff changes sign there (table 10b)
+
+
+def type_columns(v):
+    """Per-type log columns as fqml.exp.results.flatten writes them; detection falls with the type's position."""
+    out = {}
+    for j, (label, fam) in enumerate(TYPES.items()):
+        det = min(1.0, v + 0.3 - 0.04 * j)
+        entry = {"rows": 1000 * (j + 1), "family": fam, "is_attack": fam != "Benign", "family_recall": v - 0.01 * j,
+                 "most_confused_with": "DoS" if fam == "DDoS" else "Benign", "share_to_it": 0.1,
+                 "detection_fpr_1pct": det, "detection_fpr_0.1pct": det - 0.1}
+        out.update({f"{TYPE_PREFIX}{label}:{k}": entry[k] for k in TYPE_FIELDS})
+    return out
 
 
 def rows_for(model, variant, protocol, folds=range(5), seeds=range(3), shift=0.0):
@@ -31,7 +50,10 @@ def rows_for(model, variant, protocol, folds=range(5), seeds=range(3), shift=0.0
                  "all_recall_fpr_1pct": v + 0.1, "all_recall_fpr_0.1pct": v, "all_roc_auc": 0.9 + v / 10,
                  "mean_detection_fpr_1pct": v + 0.05, "no_twin_c8_macro_f1": v - 0.05,
                  "no_twin_c7m_macro_f1": v - 0.02, "no_conflict_c8_macro_f1": v + 0.01,
-                 "no_conflict_c7m_macro_f1": v + 0.04, "all_default_f1": 0.99}
+                 "no_conflict_c7m_macro_f1": v + 0.04, "all_default_f1": 0.99,
+                 "test_twin_share": TWIN_SHARE[protocol][f], **type_columns(v),
+                 **{f"all_f1_{fam}": v - 0.05 + 0.02 * i for i, fam in enumerate(FAMS)}}
+            r["no_twin_c8_macro_f1"] = v - NO_TWIN_DROP.get(model, 0.05)
             if protocol == "B":
                 r.update({"unseen_detected_fpr_1pct": v - 0.1, "unseen_family_correct": 0.6,
                           "unseen_family_correct_c7m": 0.95})
@@ -68,7 +90,8 @@ def test_full_log_gives_every_table_and_chart(tmp_path):
     assert all(v == "ok" for v in status.values()), status
     out = tmp_path / "out"
     for name in ("t1_primary_A.csv", "t2_primary_B.csv", "t3_models_A.csv", "t3_models_B.csv", "t4_sizes.csv",
-                 "t5_gap.csv", "t6_side_checks.csv", "t7_shots.csv"):
+                 "t5_gap.csv", "t6_side_checks.csv", "t7_shots.csv", "t9_per_type.csv", "t9_per_family.csv",
+                 "t10_twins.csv", "t10b_comparisons_twins.csv", "t11_twin_share.csv"):
         assert (out / name).stat().st_size > 0, name
     for png in ("c1_score_vs_size.png", "c2_comparisons.png"):
         assert (out / png).read_bytes()[:4] == b"\x89PNG"
@@ -139,3 +162,90 @@ def test_the_script_runs_from_the_command_line(tmp_path):
                           "--out", str(tmp_path / "cli")], capture_output=True, text=True, cwd=tmp_path)
     assert out.returncode == 0, out.stderr
     assert (tmp_path / "cli" / "E0_tables.md").is_file() and "t1   ok" in out.stdout
+
+
+# ---- tables 9-11: per attack type, twins (E0 report tables 4 and 5, section 6) -----------------------------------
+def _fold_mean(log, model, variant, col, protocol="A"):
+    g = log[(log["protocol"] == protocol) & (log["model"] == model) & (log["variant"] == variant)]
+    return float(g.groupby("fold")[col].mean().mean())
+
+
+def test_per_type_columns_survive_the_log(tmp_path):
+    """flatten writes test.per_type.types.<type> as type:<type>:<field>; the tables read them back from the CSV."""
+    types = {"DDoS-ICMP_Flood": {"rows": 900, "family": "DDoS", "is_attack": True, "family_recall": 0.8,
+                                 "most_confused_with": "DoS", "share_to_it": 0.15, "detection_fpr_1pct": 0.97,
+                                 "detection_fpr_0.1pct": 0.9},
+             "BenignTraffic": {"rows": 5000, "family": "Benign", "is_attack": False, "family_recall": 0.99,
+                               "most_confused_with": None, "share_to_it": 0.0, "detection_fpr_1pct": 0.01,
+                               "detection_fpr_0.1pct": float("nan")}}
+    r = {"run_id": "E0-ciciot2023-vqc-c8.top8-A-f0-s0", "test": {"per_type": {"types": types}}}
+    row = flatten(r)
+    assert row["type:DDoS-ICMP_Flood:detection_fpr_1pct"] == 0.97 and row["type:BenignTraffic:is_attack"] is False
+    path = tmp_path / "log.csv"
+    pd.DataFrame([row]).to_csv(path, index=False)
+    long = e0_tables.per_type_long(pd.read_csv(path)).set_index("type")
+    assert long.loc["DDoS-ICMP_Flood", "rows"] == 900 and long.loc["DDoS-ICMP_Flood", "most_confused_with"] == "DoS"
+    assert bool(long.loc["DDoS-ICMP_Flood", "is_attack"]) and not bool(long.loc["BenignTraffic", "is_attack"])
+    assert np.isnan(long.loc["BenignTraffic", "detection_fpr_0.1pct"])
+
+
+def test_per_type_and_per_family_tables():
+    log = full_log()
+    assert e0_tables.best_variant(log, "xgb") == "c8.all.n50k"          # highest 8-class macro-F1 of its settings
+    pt = e0_tables.t_per_type(log).set_index(["model", "variant", "type"])
+    v = log[(log["protocol"] == "A") & (log["model"] == "vqc") & (log["variant"] == "c8.top8")]
+    want = v.groupby("fold")["type:XSS:detection_fpr_1pct"].mean().mean()
+    assert pt.loc[("vqc", "c8.top8", "XSS"), "detection_fpr_1pct_mean"] == pytest.approx(want)
+    assert pt.loc[("vqc", "c8.top8", "XSS"), "test_rows"] == 8000 and pt.loc[("vqc", "c8.top8", "XSS"), "folds"] == 5
+    fam, models = e0_tables.t_per_family(log)
+    assert [m[0] for m in models] == ["vqc", "mlp_p64", "xgb (c8.all.n50k)"]
+    fam = fam.set_index("family")
+    assert list(fam.index) == list(FAMS)                                # report table 4 order, from the log
+    assert fam.loc["DDoS", "vqc lowest type"] == "DDoS-SYN_Flood"      # the later type detects less
+    assert fam.loc["DDoS", "xgb (c8.all.n50k) lowest type"] == "DDoS-SYN_Flood"
+    assert fam.loc["DDoS", "vqc F1_mean"] == pytest.approx(_fold_mean(log, "vqc", "c8.top8", "all_f1_DDoS"))
+    assert pd.isna(fam.loc["Benign", "vqc lowest type"])                # benign is not an attack type
+    assert e0_tables.t_per_type(log, "B")["model"].isin(["vqc", "mlp_p64"]).any()
+
+
+def test_twin_tables():
+    log = full_log()
+    t = e0_tables.t_twins(log).set_index("model")
+    assert list(t.index) == [*e0_tables.CORE, "xgb (c8.all.n50k, best 8-class)"]
+    for col in ("all_c8_macro_f1", "no_twin_c8_macro_f1", "no_conflict_c7m_macro_f1"):
+        sub, task = col.rsplit("_", 3)[0], col.split("_")[-3]
+        assert t.loc["vqc", f"{task}_{sub}_mean"] == pytest.approx(_fold_mean(log, "vqc", "c8.top8", col))
+    c = e0_tables.t_comparisons_by_subset(log).set_index("comparison")
+    assert len(c) == 6
+    a = log[(log["protocol"] == "A") & (log["variant"] == "c8.top8")]
+    diff = (a[a["model"] == "vqc"].groupby("fold")["no_twin_c8_macro_f1"].mean()
+            - a[a["model"] == "rff"].groupby("fold")["no_twin_c8_macro_f1"].mean()).mean()
+    assert c.loc["vqc vs rff (c8)", "no twin"] == pytest.approx(diff, abs=1e-4)
+    assert c.loc["vqc vs rff (c8)", "all test rows"] > 0 > c.loc["vqc vs rff (c8)", "no twin"]
+    assert c.loc["vqc vs rff (c8)", "same sign as all rows"] == "NO"
+    assert c.loc["vqc vs mlp_p64 (c8)", "same sign as all rows"] == "yes"
+
+
+def test_twin_share_per_fold_and_disagreement():
+    log = full_log()
+    t = e0_tables.t_twin_share(log).set_index(["protocol", "fold"])
+    for protocol, shares in TWIN_SHARE.items():
+        for f, share in enumerate(shares):
+            assert t.loc[(protocol, f), "twin share"] == pytest.approx(share)
+            assert t.loc[(protocol, f), "spread over runs"] == 0
+    md = e0_tables._twin_share_md(t.reset_index())
+    assert "Protocol A: 67.0%–73.0%" in md and "Check" not in md
+    log.loc[log.index[0], "test_twin_share"] = 0.5                     # one run of A fold 0 disagrees
+    md = e0_tables._twin_share_md(e0_tables.t_twin_share(log))
+    assert "**Check:**" in md and "A fold 0" in md
+
+
+def test_log_without_per_type_columns(tmp_path):
+    """A log built before 10 Dec: tables 9 say to rebuild it; every other table is still made."""
+    log = full_log()
+    log = log[[c for c in log.columns if not c.startswith(TYPE_PREFIX)]]
+    path = tmp_path / "old.csv"
+    log.to_csv(path, index=False)
+    status = e0_tables.build(path, tmp_path / "out")
+    assert "rebuild" in status["t9"]
+    assert all(v == "ok" for k, v in status.items() if k != "t9"), status
