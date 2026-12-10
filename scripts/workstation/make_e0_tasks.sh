@@ -162,9 +162,9 @@ if [[ " $SETS " == *" sens "* ]] && [ "$DATA6" = 0 ]; then
 fi
 if [ "$nw" -gt 0 ]; then
   echo "First build the caches ($nw warm-up runs; %1 if $CACHE has no keys_*.npy yet, otherwise %4):"
-  echo "  TASKS=$WARM sbatch --array=0-$((nw - 1))%1 scripts/workstation/e0_grid.sbatch"
+  echo "  FQML_REPO=$PWD TASKS=$WARM sbatch --array=0-$((nw - 1))%1 scripts/workstation/e0_grid.sbatch"
   echo "then run this script again."
 fi
-[ "$nt" -gt 0 ] && echo "  sbatch --array=0-$((nt - 1))%8 scripts/workstation/e0_grid.sbatch"
-[ "$nb" -gt 0 ] && echo "  TASKS=$BIG sbatch --cpus-per-task=$BIG_THREADS --mem=48G --array=0-$((nb - 1))%2 scripts/workstation/e0_grid.sbatch"
+[ "$nt" -gt 0 ] && echo "  FQML_REPO=$PWD sbatch --array=0-$((nt - 1))%8 scripts/workstation/e0_grid.sbatch"
+[ "$nb" -gt 0 ] && echo "  FQML_REPO=$PWD TASKS=$BIG sbatch --cpus-per-task=$BIG_THREADS --mem=48G --array=0-$((nb - 1))%2 scripts/workstation/e0_grid.sbatch"
 exit 0
