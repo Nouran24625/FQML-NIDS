@@ -1,6 +1,7 @@
 # Thesis chapter outline — A post-quantum channel and the infrastructure for leakage-free experiments (WRITE)
 
-**Author:** Sheghaf · **Status:** outline, Phase 1 (2 Dec 2026) · Each section names the repository file or task its
+**Author:** Sheghaf · **Status:** outline, Phase 1 (2 Dec 2026, revised 10 Dec with Kareem's and Nouran's reviews
+of #61) · Each section names the repository file or task its
 content comes from, and whether that result exists yet. The chapter has two halves: the channel that protects the
 federated messages (E7), and the machinery that makes every result in the thesis repeatable and free of leakage.
 
@@ -14,6 +15,10 @@ federated messages (E7), and the machinery that makes every result in the thesis
   must stay private for years.
 - What the channel does not cover: a real site with a valid key sending a poisoned update (Kareem's chapter,
   robust aggregation), and message sizes and timing (`docs/PQ_CHANNEL.md` §5).
+- And robust aggregation does not close that gap on non-IID sites either: on the sites split, coordinate-wise median
+  and trimmed mean do not protect the attacked family (Web recall 0.07 and 0.10 against 0.08 with FedAvg, stand-in
+  grid, `docs/thesis/CHAPTER_attacks_defences_draft.md`), because an honest site that never saw an attack type looks
+  like a poisoned one. The channel proves who sent an update, not that the update is honest.
 
 ### 2. Background: the NIST post-quantum standards
 - ML-KEM (FIPS 203, key encapsulation) and ML-DSA (FIPS 204, signatures): what each does, key and signature sizes.
@@ -55,7 +60,9 @@ federated messages (E7), and the machinery that makes every result in the thesis
 ### 7. One environment everywhere (D5, D14)
 - Frozen lock file and one Docker image; the same image on laptops and on the university workstation
   (Podman → Singularity); `pip freeze` identical, the test suite passing on both (25 Nov).
-- Where runs happen and what every run records: commit, lock-file hash, data checksum, machine, Slurm ids (D14).
+- Where runs happen and what every run records: commit and whether the checkout had changes (including files not
+  committed yet, from 10 Dec), lock-file hash, data checksum, machine, Slurm ids (D14). The Slurm ids are recorded
+  from 2 Dec on; files written before have `environment.slurm = {}` and name only the node.
 - Measured: one run is not faster on the workstation, many runs in parallel are (15 runs in 621 s against
   ~40 min); laptop and workstation can differ by up to 0.06 macro-F1 on the same run and seed, hence one machine
   type per table (D14).
