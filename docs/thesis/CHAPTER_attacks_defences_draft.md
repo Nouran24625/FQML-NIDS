@@ -1,12 +1,16 @@
 # Attacks and defences in federated intrusion detection — draft (Kareem)
 
-**Status:** draft of sections 1–4, 25 Nov 2026. It follows `docs/thesis/OUTLINE_attacks_defences.md`.
+**Status:** draft of sections 1–4 (25 Nov 2026), 5, 6 and 8 (4 Dec 2026). It follows
+`docs/thesis/OUTLINE_attacks_defences.md`. Section 7 (the secure channel) is written with Sheghaf after D14 and
+PQ-1 (#61).
 - **Background and method text** is meant to stay.
 - **Numbers** come from the grid over 5 folds and 3 seeds (protocol A; validation block; stand-in features,
   `Number` excluded; `results/FED_FIRST_PASS.md` §0, `results/fedgrid_25nov/`). They are marked *[grid, stand-in]*
   and are replaced by the same grid on DATA-6 inputs, scored on the test block, before submission. A few numbers
   that exist only for fold 0 are marked *[fold 0]*.
-- Sections 5–8 stay as in the outline until their results exist.
+- Section 5's numbers are final for D12's purpose: DATA-6 inputs, 5 folds × 3 seeds, protocols A and B,
+  validation block (*[D12]*, #75). Section 6 is method only; its results come after Gate 1 (PREREG_MIA). Numbers
+  from PR #68 (not merged yet) are marked *[PRIV-3, #68]*.
 
 ---
 
@@ -73,8 +77,8 @@ The other two attackers belong elsewhere. The outsider on the link is countered 
 inference in section 6.
 
 The threat model also says whose privacy matters. One flow record is a 10- or 100-packet window, and a device
-produces thousands of near-identical windows: 56.5% of the cleaned rows have an exact copy (D8). A guarantee per
-record therefore says little about a device or a site. Phase 1 privacy results are example-level and labelled so
+produces thousands of near-identical windows: on the 35 features the models see, 73.9% of the cleaned rows have
+at least one exact copy (D8, DATA-4). A guarantee per record therefore says little about a device or a site. Phase 1 privacy results are example-level and labelled so
 (D13); device- and site-level guarantees need client-level differential privacy and come with the federated phase.
 
 ## 3. Poisoning attacks
@@ -150,7 +154,184 @@ this chapter is a mean over folds and seeds, with its spread.
 
 ---
 
-## References (sections 1–4)
+## 5. Tree models under federation
+
+Gradient-boosted trees and random forests are the strongest classical detectors on tabular flow features, and E0
+keeps centralised XGBoost as the ceiling every other model is measured against. A federated thesis therefore has to
+say what happens to them when the rows cannot be pooled. Trees don't train by gradient steps on shared weights, so
+FedAvg doesn't apply. There are three other routes:
+1. **Histogram-based federated XGBoost.** Sites compute gradient histograms of their own rows, the server adds them,
+   and every site grows the same trees (XGBoost's federated mode; NVIDIA FLARE's histogram recipe). It sends
+   histograms, never rows, and grows the trees pooled training would grow, apart from the feature-quantile sketch.
+2. **Federated bagging and cyclic boosting** (Flower's `FedXgbBagging` and `FedXgbCyclic`): either each sampled
+   client adds trees to a shared model every round, or the clients boost in turn.
+3. **A per-client ensemble.** Every site trains its own model once, on its own rows, and the server averages the
+   sites' class probabilities, weighted by row count. One round, no row leaves a site, no new library.
+
+**What could be used.** The first route needs an XGBoost build with the federated plugin. The project image pins
+XGBoost 3.2.0 (`xgboost-cpu`, H-9), whose `xgboost.build_info()` reports `USE_FEDERATED: False`, and a ten-site run
+(`experiments/fed5_xgb_federated.py`) stops at `assert is_distributed()`. Using it would take a requirements change,
+with its own test against central XGBoost. Flower is in the image, but its two strategies weren't measured; bagging
+run for a single round is close to the ensemble. The third route was measured (`experiments/fed5_trees.py`).
+
+**The measurement.** *[D12]* XGBoost (200 trees, depth 6, learning rate 0.1) and Random Forest (100 trees) were
+trained centralised and as per-client ensembles, with each site alone as the local-only baseline. Inputs are each
+fold's DATA-6 top 8 (`IAT` and `Number` excluded), with 5,000 training rows per attack type and the same three splits
+as sections 3–4. Scores are 8-class macro-F1 on the validation block, mean ± sd over 5 folds × 3 seeds.
+
+| Protocol A | Central XGBoost | Central RF | XGBoost ensemble | RF ensemble | Site alone (RF), mean / worst |
+|---|---|---|---|---|---|
+| IID, 50 sites | 0.615 ± 0.019 | 0.599 ± 0.015 | 0.586 ± 0.019 | 0.578 ± 0.019 | 0.555 / 0.538 |
+| Sites, 10 × 8 attack types | 0.615 ± 0.019 | 0.599 ± 0.015 | 0.520 ± 0.022 | 0.518 ± 0.026 | 0.327 / 0.244 |
+| Whole-family sites, 10 × 3 families | 0.615 ± 0.019 | 0.599 ± 0.015 | 0.431 ± 0.027 | 0.450 ± 0.025 | 0.222 / 0.138 |
+
+- **The ensemble is worth having where federation is needed.** It beats the mean site training alone in every one of
+  the 15 runs on every split: by 0.02 on IID sites, by 0.19 on the sites split and by 0.23 on whole-family sites.
+- **It doesn't reach pooled training on non-IID sites.** Paired on fold and seed, the XGBoost ensemble is 0.03 below
+  centralised XGBoost on IID sites (every run between −0.02 and −0.04). It is 0.10 below on the sites split and 0.18
+  below on whole-family sites.
+- **It loses whole families.** On whole-family sites the ensembles catch no DoS row in 7–8 of the 15 runs and no Web
+  row in 4–5. The pooled models never lose a family under protocol A. A site that never saw a family gives it a low
+  probability, and those sites outnumber the ones that did see it: the average outvotes the experts. This is the same
+  failure as the robust rules of section 4, reached by a different route.
+- **Protocol B** (validation types no site trained on): every model scores low, the pooled ones included (XGBoost
+  0.396 ± 0.049), and the ensembles are within 0.05 of them. Spoofing goes uncaught in 12 of 15 runs and Mirai in 6,
+  but the pooled models miss those families too, so the misses come from the unseen types, not from federation. DoS
+  is the exception: on whole-family sites the ensembles miss it in 12 of 15 runs, the pooled models in 3–5.
+
+The first measurement (24 Nov) used one fold and one seed, on stand-in inputs that still held `Number`. It gave the
+same ordering, with smaller gaps to pooled training: 0.01 on IID sites and 0.14 on whole-family sites. The decision
+rests on the ordering, which holds in every run, not on either set of decimals.
+
+**Decision D12 (proposed).**
+- E1 reports XGBoost and Random Forest federated as per-client ensembles.
+- Centralised XGBoost is the ceiling, and the gap to it is reported per split.
+- A one-round ensemble can't be updated round by round, so MLP-large and the 3,000-parameter MLP under FedAvg are the
+  strong iteratively-trained federated baselines beside the VQC.
+- Histogram-based federated XGBoost comes back only with a federated build and its own check against central XGBoost.
+
+## 6. Privacy attacks
+
+Federation keeps rows on their sites, but the updates and the final model are computed from those rows, and both can
+reveal them. This section fixes the method before any run. The plan was pre-registered (`docs/PREREG_MIA.md`, PRIV-5),
+so the settings and the decision rule can't be tuned to the result. The runs come after Gate 1.
+
+**Who attacks.** Two attackers from the threat model (section 2):
+- the **outsider with the final model**, who queries the released detector and reads its class scores;
+- the **curious server**, who runs the protocol correctly but sees every site's model after local training. It is the
+  stronger of the two, and the main one for a federated detector.
+
+**The question.** Does a trained detector reveal which records it was trained on? And does the quantum model leak
+less than a classical model of the same size, more, or the same? Three ways of training are compared: exact
+(state-vector) training, finite-shot training (1,024 shots) and DP-SGD at ε ∈ {8, 4, 1}. They are placed **on one
+axis**, an empirical ε from a canary audit, and compared **at equal validation accuracy**. A model must not be called
+more private only because it learned less.
+
+**The attacks.**
+1. **Loss threshold** (Yeom et al., 2018): a record is called a member when the model's loss on it is low. It needs no
+   reference models, and every other attack must beat it.
+2. **Offline likelihood-ratio attack** (LiRA; Carlini et al., 2022), with 8 reference models trained on non-member
+   data. The target's loss on a record is compared with the reference models' losses for that record. It is strongest
+   at low false-positive rates, which is where a leak matters.
+3. **Curious server:** both attacks on each site's model after local training, against that site's members.
+
+The setting favours the attacker: 10 sites of 500 rows and 20 local epochs per round, with the realistic federated
+setting beside it. If no leak shows where it is easiest to find, none is expected in practice.
+
+**Twins.** On the 35 features the models see, 73.9% of the cleaned CICIoT2023 rows have at least one exact copy
+(61.1% on all 37 columns, `IAT` included; D8, DATA-4). Any attack would call a non-member that copies a member a
+member, and so would a model that leaks nothing. So members and non-members are drawn from different twin groups,
+keyed on the 35 input features: the same keys as E0's no-twin scores, not the cleaner's `dup_group`, which also
+counts `IAT`.
+
+**The canary audit.** 1,000 canaries are each put into the training data with probability 1/2. After one training run
+the attacker guesses "in" for the 100 highest-scoring canaries and "out" for the 100 lowest. The number of correct
+guesses gives a lower bound on ε at 95% confidence (Steinke, Nasr and Jagielski, 2023). One run per arm keeps the
+quantum arms affordable.
+- **Primary canaries:** random points with random labels, which only memorisation can fit. They are the most exposed
+  records, so they give the audit the most power.
+- **Secondary canaries:** real rows with a random wrong label. They measure what an IDS-realistic record leaks.
+- For the DP arms, the empirical ε must stay below the accountant's ε. For the exact and finite-shot arms, it is the
+  only privacy number there is.
+
+**The checks already run.** *[PRIV-3, #68]* The DP-SGD module and the audit were checked on real rows before any
+PRIV-5 run.
+- Against Opacus, on the same MLP, the noise multipliers and ε agree at both targets (ε = 8: σ 0.538 in both; ε = 1:
+  σ 1.143 in both).
+- One pre-specified criterion failed: validation macro-F1 at ε = 8 differed by 0.052, against a limit of 0.05. Over
+  25 seeds the gap averages +0.003 (95% CI −0.014 to +0.020), with a per-seed spread of 0.040. So a one-seed
+  difference of that size is chance, but the pre-specified verdict stays "fail".
+- The canary audit stays below the accountant at every ε. Its lower bounds are 2.00 at ε = ∞, 0.34 at ε = 8 and 0.00
+  at ε = 1 (184, 129 and 105 of 200 guesses correct).
+
+**What counts as a result** (fixed in PREREG_MIA §7):
+- **A leak:** the best attack's AUC interval excludes 0.5 in at least 2 of 3 seeds.
+- **One arm leaks less than another** only if, at validation macro-F1 within 0.01, its empirical ε is lower in every
+  seed.
+- **Finite shots count as a privacy mechanism** only if the finite-shot VQC sits below the exact one on the
+  ε-against-accuracy curve. At 1,024 shots, shot noise adds about 15% to the DP noise's standard deviation for `vqc`
+  (Q-1b, re-measured on real rows; *[PRIV-3, #68]*), so the expected answer is no measurable privacy from shots alone.
+  It is tested, not assumed. Shot noise is never subtracted from a DP budget, because no accountant covers it.
+- **The claim is example-level only** (D13). The privacy unit is one row (one 10- or 100-packet window). The data has
+  no device column, so nothing here is a guarantee for a device or a site; that needs client-level DP.
+
+## 7. The secure channel (with Sheghaf)
+
+*To write with Sheghaf after D14 and PQ-1 (#61).* It covers what the post-quantum channel protects in this threat
+model (D15, `docs/PQ_CHANNEL.md`). Its measured cost (E7) belongs to Sheghaf's chapter and is only referenced here.
+
+## 8. Limits
+
+These are the limits of what this chapter's results can support. Each is stated so that no number is read as covering
+more than it does.
+- **Simulated federation.** Every federated run is a simulation on one machine. The sites are partitions of one
+  dataset: IID, sites holding 8 attack types each, or sites holding whole families. They are trained with a batched
+  FedAvg loop whose result equals sequential training (largest difference 2e-10). No result covers network failures,
+  stragglers, sites joining or leaving, or real organisations with different hardware and traffic.
+- **One measurement campaign.** All results are on CICIoT2023, one lab's capture. The sites are slices of the same
+  campaign, so they share devices, tools and recording settings; real sites would differ far more. The two-lab run
+  with CICIoMT2024 (FED-8) is a dry run on one split. It waits for its cleaner (DATA-8b) and for the check that shared
+  features mean the same in both datasets (DATA-9). It uses CIC's own train/test split as published, so its scores
+  are also reported without exact twins.
+- **Shortcuts in the features.** `Number` turned out to be the packet-window size the data was recorded with, not a
+  property of the traffic. With it, protocol B caught 98% of unseen attacks at 1% false alarms; without it, 52%. It is
+  excluded everywhere (D9). Two features still carry part of the window size and are kept as a named limitation (D9
+  outcome, 3 Dec). Without `Tot sum`, unseen-type detection under protocol B with the top 8 falls from 0.974 to 0.787,
+  and without `Tot sum` and `Rate`, to 0.492, while protocol A falls by 0.07–0.10 macro-F1 in every case. So the
+  protocol B numbers in this chapter may be optimistic for a detector that sees only one window size.
+- **Exact copies.** On the model's 35 input features, 73.9% of rows have an exact copy (61.1% on all 37 columns;
+  D8, DATA-4), so a test row often has a twin in training. Twins are always judged on the input features.
+  Scores are also reported on test rows with no twin in training, and membership inference draws members and
+  non-members from different twin groups.
+- **Stand-in inputs and the validation block in sections 1–4.** Those numbers come from the grid on stand-in features,
+  scored on the validation block with thresholds set on the same rows. Before submission, they are replaced by the
+  final runner's numbers on DATA-6, scored once on the test block with thresholds from validation.
+- **No conclusion from one run.** On 30 Nov, a single run suggested that FedAvg's per-round optimizer reset, not
+  federation, cost 0.08 macro-F1 on IID sites. Over the 15 runs of the final grid there is no such gap. Centralised,
+  centralised with the reset, and FedAvg are within 0.025, and FedAvg is above centralised as often as below.
+  - The same arm moves by up to 0.27 between seeds of one fold.
+  - The same seed differs by up to 0.06 between two machines.
+
+  Every number here is a mean over folds and seeds with its spread, and no finding rests on a single run.
+- **Attacks limited to labels.** Malicious sites change only their own labels (label flipping, class suppression),
+  and at most 20% of sites are malicious. Out of scope (`docs/THREAT_MODEL.md` §2):
+  - model-replacement and scaling attacks on the weights;
+  - backdoor triggers;
+  - Sybil attacks beyond 20% of sites;
+  - a server that deviates from the protocol;
+  - gradient inversion;
+  - attack traffic crafted to evade the trained detector.
+- **Robust aggregation tested in two forms.** Coordinate-wise median and trimmed mean are tested. Rules that weigh
+  clients by trust or history, such as Krum or FLTrust, are not.
+- **Privacy is example-level only** (D13), and the privacy results come after Gate 1 (section 6).
+- **No quantum advantage is claimed.** The VQC is compared with classical models of the same size and with random
+  Fourier features. Under federation it names never-held attack types as well as the same-size MLP does, but it
+  detects less at fixed false-alarm rates and is less stable on whole-family sites (section 1). The quantum circuits
+  are simulated exactly, with finite shots only as a test of shot noise; no result covers hardware noise.
+
+---
+
+## References
 - E. C. P. Neto, S. Dadkhah, R. Ferreira, A. Zohourian, R. Lu, A. A. Ghorbani. CICIoT2023: a real-time dataset and
   benchmark for large-scale attacks in IoT environment. *Sensors* 23(13), 2023.
 - B. McMahan, E. Moore, D. Ramage, S. Hampson, B. Agüera y Arcas. Communication-efficient learning of deep networks
@@ -164,3 +345,14 @@ this chapter is a mean over folds and seeds, with its spread.
 - E. Bagdasaryan, A. Veit, Y. Hua, D. Estrin, V. Shmatikov. How to backdoor federated learning. *AISTATS* 2020.
 - M. Fang, X. Cao, J. Jia, N. Gong. Local model poisoning attacks to Byzantine-robust federated learning.
   *USENIX Security* 2020.
+- T. Chen, C. Guestrin. XGBoost: a scalable tree boosting system. *KDD* 2016.
+- L. Breiman. Random forests. *Machine Learning* 45(1), 2001.
+- D. J. Beutel, T. Topal, A. Mathur, X. Qiu, J. Fernandez-Marques, Y. Gao, L. Sani, K. H. Li, T. Parcollet,
+  P. P. B. de Gusmão, N. D. Lane. Flower: a friendly federated learning research framework. arXiv:2007.14390, 2020.
+- M. Abadi, A. Chu, I. Goodfellow, H. B. McMahan, I. Mironov, K. Talwar, L. Zhang. Deep learning with differential
+  privacy. *CCS* 2016.
+- S. Yeom, I. Giacomelli, M. Fredrikson, S. Jha. Privacy risk in machine learning: analyzing the connection to
+  overfitting. *IEEE CSF* 2018.
+- N. Carlini, S. Chien, M. Nasr, S. Song, A. Terzis, F. Tramèr. Membership inference attacks from first principles.
+  *IEEE S&P* 2022.
+- T. Steinke, M. Nasr, M. Jagielski. Privacy auditing with one (1) training run. *NeurIPS* 2023.

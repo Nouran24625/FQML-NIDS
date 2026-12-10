@@ -1,15 +1,17 @@
 """PRIV-3 on real rows: check 1 (our DP-SGD against Opacus, same MLP) and check 3 (one-run canary audit). Owner: Nouran.
 
-Data: CICIoT2023 protocol A, fold 0. Training: at most --train-per-type rows per attack type, spread over time
-(fqml.data.rows.cap_per_label); validation: at most 500 rows per type of the fold's validation block. 35 features
-(no IAT, no Number). Scaling to [0, pi]: clip to the training 1st-99th percentile, then min-max (a stand-in until the
-DATA-6 preprocessing is built; both runs of every check use the same inputs, so the comparison is unaffected).
+Data: CICIoT2023 protocol A, fold 0 of the committed manifest (data/folds/ciciot2023_A.json). Training: at most
+--train-per-type rows per attack type of the fold's training block, spread over time (fqml.data.rows.cap_per_label);
+validation: at most 500 rows per type of the fold's validation block. Inputs: the fold's DATA-6 preprocessing
+(results/preprocess/ciciot2023_A_f0.json), feature set "all" (35 features: no IAT, no Number), in [0, pi].
 
 Check 1, for each epsilon: MatchedMLP (256 parameters) trained (a) with fqml.privacy.dpsgd.dp_fit and (b) with Opacus's
 PrivacyEngine.make_private_with_epsilon, same seed, Poisson sampling, batch 256, clip 1.0, delta 1e-6, same epochs,
 Adam, unweighted cross-entropy. Reported: noise multiplier and epsilon of each, validation macro-F1 of each.
 Pass: noise multipliers within 5% and epsilons within 10% (the two use the same RDP analysis; ours searches more
 orders, so it may be slightly tighter); macro-F1 within 0.05 (different random batches, same mechanism).
+Every reported epsilon comes from the RDP accountant (D13), for ours and for Opacus. That is the looser of the two
+bounds; ours also records the PRV accountant's estimate beside it (epsilon_prv).
 
 Check 3, for each epsilon in {inf, 8, 1}: 1,000 canaries, MLP-3000, one training run each, empirical lower bound on
 epsilon at 95% confidence. Pass: every private run's bound is at most its accountant epsilon.
@@ -31,26 +33,27 @@ import torch
 import torch.nn.functional as F
 
 from fqml.data.rows import CICIOT2023_V1, cap_per_label, read_rows
-from fqml.eval.checkpoint1 import REPORT, label_ranges, split_rows
+from fqml.data.folds import fold_rows, load_manifest, manifest_path
+from fqml.data.preprocess import Preprocessor, settings_path
+from fqml.eval.checkpoint1 import REPORT, label_ranges
 from fqml.models.classical import build
 from fqml.privacy.audit import run_audit
 from fqml.privacy.dpsgd import dp_fit
 
-DROP = ("IAT", "Number")
+ROOT = Path(__file__).resolve().parents[1]        # repository root: paths work from any directory
+PREPROCESS = settings_path("ciciot2023", "A", 0)       # results/preprocess/ciciot2023_A_f0.json (DATA-6)
 
 
 def load(train_per_type, val_per_type, seed=0):
     report = json.loads(Path(REPORT).read_text())
-    feats = [f for f in report["features"] if f not in DROP]
-    pool, val_ids, _ = split_rows("A-gap100", report, 0, seed)
+    manifest = load_manifest(manifest_path("ciciot2023", "A"))
+    pre = Preprocessor.from_json(PREPROCESS)
+    feats = pre.names("all")
     ranges = label_ranges(report)
-    tr = read_rows(CICIOT2023_V1, cap_per_label(pool, ranges, train_per_type), ["y", *feats])
-    va = read_rows(CICIOT2023_V1, cap_per_label(np.sort(val_ids), ranges, val_per_type), ["y", *feats])
-    Xtr, Xva = tr[feats].to_numpy(np.float64), va[feats].to_numpy(np.float64)
-    lo, hi = np.percentile(Xtr, 1, axis=0), np.percentile(Xtr, 99, axis=0)
-    span = np.where(hi > lo, hi - lo, 1.0)
-    scale = lambda X: (np.pi * (np.clip(X, lo, hi) - lo) / span).astype(np.float32)   # noqa: E731
-    return scale(Xtr), tr["y"].to_numpy(np.int64), scale(Xva), va["y"].to_numpy(np.int64), feats
+    tr = read_rows(CICIOT2023_V1, cap_per_label(fold_rows(manifest, 0, "train"), ranges, train_per_type), ["y", *feats])
+    va = read_rows(CICIOT2023_V1, cap_per_label(fold_rows(manifest, 0, "val"), ranges, val_per_type), ["y", *feats])
+    return (pre.transform(tr, "all"), tr["y"].to_numpy(np.int64), pre.transform(va, "all"), va["y"].to_numpy(np.int64),
+            feats)
 
 
 def macro_f1(model, X, y):
@@ -90,7 +93,7 @@ def main():
     ap.add_argument("--epochs", type=int, default=5)
     ap.add_argument("--audit-epochs", type=int, default=30)
     ap.add_argument("--canaries", type=int, default=1000)
-    ap.add_argument("--out", default="results/priv3/checks_A_f0.json")
+    ap.add_argument("--out", default=str(ROOT / "results/priv3/checks_A_f0.json"))
     a = ap.parse_args()
     torch.set_num_threads(max(1, torch.get_num_threads()))
     delta, clip, batch, lr = 1e-6, 1.0, 256, 0.01
@@ -125,7 +128,7 @@ def main():
               f"{r['empirical_epsilon_lower_bound']:.3f} ({r['correct']}/{r['guesses']} correct) -> "
               f"{'PASS' if r['passes'] else 'FAIL'}")
 
-    out = {"task": "PRIV-3 checks 1 and 3", "data": "CICIoT2023 protocol A fold 0, 35 features, min-max stand-in",
+    out = {"task": "PRIV-3 checks 1 and 3", "data": "CICIoT2023 protocol A fold 0 (manifest), DATA-6 inputs, feature set all (35)",
            "machine": platform.platform(), "torch": torch.__version__, "args": vars(a), "delta": delta, "clip": clip,
            "batch": batch, "lr": lr, "check1_vs_opacus": check1, "check3_canary_audit": check3,
            "all_pass": all(r["passes"] for r in check1 + check3), "seconds": round(time.time() - t0)}

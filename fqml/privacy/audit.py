@@ -49,13 +49,43 @@ def epsilon_lower_bound(correct: int, guesses: int, beta: float = 0.05, delta: f
     return lo
 
 
-def make_canaries(m: int, n_features: int, n_classes: int, seed: int = 0):
-    """(X [m, d] float32 in [0, pi], y [m] int64, included [m] bool) with P(included) = 1/2, independently."""
+def make_canaries(m: int, n_features: int, n_classes: int, seed: int = 0, *, rows=None, labels=None,
+                  return_index: bool = False):
+    """(X [m, d] float32, y [m] int64, included [m] bool) with P(included) = 1/2, independently.
+
+    rows=None     the primary canaries: points uniform in [0, pi]^d with a uniformly random label.
+    rows given    the secondary canaries of PREREG_MIA section 5 (D13 review): m distinct rows drawn without
+                  replacement from `rows` [n, d] (already preprocessed; the caller picks the eligible ones, e.g. rows
+                  whose dup_group has no other row in the training sample), each with a uniformly random WRONG label
+                  (never `labels[i]`, the row's true label). The caller leaves the drawn rows out of the ordinary
+                  training data and adds back only the included ones, with their canary label.
+    return_index  also return index [m] int64: which entries of `rows` were drawn (rows given only).
+    """
     rng = np.random.default_rng(seed)
-    X = (rng.random((m, n_features)) * np.pi).astype(np.float32)
-    y = rng.integers(0, n_classes, m).astype(np.int64)
+    if rows is None:
+        if labels is not None or return_index:
+            raise ValueError("labels and return_index go with rows")
+        X = (rng.random((m, n_features)) * np.pi).astype(np.float32)
+        y = rng.integers(0, n_classes, m).astype(np.int64)
+        included = rng.random(m) < 0.5
+        return X, y, included
+    rows = np.asarray(rows)
+    if rows.ndim != 2 or rows.shape[1] != n_features:
+        raise ValueError(f"rows must be [n, {n_features}], got {rows.shape}")
+    if labels is None:
+        raise ValueError("rows need their true labels, so every canary gets a wrong one")
+    labels = np.asarray(labels, dtype=np.int64)
+    if labels.shape != (len(rows),):
+        raise ValueError(f"labels must be [{len(rows)}], got {labels.shape}")
+    if n_classes < 2 or labels.min() < 0 or labels.max() >= n_classes:
+        raise ValueError(f"labels must lie in 0 .. {n_classes - 1} (and n_classes >= 2)")
+    if m > len(rows):
+        raise ValueError(f"{m} canaries asked from {len(rows)} rows")
+    index = np.sort(rng.choice(len(rows), m, replace=False)).astype(np.int64)
+    X = rows[index].astype(np.float32, copy=True)
+    y = (labels[index] + rng.integers(1, n_classes, m)) % n_classes     # uniform over the n_classes - 1 others
     included = rng.random(m) < 0.5
-    return X, y, included
+    return (X, y.astype(np.int64), included, index) if return_index else (X, y.astype(np.int64), included)
 
 
 @torch.no_grad()

@@ -1,0 +1,44 @@
+#!/bin/bash
+# Run a command inside the FQML-NIDS image (same image as docker/compose.yml "dev").
+# Usage: fqml python -m pytest -q     |   fqml   (shell inside the image)
+#
+# Speed: /pool reads at ~14 MB/s (the 1.5 GB cleaned parquet takes ~110 s), local disk at ~3 GB/s (1.4 s).
+# So the first run on each node copies the data folder to that node's local disk (/var/tmp/$USER/data,
+# checked against data/checksums.json), and every later run on that node reads the local copy.
+# The code still sees the usual path /workspace/data/interim/ciciot2023_v1/.  FQML_NO_STAGE=1 turns this off.
+#
+# FQML_REPO must name the clone whose code runs (e.g. export FQML_REPO=$HOME/FQML-NIDS-ganna). There is no default:
+# a silent fallback to ~/FQML-NIDS once ran a whole array in another member's checkout (3 Dec).
+SIF=/pool/scratch/$USER/images/fqml-nids-dev.sif
+if [ -z "${FQML_REPO:-}" ]; then
+  echo "set FQML_REPO to the clone you mean" >&2
+  exit 1
+fi
+REPO=$FQML_REPO
+SRC=$REPO/data/interim/ciciot2023_v1
+LOCAL=/var/tmp/$USER/data/ciciot2023_v1
+WANT=$(grep -o '"interim/ciciot2023_v1/ciciot2023_clean_v1.parquet": "[0-9a-f]*"' "$REPO/data/checksums.json" | grep -o '[0-9a-f]\{64\}')
+BINDS=(--bind "$REPO":/workspace)
+
+if [ -z "$FQML_NO_STAGE" ] && [ -f "$SRC/ciciot2023_clean_v1.parquet" ] && [ -n "$WANT" ]; then
+  mkdir -p "$LOCAL" && chmod 700 "/var/tmp/$USER" 2>/dev/null
+  (
+    flock 9                                   # one copy per node, even with many array tasks starting at once
+    if [ "$(cat "$LOCAL/.sha256" 2>/dev/null)" != "$WANT" ]; then
+      echo "fqml: copying the dataset to local disk on $(hostname) (first run here, ~2 min)" >&2
+      cp "$SRC/ciciot2023_clean_v1.parquet" "$LOCAL/.part" &&
+      [ "$(sha256sum "$LOCAL/.part" | cut -c1-64)" = "$WANT" ] &&
+      mv "$LOCAL/.part" "$LOCAL/ciciot2023_clean_v1.parquet" && echo "$WANT" > "$LOCAL/.sha256" ||
+      { rm -f "$LOCAL/.part"; echo "fqml: local copy failed, reading from /pool instead" >&2; }
+    fi
+  ) 9>"$LOCAL/.lock"
+  [ "$(cat "$LOCAL/.sha256" 2>/dev/null)" = "$WANT" ] && BINDS+=(--bind "$LOCAL":/workspace/data/interim/ciciot2023_v1)
+fi
+# Slurm ids for the result files (D14): --cleanenv drops every host variable, so these are passed on by name.
+ENVS=(--env MLFLOW_TRACKING_URI=sqlite:////workspace/mlruns/mlflow.db)
+for v in SLURM_JOB_ID SLURM_ARRAY_JOB_ID SLURM_ARRAY_TASK_ID SLURMD_NODENAME; do
+  [ -n "${!v:-}" ] && ENVS+=(--env "$v=${!v}")
+done
+
+[ $# -eq 0 ] && set -- bash
+exec singularity exec --cleanenv "${BINDS[@]}" --pwd /workspace "${ENVS[@]}" "$SIF" "$@"
