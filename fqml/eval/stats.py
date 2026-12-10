@@ -201,10 +201,17 @@ def e0_primary(log: pd.DataFrame, protocol: str = "A", *, alpha: float = 0.05, m
 
 
 # ---- classical-equivalent size ---------------------------------------------------------------------------------
-def _locate(params: np.ndarray, curve: np.ndarray, v: float) -> tuple[float | None, str]:
+def _below_label(params: np.ndarray, names: dict | None) -> str:
+    """A score below the smallest rung: 'below mlp_p64 (59 parameters)' when the rung's name is known (PREREG_E0
+    section 7, wording row of 3 Dec), else '< 59'."""
+    name = (names or {}).get(params[0])
+    return f"below {name} ({params[0]:g} parameters)" if name else f"< {params[0]:g}"
+
+
+def _locate(params: np.ndarray, curve: np.ndarray, v: float, names: dict | None = None) -> tuple[float | None, str]:
     """Parameter count at which the non-decreasing `curve` (over sorted `params`) first reaches `v`."""
     if v < curve[0]:
-        return None, f"< {params[0]:g}"
+        return None, _below_label(params, names)
     if v > curve[-1]:
         return None, f"> {params[-1]:g}"
     i = int(np.argmax(curve >= v))                       # first rung whose score reaches v
@@ -219,16 +226,18 @@ def _locate(params: np.ndarray, curve: np.ndarray, v: float) -> tuple[float | No
 def _rank(entry: dict) -> float:
     if entry["value"] is not None:
         return entry["value"]
-    return -math.inf if entry["label"].startswith("<") else math.inf
+    return math.inf if entry["label"].startswith(">") else -math.inf
 
 
-def classical_equivalent_size(ladder: dict, vqc: pd.Series) -> dict:
-    """PREREG section 4. `ladder`: {parameter count: Series of fold scores}; `vqc`: Series of fold scores.
+def classical_equivalent_size(ladder: dict, vqc: pd.Series, names: dict | None = None) -> dict:
+    """PREREG section 4. `ladder`: {parameter count: Series of fold scores}; `vqc`: Series of fold scores;
+    `names` (optional): {parameter count: rung name}, for the wording below the first rung.
 
     Per fold, the ladder scores are made non-decreasing with isotonic regression on log(parameters); the VQC's
     score is located on that curve, interpolating linearly in log(parameters) between neighbouring rungs.
-    Below the first rung: '< {min}'; above the last: '> {max}'. Returns {per_fold, median, min, max}; median,
-    min and max are {value, label} (value None for a '<' or '>' answer)."""
+    Below the first rung: 'below mlp_p64 (59 parameters)' with `names` (PREREG_E0 section 7, 3 Dec), '< 59'
+    without; above the last: '> {max}'. Returns {per_fold, median, min, max}; median, min and max are
+    {value, label} (value None for an answer below or above the ladder)."""
     from sklearn.isotonic import IsotonicRegression
 
     params = np.array(sorted(ladder), dtype=np.float64)
@@ -240,7 +249,7 @@ def classical_equivalent_size(ladder: dict, vqc: pd.Series) -> dict:
         if np.isnan(y).any():
             raise ValueError(f"fold {fold}: a ladder rung has no score")
         curve = IsotonicRegression(increasing=True).fit(np.log(params), y).predict(np.log(params))
-        value, label = _locate(params, curve, float(vqc[fold]))
+        value, label = _locate(params, curve, float(vqc[fold]), names)
         per_fold.append({"fold": int(fold), "vqc_score": float(vqc[fold]), "value": value, "label": label,
                          "curve": curve.tolist()})
     if not per_fold:
@@ -284,20 +293,17 @@ def e0_sizes(log: pd.DataFrame, protocol: str = "A", *, variant: str = MAIN_VARI
         by_params.setdefault(n, []).append(rung)
     shared = [f"{' and '.join(r)} are the same network ({n} parameters): scores averaged"
               for n, r in by_params.items() if len(r) > 1]
-    # Below the smallest rung: named by the rung, not "< 64" (PREREG section 7, 3 Dec: wording only).
-    lowest = min(by_params)
-    below = {f"< {lowest:g}": f"below {' and '.join(by_params[lowest])} ({lowest} parameters)"}
-    name = (lambda label: below.get(label, label))
     for task, metric in METRICS.items():
         ladder = {n: pd.concat([fold_scores(log, r, metric, protocol, folds=folds, seeds=seeds, variant=variant)
                                 for r in rungs], axis=1).mean(axis=1)
                   for n, rungs in by_params.items()}
+        names = {float(n): " / ".join(rungs) for n, rungs in by_params.items()}
         for model in VQCS:
             res = classical_equivalent_size(ladder, fold_scores(log, model, metric, protocol, folds=folds,
-                                                                seeds=seeds, variant=variant))
-            rows.append({"model": model, "task": task, "protocol": protocol, "median": name(res["median"]["label"]),
-                         "min": name(res["min"]["label"]), "max": name(res["max"]["label"]),
-                         "per_fold": [name(e["label"]) for e in res["per_fold"]], "ladder_params": res["params"],
+                                                                seeds=seeds, variant=variant), names)
+            rows.append({"model": model, "task": task, "protocol": protocol, "median": res["median"]["label"],
+                         "min": res["min"]["label"], "max": res["max"]["label"],
+                         "per_fold": [e["label"] for e in res["per_fold"]], "ladder_params": res["params"],
                          "note": "; ".join(shared)})
     return pd.DataFrame(rows)
 

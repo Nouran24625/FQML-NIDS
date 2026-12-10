@@ -50,4 +50,4 @@ for p in $PROTOCOLS; do
     done
   done
 done
-echo "$(wc -l < "$OUT") tasks in $OUT; submit with: sbatch --array=0-$(( $(wc -l < "$OUT") - 1 ))%8 scripts/workstation/fed_grid.sbatch"
+echo "$(wc -l < "$OUT") tasks in $OUT; submit with: FQML_REPO=$PWD sbatch --array=0-$(( $(wc -l < "$OUT") - 1 ))%8 scripts/workstation/fed_grid.sbatch"

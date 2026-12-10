@@ -77,8 +77,8 @@ The other two attackers belong elsewhere. The outsider on the link is countered 
 inference in section 6.
 
 The threat model also says whose privacy matters. One flow record is a 10- or 100-packet window, and a device
-produces thousands of near-identical windows: 56.5% of the cleaned rows have an exact copy (D8). A guarantee per
-record therefore says little about a device or a site. Phase 1 privacy results are example-level and labelled so
+produces thousands of near-identical windows: on the 35 features the models see, 73.9% of the cleaned rows have
+at least one exact copy (D8, DATA-4). A guarantee per record therefore says little about a device or a site. Phase 1 privacy results are example-level and labelled so
 (D13); device- and site-level guarantees need client-level differential privacy and come with the federated phase.
 
 ## 3. Poisoning attacks
@@ -238,9 +238,11 @@ more private only because it learned less.
 The setting favours the attacker: 10 sites of 500 rows and 20 local epochs per round, with the realistic federated
 setting beside it. If no leak shows where it is easiest to find, none is expected in practice.
 
-**Twins.** 61.1% of the cleaned CICIoT2023 rows have at least one exact copy (D8, DATA-4). Any attack would call a
-non-member that copies a member a member, and so would a model that leaks nothing. So members and non-members are
-drawn from different duplicate groups.
+**Twins.** On the 35 features the models see, 73.9% of the cleaned CICIoT2023 rows have at least one exact copy
+(61.1% on all 37 columns, `IAT` included; D8, DATA-4). Any attack would call a non-member that copies a member a
+member, and so would a model that leaks nothing. So members and non-members are drawn from different twin groups,
+keyed on the 35 input features: the same keys as E0's no-twin scores, not the cleaner's `dup_group`, which also
+counts `IAT`.
 
 **The canary audit.** 1,000 canaries are each put into the training data with probability 1/2. After one training run
 the attacker guesses "in" for the 100 highest-scoring canaries and "out" for the 100 lowest. The number of correct
@@ -297,9 +299,10 @@ more than it does.
   outcome, 3 Dec). Without `Tot sum`, unseen-type detection under protocol B with the top 8 falls from 0.974 to 0.787,
   and without `Tot sum` and `Rate`, to 0.492, while protocol A falls by 0.07–0.10 macro-F1 in every case. So the
   protocol B numbers in this chapter may be optimistic for a detector that sees only one window size.
-- **Exact copies.** 61.1% of rows have an exact copy (D8, DATA-4), so a test row often has a twin in training.
+- **Exact copies.** On the model's 35 input features, 73.9% of rows have an exact copy (61.1% on all 37 columns;
+  D8, DATA-4), so a test row often has a twin in training. Twins are always judged on the input features.
   Scores are also reported on test rows with no twin in training, and membership inference draws members and
-  non-members from different duplicate groups.
+  non-members from different twin groups.
 - **Stand-in inputs and the validation block in sections 1–4.** Those numbers come from the grid on stand-in features,
   scored on the validation block with thresholds set on the same rows. Before submission, they are replaced by the
   final runner's numbers on DATA-6, scored once on the test block with thresholds from validation.

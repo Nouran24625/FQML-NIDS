@@ -8,7 +8,11 @@ on first use (the network file system reads at about 14 MB/s).
 
 **The wrapper** is `scripts/workstation/fqml`; the copy in use is `~/bin/fqml`. Install or update it with
 `install -m 755 scripts/workstation/fqml ~/bin/fqml` (`install` writes it whole, so running jobs are not affected).
-- It runs the code of `$FQML_REPO` (default `~/FQML-NIDS`) at `/workspace` in the image.
+- It runs the code of `$FQML_REPO` at `/workspace` in the image. `FQML_REPO` has no default: without it `fqml`
+  prints "set FQML_REPO to the clone you mean" and exits with status 1 (since 3 Dec; the old fallback to
+  `~/FQML-NIDS` once ran an array in another member's checkout). Set it in each shell, e.g.
+  `export FQML_REPO=$HOME/FQML-NIDS` for Kareem's grid, or put it before `sbatch`: Slurm passes the submitting
+  shell's environment to the job, and `e0_grid.sbatch` / `fed_grid.sbatch` stop at once if it is missing.
 - It stages and uses the dataset only when that clone holds `data/interim/ciciot2023_v1/ciciot2023_clean_v1.parquet`,
   because the parquet isn't in git. In a new clone, add it first with a hard link (no second 1.5 GB copy):
   `mkdir -p data/interim/ciciot2023_v1 && ln ~/FQML-NIDS/data/interim/ciciot2023_v1/ciciot2023_clean_v1.parquet data/interim/ciciot2023_v1/`
@@ -22,7 +26,7 @@ on first use (the network file system reads at about 14 MB/s).
 git pull                                              # the repository is publicly readable
 bash scripts/workstation/make_fed_tasks.sh            # writes results/fed_tasks.txt, skips finished results
 mkdir -p results/fed_grid_logs
-sbatch --array=0-<N-1>%8 scripts/workstation/fed_grid.sbatch   # N = tasks; the script prints this line
+FQML_REPO=$PWD sbatch --array=0-<N-1>%8 scripts/workstation/fed_grid.sbatch   # N = tasks; the script prints this line
 squeue -u $USER                                       # progress; logs in results/fed_grid_logs/
 ```
 
@@ -87,7 +91,7 @@ result files (`results/fed_final[_standin]/runs/`).
 
 ```bash
 bash scripts/workstation/make_fed_final_tasks.sh       # writes results/fed_final_tasks.txt
-sbatch --array=0-<N-1>%8 --export=ALL,TASKS=results/fed_final_tasks.txt scripts/workstation/fed_grid.sbatch
+FQML_REPO=$PWD sbatch --array=0-<N-1>%8 --export=ALL,TASKS=results/fed_final_tasks.txt scripts/workstation/fed_grid.sbatch
 python -m fqml.exp.results --dirs results/fed_final_standin --out results/results_log_fed_standin.csv
 ```
 
