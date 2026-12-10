@@ -903,15 +903,93 @@ protocol C is extended to the Bluetooth part of the dataset.
 
 ---
 
+## D14 — Where runs happen, what every run records, and where its result goes
+
+**Date:** 2 Dec 2026, revised 10 Dec · **Owner:** Sheghaf (infrastructure) · **Reviewers:** Kareem, Nouran ·
+**Status:** written, waiting for approval (#61). Due 23 Nov, written late; revised on 10 Dec to describe how the runs
+actually go now, with Kareem's review (2 Dec) and Nouran's (3 Dec).
+
+**Decision.**
+- **Reported runs happen on the university workstation** (CSIT compute pool, Slurm, CPU partition), in the team
+  image: `docker/Dockerfile` built with rootless Podman and converted to Singularity, run through the `fqml`
+  wrapper. Its source is `scripts/workstation/fqml` (#63), installed to `~/bin/fqml`. It runs the clone named by
+  `FQML_REPO` (required since #71) at `/workspace`, stages the parquet on each node's local disk, and lets no host
+  variable into the image except the MLflow address and the four Slurm ids. The image is the laptops' image:
+  `pip freeze` identical and the test suite passing on both (25 Nov).
+- **Grids go out as Slurm arrays, one run per task:** `make_e0_tasks.sh` + `e0_grid.sbatch` for E0 (Nouran),
+  `make_fed_final_tasks.sh` + `fed_grid.sbatch` for the federated finals (Kareem; `make_fed_tasks.sh` is the
+  first-pass grid), all in `scripts/workstation/`. A task asks for **2 CPUs and 8 GB**; XGBoost and Random Forest
+  at N = 50,000 per type get more memory and threads when submitted (`results/e0_tasks_big.txt`). Each grid runs
+  from its own clone at one commit (E0: `~/FQML-NIDS-grid`), so every run of a grid records the same commit.
+- **Laptops (Docker)** are for development, tests and smoke runs (`--smoke` writes to `runs/e0_smoke/`, never
+  committed). The Colab notebook and the Drive data copy of the old plan are not used for any run.
+- **One table, one machine.** The same run and seed differ by up to 0.06 macro-F1 between a laptop and the
+  workstation (3,000-parameter MLP, CONTEXT §5), so every run of one comparison (all models, folds and seeds of a
+  protocol) comes from the workstation. A run re-done elsewhere replaces nothing unless the
+  whole setting is re-done there.
+- **Data.** One cleaned file, `ciciot2023_clean_v1.parquet`, SHA-256 in `data/checksums.json`; on the workstation
+  in `~/FQML-NIDS/data/interim/ciciot2023_v1/` (hard-linked into the other clones, since the parquet is not in git)
+  and staged by the wrapper on each node's local disk. Every result file records the recorded checksum and the
+  file's size (`params.data`).
+- **Every run writes one result file** (`fqml/exp/results.py`, format `fqml-e0-result/1`), through a temporary
+  file and a rename. A finished run is skipped, so a grid can be re-submitted after an outage without repeating
+  work (as on 9 Dec). The folders:
+
+  | Runs | Folder |
+  |---|---|
+  | E0 on DATA-6 inputs | `results/e0/runs/`, or `$E0_OUTDIR/runs/` when set (e.g. `results/e0_preliminary/`) |
+  | E0 on the stand-in inputs (pipeline checks, never reported) | `results/e0_standin/runs/` |
+  | Federated finals, FedAvg and centralised arms | `results/fed_final/runs/` |
+  | Federated finals, local-only (one score block per client: a different shape) | `results/fed_final/runs_local/` |
+  | Federated finals on the stand-in inputs (never reported) | `results/fed_final_standin/` |
+
+  Tuning choices go to `<folder>/tuning/`; model weights to `runs/` (not committed). The results log of a table is
+  built from the folders of that table only.
+- **What every result file records** (`environment`): the git commit and whether the checkout had changes (next
+  rule), the environment hash (SHA-256 of `requirements/lock.txt`), the versions of torch, numpy, pandas,
+  scikit-learn, xgboost, pyarrow and pennylane, the machine (node name), platform, Python, device and threads, and
+  the Slurm job, array job, array task and node. **The Slurm ids are recorded from 2 Dec on** (the wrapper passes
+  them since then, #63); files written before have `environment.slurm = {}` and still name the node under
+  `machine`.
+- **A result from a changed checkout is not reported.** `environment.git.dirty` is true when a tracked file is
+  modified, or when a file that is not committed yet sits under `fqml/`, `experiments/`, `scripts/`, `spikes/` or
+  `configs/`; `environment.git.changed` lists those paths (up to 20). The second half is new on 10 Dec (Kareem's
+  review): before it, a run of an uncommitted script was recorded as clean. Results, logs and caches are outside
+  those folders, so a grid writing its own results stays clean. A dirty run is re-done from a clean checkout before
+  it enters a table; the results log carries the flag as `git_dirty`. Files written before 10 Dec were checked only
+  for modified tracked files.
+- **The results log is built, never edited:** `python -m fqml.exp.results --dirs <folders>` writes
+  `results/results_log.csv` from the result files; tables and charts come from it by script
+  (`scripts/make_e0_tables.py`, EVAL-4).
+- **MLflow** stays available for looking at laptop runs (port 5001) but is not the record: nothing is reported from
+  MLflow alone. INTERFACES §5 still lists MLflow parameters; the same fields are in the result file. Saying "the
+  result file is the record" in INTERFACES would be an "Interface change" PR.
+
+**Why.** One image everywhere and the measured speeds make the workstation the place for grids: one run is no
+faster there than on a laptop (159 s against 141 s), but 15 runs finished in 621 s as one array against about 40
+minutes one after another on a laptop (CONTEXT §3). The result file carries what is needed to repeat a run:
+commit, lock-file hash, data checksum, run ID, settings, machine and Slurm job.
+
+**Revisit if:** the workstation account's new end date (an extension past 8 Dec was approved by the supervisor,
+date to be confirmed) comes before the runs that need it; the team adopts a CUDA image; a table needs a field the
+result file does not have.
+
+---
+
 ## Pending decisions
 
 **All six written decisions are accepted** (by all four in the approvals PR, Dec 2026): the D9 addition
 (`Number`), D11 part 2, D13 (with Kareem's two changes), E5, D12 and D16. The same PR records the approval by all
 four of the protocol B sensitivity check proposed in `docs/PREREG_E0.md` §7 (row of 3 Dec 2026).
 
+**Written, waiting for approval:**
+
+| # | Decision | Owner | Reviewers |
+|---|---|---|---|
+| D14 | Where runs happen; result files; environment tags (written 2 Dec, revised 10 Dec, #61) | Sheghaf | Kareem, Nouran |
+
 **Not written yet:**
 
 | # | Decision | Owner | Due |
 |---|---|---|---|
-| D14 | Where runs happen; result files; environment tags | Sheghaf | Mon 23 Nov |
 | D10 | CICIDS2017 labels and split | Ganna | Fri 18 Dec |
