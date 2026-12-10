@@ -38,6 +38,6 @@ def test_discrete_grid_has_no_repeated_trial():
 
 
 def test_every_ladder_rung_and_e0_model_has_a_file():
-    expected = {"vqc", "vqc_lin", "vqc_noent", "rff", "mlp_large", "lr", "xgb", "rf",
+    expected = {"vqc", "vqc_lin", "vqc_noent", "rff", "mlp_large", "lr", "xgb", "rf", "logreg",   # logreg: PRIV-4
                 *(f"mlp_p{p}" for p in (64, 120, 128, 256, 512, 1000, 3000))}
     assert set(MODELS) == expected
