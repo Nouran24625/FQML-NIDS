@@ -44,8 +44,14 @@ classical_equivalent_size(ladder: dict[int, pd.Series], vqc: pd.Series) -> dict
     # curve and the parameter count is interpolated linearly in log(params) between neighbouring rungs.
     # Below the first rung -> "< {min}", above the last -> "> {max}". Returns {per_fold: [...], median, min, max}.
 ```
-`n_train` and `n_test` are the fold's **training-sample** and **test-block** row counts from the run log (the
-training sample is what the model learned from, so it sets the overlap term).
+`n_train` and `n_test` are the fold's **training-block** (`train_pool_rows`) and **test-block** (`test_rows`)
+row counts from the run log, so r = n_test / n_train ≈ 1/3 (one test block against three training blocks). The
+correction accounts for folds sharing training data, and that sharing is set by how the data are split into
+blocks, not by how many rows are sampled from the training block (the same reasoning gives r = 1/(k − 1) for plain
+k-fold cross-validation). *Changed 1 Dec 2026, before any E0 result:* the first version said "training sample"
+(~150,000 rows), which gives r ≈ 62, a standard error about 11 times larger, and a test that cannot declare any
+result at all: with five folds, a model ahead by 0.02 on every fold (sd 0.004) would get p ≈ 0.54. See PREREG_E0 §7
+and `docs/notes/review_EVAL-2_2026-12-01.md`.
 
 ## 3. Tests (`tests/test_stats.py`)
 1. **Correction:** with n_test / n_train = 0 the corrected test equals `scipy.stats.ttest_rel`; with r > 0 its
@@ -59,6 +65,8 @@ training sample is what the model learned from, so it sets the overlap term).
    gives sqrt(128 · 256) ≈ 181 (log interpolation); a non-monotone ladder is smoothed first; below 0.50 gives
    "< 64".
 6. **Missing data:** a missing fold or seed raises with the run IDs that are missing.
+7. **Which n_train:** by default `e0_primary` uses the training-block counts; on a log with `train_pool_rows` three
+   times `test_rows` its `r` column is 1/3.
 
 ## 4. Output
 `scripts/make_e0_tables.py` (EVAL-4) calls `e0_primary` and `classical_equivalent_size` and writes the tables; no
