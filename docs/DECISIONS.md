@@ -970,9 +970,9 @@ faster there than on a laptop (159 s against 141 s), but 15 runs finished in 621
 minutes one after another on a laptop (CONTEXT §3). The result file carries what is needed to repeat a run:
 commit, lock-file hash, data checksum, run ID, settings, machine and Slurm job.
 
-**Revisit if:** the workstation account's new end date (an extension past 8 Dec was approved by the supervisor,
-date to be confirmed) comes before the runs that need it; the team adopts a CUDA image; a table needs a field the
-result file does not have.
+**Revisit if:** runs that need the workstation would end after the account does (extended by the supervisor past
+8 Dec; it now ends Tue 23 Mar 2027); the team adopts a CUDA image; a table needs a field the result file does not
+have.
 
 ---
 
