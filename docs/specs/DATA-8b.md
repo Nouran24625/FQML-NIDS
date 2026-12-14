@@ -1,12 +1,14 @@
 # DATA-8b spec: CICIoMT2024 cleaner, label map, quality report, protocol C and FED-8 manifests
 
-**Status:** DRAFT for review (Q1–Q3, Q5 answered by Nouran, 6 Dec; Q4 open) · **Owner:** Ganna · **Reviewers:** Nouran (protocol C), Kareem (FED-8)
-**Interface change:** INTERFACES 2.5.0 → 2.6.0 (sections 1.1, 1.2 and 5; `evaluate()` skips y < 0 in the
+**Status:** DRAFT for review (Q1–Q3, Q5 answered by Nouran, 6 Dec; Q4 and Q5 confirmed by Kareem in his review of #87; Nouran's four review points of #87 applied, 14 Dec) · **Owner:** Ganna · **Reviewers:** Nouran (protocol C), Kareem (FED-8)
+**Interface change:** INTERFACES 2.5.1 → 2.6.0 (after #82; sections 1.1, 1.2 and 5; `evaluate()` skips y < 0 in the
 multiclass scores). Needs approval from all four; section 5 is Sheghaf's.
 **Date:** 4 Dec 2026 · **Depends on:** DATA-8a and D16 (#70, merged) · **Needed by:** DATA-9, protocol C runs, FED-8
 
 > Drafted off the workstation. The code checks were done against `main` 58644e5 on 6 Dec. Nouran answered Q1,
-> Q2, Q3 and Q5 on 6 Dec; Q4 (Kareem) and the hard link (Q7, Nouran's OK) are still open.
+> Q2, Q3 and Q5 on 6 Dec. Kareem confirmed Q4 (`S`) and Q5 in his review of #87. Nouran's review of #87 (protocol C
+> thresholds and inputs, the five shared families with MQTT as an extra, the §7.1 wording, the read-only hard
+> link) is applied in sections 6, 7.1 and 12.
 
 ---
 
@@ -126,15 +128,37 @@ Same top-level sections as `results/data/ciciot2023_quality_v1.json` (`families`
 and never `~/FQML-NIDS-data6` or `~/FQML-NIDS-e0`. How the job sees it: `scripts/workstation/fqml` binds
 only `$FQML_REPO` at `/workspace`, and stages `$FQML_REPO/data/interim/ciciot2023_v1/ciciot2023_clean_v1.parquet`
 to node-local disk when its checksum matches `data/checksums.json`. So the CICIoT2023 file must appear inside
-Ganna's clone at that path: a **hard link** from `~/FQML-NIDS-grid` (same inode, no copy; never written to),
-made with Nouran's OK. The path is git-ignored.
+the job's clone at that path: a **hard link** from `~/FQML-NIDS-grid` (same inode, no copy), made with Nouran's OK.
+The path is git-ignored.
+
+**The link is read-only and checked (Nouran, review of #87).** A hard link is the same file, so a write through
+either path would change the grid's input. So:
+1. Before linking, the file is made read-only: `chmod 444` on it. This applies to every link of that inode (the
+   grid clone's and every other clone's copy), which only read it.
+2. The job records the file's SHA-256 before its first step and again after its last step, and fails if they
+   differ or if either does not match `interim/ciciot2023_v1` in `data/checksums.json`.
+
+Who links which file where: section 12.
 
 ## 7. Manifests (format `fqml-folds/1`)
 
 ### 7.1 Protocol C: `data/folds/ciciomt2024_C.json`
-- Protocol A models only (PREREG_E0). For each A fold k (0–4): train and validation come from
-  `ciciot2023_A.json` fold k; **test = every CICIoMT2024 row** (both CIC splits).
+- Protocol A models only (PREREG_E0). The manifest has **one fold** (Q2 below): test = every CICIoMT2024 row
+  (both CIC splits), train and validation empty. The runner takes each protocol A fold k's (0–4) model and
+  validation block from `data/folds/ciciot2023_A.json`.
 - Records `"train_from": "data/folds/ciciot2023_A.json"`.
+- **Thresholds (Nouran, review of #87):** the alarm thresholds at 1% and 0.1% FPR are those of the scored model,
+  fitted on fold k's **CICIoT2023 validation block** (benign rows), as in its protocol A run. They are never
+  fitted on CICIoMT2024 rows.
+- **Inputs (Nouran, review of #87):** CICIoMT2024 rows are transformed with fold k's CICIoT2023 DATA-6 settings,
+  `results/preprocess/ciciot2023_A_f{k}.json`, exactly as stored. Nothing is refitted on CICIoMT2024 (no new
+  clipping bounds, scaling or top 8). With both rules, CICIoMT2024 is only ever tested, once.
+- **Families (Nouran, review of #87; PREREG_E0 §1):** the PREREG_E0 comparisons under protocol C use the five
+  shared families only (Benign, DDoS, DoS, Recon, Spoofing): the 8- and 7-class scores, attack recall at 1% /
+  0.1% FPR and ROC-AUC count Benign and the 14 shared-family attack types. **MQTT** (5 types, y = −1) is reported
+  **separately, as an extra, binary only**: its detection at 1% and 0.1% FPR, per MQTT type and overall.
+  "Mean detection over attack types" under C is the mean over the 14 shared-family attack types; the 5 MQTT
+  types are listed per type beside it and not averaged in.
 
 **Q2, decided (Nouran, 6 Dec): one fold.** Test = every CICIoMT2024 row, train empty,
 `"train_from": "data/folds/ciciot2023_A.json"`. `check_manifest` gets a protocol C rule: train may be empty
@@ -165,10 +189,13 @@ with `max_gap_frac = 0.1`. Kareem's numbers use 10% of the type's train rows. Fo
 | 10% of the type's train rows (Kareem's numbers) | 185 | 74 | 481 | 407 |
 
 Big types get the full 100 either way. **Decided (Nouran, 6 Dec): protocol A's code exactly,
-`min(100, 10% of the smallest block)`** (gap 18 for Recon-Ping_Sweep). Kareem to confirm for FED-8.
+`min(100, 10% of the smallest block)`** (gap 18 for Recon-Ping_Sweep). **Confirmed by Kareem** (review of #87).
 
 **Q4: the manifest's protocol name.** INTERFACES 1.2 knows A, B, C and R. This is a new kind (one fold,
 CIC split). Proposal: protocol `S` (site), file `ciciomt2024_S.json`. Run-ID parts may not contain `-`.
+**Decided (Kareem, review of #87): `S`.** INTERFACES §1.2 and §5 add `S` (fold 0 only, as for R);
+`fqml/utils/run_id.py` gains `"S"` in the DATA-8b code PR. The E0 runner and `experiments/fed_final.py`
+learn `S` with FED-8 (Kareem), not in this PR.
 
 `check_manifest` must pass for both files (with the protocol C rule from Q2).
 
@@ -209,11 +236,20 @@ Tell Nouran when it is submitted. Estimated 15–25 min, under 2 GB of memory.
 | Q1 | ~~MQTT encoding~~ **Decided:** y = −1, `is_attack` = 1; mask in `evaluate()` plus a test | — |
 | Q2 | ~~Protocol C manifest shape~~ **Decided:** one fold, train empty, `train_from`, protocol C rule in `check_manifest` | — |
 | Q3 | ~~Run ID for C~~ **Decided:** `f0`–`f4` = the A fold of the model (INTERFACES §5, Sheghaf approves) | — |
-| Q4 | Name of the FED-8 manifest's protocol (proposal `S`) | Kareem |
-| Q5 | ~~Gap cap~~ **Decided:** protocol A's code, min(100, 10% of the smallest block) | Kareem confirms |
+| Q4 | ~~FED-8 manifest's protocol name~~ **Decided:** `S`, file `ciciomt2024_S.json` (Kareem, review of #87) | — |
+| Q5 | ~~Gap cap~~ **Decided:** protocol A's code, min(100, 10% of the smallest block); confirmed by Kareem | — |
 | Q6 | ~~Where the label-map file lives~~ **Answered:** `fqml/data/label_maps/ciciomt2024.yaml`, same format as CICIoT2023's | — |
-| Q7 | ~~How the job reads the CICIoT2023 parquet~~ **Answered:** hard link into Ganna's clone (section 6); Nouran OKs the link | Nouran |
+| Q7 | ~~How the job reads the CICIoT2023 parquet~~ **Decided:** read-only hard link plus a checksum check in the job (sections 6 and 12); Nouran's OK | — |
 
 ## 12. After merge
 
-Nouran hard-links the cleaned parquet into `~/FQML-NIDS-grid`. Then DATA-9 (feature stability audit).
+Who links which file where (all on the workstation, account `sheghaf.320230169`; links only, never copies):
+
+| When | Who | File | From | To |
+|---|---|---|---|---|
+| before the DATA-8b job | Nouran | CICIoT2023 cleaned parquet (`chmod 444` first) | `~/FQML-NIDS-grid/data/interim/ciciot2023_v1/ciciot2023_clean_v1.parquet` | the same path in the clone the job runs from (its `FQML_REPO`) |
+| before the DATA-8b job | Nouran | CICIoMT2024 raw CSVs (DATA-8a) | `~/FQML-NIDS-grid/data/raw/ciciomt2024/` | the same path in that clone |
+| after merge | Nouran | CICIoMT2024 cleaned parquet (`chmod 444`) | `data/interim/ciciomt2024_v1/ciciomt2024_clean_v1.parquet` in the job's clone | the same path in the clone that runs the protocol C scoring |
+| after merge | Nouran | the protocol A model files | `~/FQML-NIDS-grid/runs/e0/models/` | `runs/e0/models/` in that clone |
+
+Then DATA-9 (feature stability audit).
