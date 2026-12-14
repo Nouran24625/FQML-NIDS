@@ -11,8 +11,10 @@
               families, c7m DDoS and DoS merged), features (top8, all), federated split (iid, dir0.5,
               sites), privacy (eps8), ...
   protocol    A time-blocked folds, B unseen attack type, C independent dataset,
-              R old random row split (leakage reference only, never a reported result)
-  fold        0..4 for protocol A; index of the held-out group for B; 0 for C and R
+              R old random row split (leakage reference only, never a reported result),
+              S one-fold site split of CICIoMT2024 (FED-8; DATA-8b Q4)
+  fold        0..4 for protocol A; index of the held-out group for B; for C the protocol A fold (0..4) of the
+              scored model (DATA-8b Q3); 0 for R and S
   seed        0, 1, 2
 
 Every reported setting runs on all of its folds x seeds 0, 1, 2 (protocol A: 5 x 3 = 15 runs). The
@@ -27,12 +29,12 @@ import re
 from dataclasses import asdict, dataclass
 from itertools import product
 
-PROTOCOLS = ("A", "B", "C", "R")
+PROTOCOLS = ("A", "B", "C", "R", "S")
 SEEDS = (0, 1, 2)
-N_FOLDS = {"A": 5, "C": 1, "R": 1}          # B: one fold per held-out group, set by its manifest
+N_FOLDS = {"A": 5, "C": 5, "R": 1, "S": 1}          # B: one fold per held-out group, set by its manifest
 
 _PART = re.compile(r"^[A-Za-z0-9_.+]+$")
-_ID = re.compile(r"^E(\d+)-([^-]+)-([^-]+)-([^-]+)-([ABCR])-f(\d+)-s(\d+)$")
+_ID = re.compile(r"^E(\d+)-([^-]+)-([^-]+)-([^-]+)-([ABCRS])-f(\d+)-s(\d+)$")
 
 
 @dataclass(frozen=True)

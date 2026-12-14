@@ -19,11 +19,15 @@ all other types. Benign and the single-type families (BruteForce in CICIoT2023) 
 split in time exactly as in protocol A, so every fold still has benign rows to measure false alarms on. A
 family may have no unseen type in a fold (Spoofing has 2 types, so only folds 0 and 1 test one).
 
-Protocol C (independent dataset) uses the same file format; its builder belongs to task DATA-8b. Every
-manifest must pass `check_manifest`.
+Protocol C, independent dataset (DATA-8b, spec section 7.1): ONE fold whose test set is every row of the other
+dataset (CICIoMT2024), with train and validation empty. The manifest names the protocol A manifest the scored
+models were trained and validated on (`train_from`); the runner scores each protocol A fold's models on this one
+test set, so every row is tested once. Every manifest must pass `check_manifest`.
 
     python -m fqml.data.folds build-a --report results/data_reports/ciciot2023_clean_v1.json --gap 100
     python -m fqml.data.folds build-b --report results/data_reports/ciciot2023_clean_v1.json --gap 100
+    python -m fqml.data.folds build-c --report results/data_reports/ciciomt2024_clean_v1.json \
+        --dataset ciciomt2024 --train-from data/folds/ciciot2023_A.json
     python -m fqml.data.folds check data/folds/ciciot2023_A.json
 """
 from __future__ import annotations
@@ -170,7 +174,8 @@ def check_manifest(m: dict) -> None:
     """Raises ValueError unless: the format is known; inside every fold no row has two roles and every
     range lies inside an attack type's range; inside every attack type, rows of different roles are at
     least that type's `gap` apart; no row is a test row in two folds. For protocol A also: every row is
-    a test row in exactly one fold."""
+    a test row in exactly one fold. Protocol C (independent dataset, DATA-8b): exactly one fold, `train_from` names
+    the protocol A manifest, train and validation are empty and the test set covers every row."""
     if m.get("format") != FORMAT:
         raise ValueError(f"unknown manifest format {m.get('format')!r} (expected {FORMAT})")
     if len(m["folds"]) != m["n_folds"] or [f["fold"] for f in m["folds"]] != list(range(m["n_folds"])):
@@ -186,6 +191,14 @@ def check_manifest(m: dict) -> None:
                 raise ValueError(f"fold {k} {r}: ranges must be sorted and merged")
             if _overlap(f[r], label_rng) != ranges_len(f[r]):
                 raise ValueError(f"fold {k} {r}: rows outside every attack type's range")
+        if m.get("protocol") == "C":
+            if not m.get("train_from"):
+                raise ValueError("protocol C: `train_from` must name the manifest the models were trained on")
+            if f["train"] or f["val"]:
+                raise ValueError(f"fold {k}: protocol C takes train and validation from `train_from`; "
+                                 "its own must be empty")
+            if not f["test"]:
+                raise ValueError(f"fold {k}: empty test set")
         for r1, r2 in (("train", "val"), ("train", "test"), ("val", "test")):
             if _overlap(f[r1], f[r2]):
                 raise ValueError(f"fold {k}: {r1} and {r2} share rows")
@@ -193,13 +206,33 @@ def check_manifest(m: dict) -> None:
                 a, b = clip_ranges(f[r1], *v["range"]), clip_ranges(f[r2], *v["range"])
                 if a and b and _distance(a, b) < v.get("gap", 0):
                     raise ValueError(f"fold {k}, {lab}: {r1} and {r2} closer than the gap of {v['gap']} rows")
-        if not f["test"] or not f["train"]:
+        if m.get("protocol") != "C" and (not f["test"] or not f["train"]):
             raise ValueError(f"fold {k}: empty train or test set")
         if _overlap(f["test"], tested):
             raise ValueError(f"fold {k}: test rows already tested in an earlier fold")
         tested = merge_ranges(tested + f["test"])
     if m.get("protocol") == "A" and tested != label_rng:
         raise ValueError("protocol A: the test blocks of all folds must cover every row exactly once")
+    if m.get("protocol") == "C":
+        if m["n_folds"] != 1:
+            raise ValueError("protocol C: one fold (the runner scores every protocol A fold's models on it)")
+        if tested != label_rng:
+            raise ValueError("protocol C: the test set must be every row of the dataset")
+
+
+def build_independent(label_ranges: dict[str, tuple[int, int]], *, dataset: str, train_from: str,
+                      source: dict | None = None) -> dict:
+    """Protocol C manifest (DATA-8b, spec section 7.1): one fold, test = every row, train and validation empty;
+    `train_from` is the protocol A manifest whose folds trained and validated the scored models."""
+    labels = {lab: {"range": [int(a), int(b)], "gap": 0} for lab, (a, b) in sorted(label_ranges.items(),
+                                                                                  key=lambda kv: kv[1])}
+    test = merge_ranges([v["range"] for v in labels.values()])
+    manifest = {"format": FORMAT, "dataset": dataset, "protocol": "C", "n_folds": 1, "gap": 0,
+                "train_from": str(train_from), "source": source or {},
+                "n_rows": int(sum(b - a for a, b in label_ranges.values())), "labels": labels,
+                "folds": [{"fold": 0, "train": [], "val": [], "test": test}]}
+    check_manifest(manifest)
+    return manifest
 
 
 def fold_ranges(m: dict, fold: int, role: str) -> list[list[int]]:
@@ -251,6 +284,11 @@ def main():
                     ("--gap", dict(type=int, required=True, help="gap for the time-blocked types (D8a)")),
                     ("--max-gap-frac", dict(type=float, default=0.1)), ("--out", dict(default=None))):
         bb.add_argument(arg, **kw)
+    bc = sub.add_parser("build-c", help="protocol C (independent dataset, one fold) from a cleaning report")
+    bc.add_argument("--report", required=True, help="results/data_reports/<dataset>_clean_v1.json")
+    bc.add_argument("--dataset", required=True, help="the independent dataset, e.g. ciciomt2024")
+    bc.add_argument("--train-from", required=True, help="protocol A manifest the scored models came from")
+    bc.add_argument("--out", default=None)
     c = sub.add_parser("check", help="check a manifest file")
     c.add_argument("path")
     a = ap.parse_args()
@@ -263,7 +301,9 @@ def main():
               if d["rows_written"] > 0}
     src = {"report": a.report, "cleaner": report.get("cleaner"), "settings": report.get("settings"),
            "rows_written": report["totals"]["rows_written"]}
-    if a.cmd == "build-b":
+    if a.cmd == "build-c":
+        m = build_independent(ranges, dataset=a.dataset, train_from=a.train_from, source=src)
+    elif a.cmd == "build-b":
         fam = {lab: d["family"] for lab, d in report["per_label"].items() if d["rows_written"] > 0}
         m = build_unseen_type(ranges, fam, dataset=a.dataset, n_folds=a.n_folds, gap=a.gap,
                               max_gap_frac=a.max_gap_frac, source=src)
@@ -277,7 +317,7 @@ def main():
         if m["protocol"] == "B":
             print(f"    unseen in test: {', '.join(f['test_types']) or '-'}")
             print(f"    unseen in validation: {', '.join(f['val_types']) or '-'}")
-    reduced = {lab: v["gap"] for lab, v in m["labels"].items() if v.get("group") is None and v["gap"] < a.gap}
+    reduced = {lab: v["gap"] for lab, v in m["labels"].items() if v.get("group") is None and v["gap"] < getattr(a, "gap", 0)}
     if reduced:
         print(f"gap reduced for small attack types: {reduced}")
     print(f"wrote {out}")

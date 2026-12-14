@@ -66,7 +66,10 @@ from fqml.utils.run_id import make_run_id
 ROOT = Path(__file__).resolve().parents[2]
 EXPERIMENT = 0
 DATASETS = {"ciciot2023": {"data": ROOT / "data/interim/ciciot2023_v1/ciciot2023_clean_v1.parquet",
-                           "report": ROOT / "results/data_reports/ciciot2023_clean_v1.json"}}
+                           "report": ROOT / "results/data_reports/ciciot2023_clean_v1.json"},
+            "ciciomt2024": {"data": ROOT / "data/interim/ciciomt2024_v1/ciciomt2024_clean_v1.parquet",
+                            "report": ROOT / "results/data_reports/ciciomt2024_clean_v1.json"}}
+TRAIN_DATASET = "ciciot2023"           # protocols A and B train here; protocol C scores these models elsewhere
 FOLDS_DIR = ROOT / "data/folds"
 PREPROCESS_DIR = ROOT / "results/preprocess"
 CACHE_DIR = Path(os.environ.get("FQML_CACHE_DIR", ROOT / "data/interim/e0_cache"))
@@ -109,9 +112,14 @@ class Setting:
                              "8-class predictions")
         if self.features not in ("top8", "all"):
             raise ValueError(f"features must be top8 or all, got {self.features!r}")
-        if self.protocol not in ("A", "B"):
-            raise ValueError(f"protocol {self.protocol!r}: the runner does A and B (C waits for DATA-8b; the "
-                             "random-split reference R is not built yet)")
+        if self.protocol not in ("A", "B", "C"):
+            raise ValueError(f"protocol {self.protocol!r}: the runner does A, B and C (the random-split reference "
+                             "R is not built yet)")
+        if (self.protocol == "C") != (self.dataset != TRAIN_DATASET):
+            raise ValueError(f"protocol C scores {TRAIN_DATASET} models on another dataset (DATA-8b); "
+                             f"A and B run on {TRAIN_DATASET}")
+        if self.protocol == "C" and (self.extra_exclude or self.is_side_check):
+            raise ValueError("protocol C scores the main protocol A settings only (no side check, no exclude set)")
         if not (is_torch(self.model) or self.model in TREE_MODELS) or self.model == "logreg":
             raise ValueError(f"unknown E0 model {self.model!r}")
         if self.rows_per_type < 1:
@@ -170,6 +178,11 @@ class Setting:
     def without_exclude(self) -> "Setting":
         """The same setting with no extra exclude set (whose protocol A tuning a sensitivity run reuses)."""
         return replace(self, extra_exclude="")
+
+    @property
+    def scored(self) -> "Setting":
+        """Protocol C: the protocol A setting whose saved models it scores (DATA-8b, spec section 7.1)."""
+        return replace(self, protocol="A", dataset=TRAIN_DATASET)
 
     @property
     def base(self) -> "Setting":
@@ -926,6 +939,196 @@ def _score_pending(pending, records, best, best_val, data, val_rows, inputs, set
     return best, best_val
 
 
+# ---- protocol C: score each protocol A fold's saved model on an independent dataset ------------------------------
+def load_saved_model(setting: Setting, result: dict, n_in: int, n_classes: int, *, weights_root: Path = ROOT,
+                     device: str = "cpu", threads: int = 1):
+    """The model a finished protocol A run saved (its `weights` file), rebuilt with the run's settings."""
+    if not result.get("weights"):
+        raise SystemExit(f"{result['run_id']}: no saved weights (Random Forest and logistic regression keep none), "
+                         "so protocol C cannot score it without re-training")
+    path = Path(result["weights"])
+    if not path.is_absolute() or str(path).startswith("/workspace/"):
+        path = Path(weights_root) / str(path).replace("/workspace/", "", 1)
+    if not path.is_file():
+        raise SystemExit(f"{result['run_id']}: weights file not found: {path}")
+    trials, fixed = load_tuning(setting.model, TUNING_DIR)
+    settings = model_settings(setting, fixed, result["tuning"]["settings"])
+    model = make_model(setting, n_in, n_classes, int(result["params"]["seed"]), settings, device=device,
+                       threads=threads)
+    if is_torch(setting.model):
+        import torch
+        model.net.load_state_dict(torch.load(path, map_location=device))
+    elif setting.model == "xgb":
+        import xgboost
+        model.net = xgboost.XGBClassifier()
+        model.net.load_model(str(path))
+        model.present = np.arange(n_classes)   # protocol A trains on every family
+    else:
+        raise SystemExit(f"{setting.model}: no way to load saved weights")
+    return model, path
+
+
+def run_c(setting: Setting, fold: int, seed: int, *, data: Data, out_dir: Path, a_dir: Path | None = None,
+          folds_dir: Path = FOLDS_DIR, preprocess_dir: Path = PREPROCESS_DIR, weights_root: Path = ROOT,
+          device: str = "cpu", threads: int = 1, test_shots: int | None = None, force: bool = False,
+          limits: Limits | None = None, chunk_rows: int = CHUNK_ROWS, log=log_to_stdout) -> dict:
+    """Protocol C (PREREG_E0 section 1; DATA-8b spec section 7.1): score the model of protocol A run
+    (`setting.scored`, `fold`, `seed`) on every row of the independent dataset `data`. Nothing is trained or fitted:
+      - inputs: fold `fold`'s stored CICIoT2023 DATA-6 settings (results/preprocess/ciciot2023_A_f<fold>.json),
+        no refit;
+      - thresholds: the protocol A run's own, fitted on fold `fold`'s CICIoT2023 validation block;
+      - the PREREG_E0 scores (`test`) count the five shared families only (rows with y >= 0); the types outside
+        them (CICIoMT2024 MQTT, y = -1) are scored as an extra, binary only (`outside_families`).
+    The run ID's fold is the protocol A fold of the scored model (DATA-8b Q3)."""
+    limits = limits or Limits()
+    if setting.protocol != "C":
+        raise ValueError("run_c scores protocol C runs only")
+    out_dir = Path(out_dir)
+    a_dir = Path(a_dir) if a_dir is not None else ROOT / "results/e0"     # where the protocol A runs are
+    run_id = setting.run_id(fold, seed)
+    path = out_dir / "runs" / f"{run_id}.json"
+    if is_done(path) and not force:
+        log(f"{run_id}: already finished ({path}), skipped")
+        return read_json(path)
+    t_start = time.perf_counter()
+    secs = {}
+
+    def stamp(msg):
+        log(f"[{time.perf_counter() - t_start:7.1f} s] {msg}")
+
+    if is_torch(setting.model):
+        import torch
+        torch.set_num_threads(int(threads))
+    stamp(f"{run_id}: start")
+    a_setting = setting.scored
+    a_id = a_setting.run_id(fold, seed)
+    a_path = a_dir / "runs" / f"{a_id}.json"
+    if not is_done(a_path):
+        raise SystemExit(f"{a_id}: the protocol A run is not finished ({a_path}); protocol C scores its model")
+    a_res = read_json(a_path)
+
+    manifest = load_manifest(Path(folds_dir) / f"{data.dataset}_C.json")
+    if manifest.get("protocol") != "C" or manifest.get("dataset") != data.dataset:
+        raise SystemExit(f"{data.dataset}_C.json is not a protocol C manifest of {data.dataset}")
+    test_rows = fold_rows(manifest, 0, "test")
+    if limits.eval_per_type:
+        test_rows = cap_per_label(test_rows, data.label_ranges, limits.eval_per_type)
+    families, ranges, k = data.families, data.label_ranges, len(data.families)
+
+    # inputs: the scored fold's CICIoT2023 DATA-6 settings, exactly as stored (no refit on this dataset)
+    from fqml.data.preprocess import Preprocessor
+    pre_path = Path(preprocess_dir) / f"{TRAIN_DATASET}_A_f{fold}.json"
+    if not pre_path.is_file():
+        raise SystemExit(f"{pre_path} is missing: protocol C uses fold {fold}'s protocol A settings")
+    pre = Preprocessor.from_json(pre_path)
+    if set(getattr(pre, "exclude", EXCLUDE) or ()) != set(EXCLUDE):
+        raise SystemExit(f"{pre_path} excludes {sorted(pre.exclude)}, the runner expects {sorted(EXCLUDE)}")
+    inputs = Data6(pre, data.report["features"], str(pre_path.relative_to(ROOT)) if pre_path.is_relative_to(ROOT)
+                   else str(pre_path))
+    names = inputs.names(setting.features)
+    if names != list(a_res["params"]["features"]):
+        raise SystemExit(f"{pre_path}: features {names} differ from the scored run's {a_res['params']['features']}")
+    missing = sorted(set(pre.features) - set(data.columns))
+    if missing:
+        raise SystemExit(f"{data.dataset} lacks input features {missing}")
+
+    model, weights = load_saved_model(a_setting, a_res, len(names), k, weights_root=weights_root, device=device,
+                                      threads=threads)
+    thresholds = {kk: float(v) for kk, v in a_res["thresholds"].items()}
+    stamp(f"scoring {a_id} ({weights}) on {len(test_rows):,} {data.dataset} rows; inputs {inputs.origin}; "
+          f"thresholds from {a_id} (fold {fold} {TRAIN_DATASET} validation)")
+
+    def score_all(label):
+        t = time.perf_counter()
+        sc = score_rows([model], data, test_rows, inputs, setting.features, keep_rows=True, chunk_rows=chunk_rows,
+                        log=stamp, label=label)
+        return sc, round(time.perf_counter() - t, 1)
+
+    def blocks(sc, thr):
+        y, p, s_, w = sc.y, sc.p[0], sc.score[0], sc.w
+        shared = y >= 0
+        shared_ranges = {lab: r for lab, r in ranges.items() if data.report["per_label"][lab]["y"] >= 0}
+        outside_ranges = {lab: r for lab, r in ranges.items() if data.report["per_label"][lab]["y"] < 0}
+        main_block = evaluate(y[shared], p[shared], s_[shared], families=families, row_ids=sc.row_ids[shared],
+                              label_ranges=shared_ranges, thresholds=thr, train_dup_groups=None, dup_group=None,
+                              conflict=sc.conflict[shared] if sc.conflict is not None else None, w=w[shared],
+                              dataset=TRAIN_DATASET)
+        outside = None
+        if outside_ranges:
+            from fqml.eval.metrics import per_type
+            o = ~shared
+            pt = per_type(sc.row_ids[o], y[o], p[o], s_[o], outside_ranges, thr, families=families, w=w[o])
+            total = w[o].sum()
+            outside = {"families": sorted({data.report["per_label"][lab]["family"] for lab in outside_ranges}),
+                       "rows": int(o.sum()), "scores": "binary only (DATA-8b section 7.1), not in the PREREG_E0 "
+                                                       "comparisons",
+                       **{f"detected_{tn}": (float(w[o][s_[o] > float(t)].sum() / total) if total else math.nan)
+                          for tn, t in thr.items()},
+                       "detected_at_default": float(w[o][p[o] != 0].sum() / total) if total else math.nan,
+                       **{f"mean_detected_{tn}": pt[f"mean_detection_{tn}"] for tn in thr},
+                       "per_type": {lab: {kk: e[kk] for kk in e if kk.startswith("detection_") or kk == "rows"}
+                                    for lab, e in pt["types"].items()}}
+        return main_block, outside
+
+    test, secs["test"] = score_all("test")
+    metrics, outside = blocks(test, thresholds)
+    stamp(f"test (shared families): 8-class macro-F1 {metrics['all']['c8']['macro_f1']:.4f}, attack recall at 1% "
+          f"FPR {metrics['all']['binary']['fpr_1pct']['attack_recall']:.4f}"
+          + (f"; outside families detected at 1% FPR {outside['detected_fpr_1pct']:.4f}" if outside else ""))
+
+    # E5: a VQC is also scored with 1,024 shots, with the shot thresholds of its protocol A run
+    shots = TEST_SHOTS if test_shots is None else int(test_shots)
+    shot_block = None
+    if setting.is_vqc and shots > 0 and a_res.get("test_shots"):
+        if int(a_res["test_shots"]["shots"]) != shots:
+            raise SystemExit(f"{a_id} was scored with {a_res['test_shots']['shots']} shots, not {shots}")
+        st = {kk: float(v) for kk, v in a_res["test_shots"]["metrics"]["thresholds"].items()}
+        model.set_shots(shots, SHOT_SEED + seed)
+        ts, secs["test_shots"] = score_all(f"test, {shots} shots")
+        model.set_shots(None, 0)
+        sm, so = blocks(ts, st)
+        shot_block = {"shots": shots, "shot_seed": SHOT_SEED + seed,
+                      "thresholds_from": f"{a_id}: fold {fold} {TRAIN_DATASET} validation benign rows, same shots",
+                      "metrics": sm, "outside_families": so}
+
+    secs["total"] = round(time.perf_counter() - t_start, 1)
+    result = {
+        "format": RESULT_FORMAT, "status": "done", "run_id": run_id, "experiment": EXPERIMENT,
+        "setting": {"model": setting.model, "task": setting.task, "features": setting.features, "protocol": "C",
+                    "rows_per_type": setting.rows_per_type, "layers": setting.layers,
+                    "train_shots": setting.train_shots, "variant": setting.variant, "extra_exclude": "",
+                    "side_check": False,
+                    "label_map": f"{data.dataset} (the 8 {TRAIN_DATASET} families; types outside them: y < 0)"},
+        "params": {**a_res["params"], "dataset": data.dataset, "data": data.identity(), "protocol": "C",
+                   "fold": fold, "seed": seed},
+        "scored_run": {"run_id": a_id, "result": str(a_path), "weights": str(weights),
+                       "weights_sha256": sha256_file(weights), "trained_on": TRAIN_DATASET,
+                       "fold_meaning": "the protocol A fold of the scored model (DATA-8b Q3)"},
+        "inputs": {"source": f"DATA-6 ({inputs.origin}), fold {fold} of {TRAIN_DATASET} protocol A, not refitted",
+                   "feature_set": setting.features, "names": names, "exclude": list(EXCLUDE),
+                   "settings_sha256": sha256_file(pre_path)},
+        "rows": {"test": int(len(test_rows)), "test_shared_families": int((test.y >= 0).sum()),
+                 "test_outside_families": int((test.y < 0).sum()), "manifest": f"{data.dataset}_C.json",
+                 "train_from": manifest.get("train_from")},
+        "limits": asdict(limits) if limits != Limits() else None,
+        "tuning": a_res.get("tuning"),
+        "fit": None,
+        "thresholds": thresholds,
+        "thresholds_from": f"{a_id}: fold {fold} {TRAIN_DATASET} validation benign rows (never {data.dataset})",
+        "test": metrics,
+        "outside_families": outside,
+        "test_shots": shot_block,
+        "unseen_types": [],
+        "weights": None,
+        "seconds": secs,
+        "environment": environment(device=str(device), threads=int(threads)),
+        "finished": now(),
+    }
+    write_json(path, result)
+    stamp(f"{run_id}: done -> {path}")
+    return result
+
+
 # ---- command line ----------------------------------------------------------------------------------------------
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Run ONE E0 run (EXP-0). See the module docstring.")
@@ -933,7 +1136,8 @@ def main(argv=None):
                                                    "rff, lr, rf, xgb")
     ap.add_argument("--features", default="top8", choices=("top8", "all"))
     ap.add_argument("--task", default="c8", choices=("c8",), help="only 8-class models are trained (D11 part 2)")
-    ap.add_argument("--protocol", default="A", choices=("A", "B"))
+    ap.add_argument("--protocol", default="A", choices=("A", "B", "C"),
+                    help="C: score the saved protocol A model of this fold and seed on --dataset ciciomt2024")
     ap.add_argument("--fold", type=int, required=True)
     ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--rows-per-type", "--size", dest="rows_per_type", type=int, default=DEFAULT_ROWS_PER_TYPE,
@@ -963,6 +1167,8 @@ def main(argv=None):
 
     if a.exclude and a.exclude not in EXCLUDE_SETS:
         raise SystemExit(f"unknown exclude set; allowed: {', '.join(EXCLUDE_SETS)}")
+    if a.protocol == "C" and a.dataset == TRAIN_DATASET:
+        a.dataset = "ciciomt2024"                          # protocol C tests on the independent dataset
     try:
         setting = Setting(a.model, a.features, a.protocol, a.task, a.rows_per_type, a.layers, a.train_shots,
                           a.dataset, a.exclude)
@@ -986,6 +1192,10 @@ def main(argv=None):
         out_dir = ROOT / "runs/e0_smoke"
     else:
         out_dir = ROOT / ("results/e0_standin" if mode == "stand-in" else "results/e0")
+    if setting.protocol == "C":
+        return run_c(setting, a.fold, a.seed, data=data, out_dir=out_dir, folds_dir=Path(a.folds_dir),
+                     device=device, threads=a.threads, test_shots=a.test_shots, force=a.force,
+                     limits=SMOKE if a.smoke else None)
     return run(setting, a.fold, a.seed, data=data, out_dir=out_dir, folds_dir=Path(a.folds_dir),
                models_dir=a.models_dir, cache_dir=Path(a.cache_dir), inputs_mode=mode, device=device,
                threads=a.threads, max_seconds=a.max_seconds, test_shots=a.test_shots, force=a.force,

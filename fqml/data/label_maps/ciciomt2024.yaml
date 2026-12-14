@@ -1,0 +1,36 @@
+# CICIoMT2024 (WiFi and MQTT) native attack type -> family (D16; DATA-8b spec section 5).
+# Family index = the CICIoT2023 index, so a model trained on CICIoT2023 reads these labels directly.
+# Web (4), BruteForce (5) and Mirai (7) have no CICIoMT2024 rows.
+# Native types are the CSV file names without the _train/_test suffix and without the part number.
+families: [Benign, DDoS, DoS, Recon, Web, BruteForce, Spoofing, Mirai]
+variants:
+  c7m:   # DDoS and DoS merged, as for CICIoT2023 (D17)
+    families: [Benign, DDoS_DoS, Recon, Web, BruteForce, Spoofing, Mirai]
+    merge: {DDoS: DDoS_DoS, DoS: DDoS_DoS}
+map:
+  Benign: Benign
+  TCP_IP-DDoS-ICMP: DDoS
+  TCP_IP-DDoS-SYN: DDoS
+  TCP_IP-DDoS-TCP: DDoS
+  TCP_IP-DDoS-UDP: DDoS
+  TCP_IP-DoS-ICMP: DoS        # no CICIoT2023 counterpart type (D16)
+  TCP_IP-DoS-SYN: DoS
+  TCP_IP-DoS-TCP: DoS
+  TCP_IP-DoS-UDP: DoS
+  Recon-OS_Scan: Recon
+  Recon-Ping_Sweep: Recon
+  Recon-Port_Scan: Recon
+  Recon-VulScan: Recon
+  ARP_Spoofing: Spoofing
+# Types outside the eight families (DATA-8b Q1, decided 6 Dec): family "MQTT", y = -1, is_attack = 1.
+# Kept apart from `map` so fqml.data.label_maps.load_label_map sees only the eight families. Protocol C reports
+# them as an extra, binary only (DATA-8b section 7.1); they are never in the 8- or 7-class scores.
+outside:
+  family: MQTT
+  y: -1
+  map:
+    MQTT-DDoS-Connect_Flood: MQTT
+    MQTT-DDoS-Publish_Flood: MQTT
+    MQTT-DoS-Connect_Flood: MQTT
+    MQTT-DoS-Publish_Flood: MQTT
+    MQTT-Malformed_Data: MQTT
