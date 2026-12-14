@@ -51,8 +51,8 @@ explains why this case is the expected one under the sites split.
    compares FedAvg across the two labs with pooled training (upper bound) and each lab alone.
 
 **Whose privacy?** The unit is a **device or a site**, not one flow record (D13, Nouran). One flow is a 10- or
-100-packet window; a device produces thousands of near-identical windows (56.5% of cleaned rows have an exact copy,
-D8), so a guarantee per flow says little about the device. Consequence for D13: per-sample DP-SGD bounds one
+100-packet window; a device produces thousands of near-identical windows (61.1% of cleaned rows have at least one exact
+copy, D8), so a guarantee per flow says little about the device. Consequence for D13: per-sample DP-SGD bounds one
 record's influence; a device- or site-level guarantee needs the whole client's update clipped and noised
 (client-level DP), or a stated group-privacy factor. D13 must say which is claimed.
 

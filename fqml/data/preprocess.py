@@ -21,6 +21,7 @@ Steps, in order, all fitted on the fitting sample:
 
     python -m fqml.data.preprocess --dataset ciciot2023 --protocol A            # all folds
     python -m fqml.data.preprocess --dataset ciciot2023 --protocol B --fold 0
+    python -m fqml.data.preprocess --protocol B --exclude "IAT,Number,Tot sum,Rate" --suffix .noTotRate
 """
 from __future__ import annotations
 
@@ -235,8 +236,8 @@ def fit_fold(data_path, report: dict, manifest: dict, fold: int, *, exclude=DEFA
                fold=int(fold), **kw)
 
 
-def settings_path(dataset: str, protocol: str, fold: int, out_dir=OUT_DIR) -> Path:
-    return Path(out_dir) / f"{dataset}_{protocol}_f{fold}.json"
+def settings_path(dataset: str, protocol: str, fold: int, out_dir=OUT_DIR, suffix: str = "") -> Path:
+    return Path(out_dir) / f"{dataset}_{protocol}_f{fold}{suffix}.json"
 
 
 def main(argv=None):
@@ -249,6 +250,8 @@ def main(argv=None):
     ap.add_argument("--data", default=None, help="cleaned parquet (default: the dataset's v1 file)")
     ap.add_argument("--report", default=None, help="cleaning report (default: the dataset's v1 report)")
     ap.add_argument("--out-dir", default=str(OUT_DIR))
+    ap.add_argument("--suffix", default="", help="added to the file name before .json, e.g. .noTotRate "
+                                                 "(E0 protocol B sensitivity check, PREREG_E0 section 7)")
     a = ap.parse_args(argv)
     paths = DATASETS[a.dataset]
     data, report_path = Path(a.data or paths["data"]), Path(a.report or paths["report"])
@@ -261,7 +264,7 @@ def main(argv=None):
     fitted = {}
     for k in folds:
         pre = fit_fold(data, report, manifest, k, exclude=exclude)
-        out = pre.to_json(settings_path(a.dataset, a.protocol, k, a.out_dir))
+        out = pre.to_json(settings_path(a.dataset, a.protocol, k, a.out_dir, a.suffix))
         fitted[k] = pre
         print(f"fold {k}: {pre.params['n_fit']:,} fitting rows -> {out}", flush=True)
     print(f"\nTop {len(next(iter(fitted.values())).top8)} by mutual information (nats), {a.dataset} protocol {a.protocol}")

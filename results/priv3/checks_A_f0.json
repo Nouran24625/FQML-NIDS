@@ -1,0 +1,96 @@
+{
+ "task": "PRIV-3 checks 1 and 3",
+ "data": "CICIoT2023 protocol A fold 0 (manifest), DATA-6 inputs, feature set all (35)",
+ "machine": "Linux-7.0.0-43-generic-x86_64-with-glibc2.41",
+ "torch": "2.14.1+cpu",
+ "args": {
+  "train_per_type": 2000,
+  "audit_train_per_type": 300,
+  "epochs": 5,
+  "audit_epochs": 30,
+  "canaries": 1000,
+  "out": "results/priv3/checks_A_f0.json"
+ },
+ "delta": 1e-06,
+ "clip": 1.0,
+ "batch": 256,
+ "lr": 0.01,
+ "check1_vs_opacus": [
+  {
+   "target_epsilon": 8.0,
+   "ours": {
+    "noise_multiplier": 0.538482666015625,
+    "epsilon": 7.995398757644847,
+    "epsilon_prv": 6.746062106805384,
+    "val_macro_f1": 0.49716936417568863
+   },
+   "opacus": {
+    "noise_multiplier": 0.538330078125,
+    "epsilon": 7.999498392916096,
+    "val_macro_f1": 0.4453630568156154
+   },
+   "passes": false
+  },
+  {
+   "target_epsilon": 1.0,
+   "ours": {
+    "noise_multiplier": 1.142578125,
+    "epsilon": 0.9950880372611595,
+    "epsilon_prv": 0.6798892725913785,
+    "val_macro_f1": 0.4404358896362547
+   },
+   "opacus": {
+    "noise_multiplier": 1.142578125,
+    "epsilon": 0.9939838610855116,
+    "val_macro_f1": 0.44059117274264203
+   },
+   "passes": true
+  }
+ ],
+ "check3_canary_audit": [
+  {
+   "target_epsilon": Infinity,
+   "accountant_epsilon": Infinity,
+   "noise_multiplier": 0.0,
+   "empirical_epsilon_lower_bound": 2.002203389183707,
+   "correct": 184,
+   "guesses": 200,
+   "canaries": 1000,
+   "canaries_included": 484,
+   "beta": 0.05,
+   "delta": 1e-06,
+   "steps": 1260,
+   "passes": true
+  },
+  {
+   "target_epsilon": 8.0,
+   "accountant_epsilon": 7.993133160845773,
+   "noise_multiplier": 0.9130859375,
+   "empirical_epsilon_lower_bound": 0.3439335704491168,
+   "correct": 129,
+   "guesses": 200,
+   "canaries": 1000,
+   "canaries_included": 484,
+   "beta": 0.05,
+   "delta": 1e-06,
+   "steps": 1260,
+   "passes": true
+  },
+  {
+   "target_epsilon": 1.0,
+   "accountant_epsilon": 0.9982868596120629,
+   "noise_multiplier": 3.984375,
+   "empirical_epsilon_lower_bound": 0.0,
+   "correct": 105,
+   "guesses": 200,
+   "canaries": 1000,
+   "canaries_included": 484,
+   "beta": 0.05,
+   "delta": 1e-06,
+   "steps": 1260,
+   "passes": true
+  }
+ ],
+ "all_pass": false,
+ "seconds": 57
+}

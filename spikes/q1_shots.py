@@ -82,13 +82,39 @@ def _quantiles(v):
     return {"p50": q[0].item(), "p90": q[1].item(), "p99": q[2].item(), "max": v.max().item()}
 
 
+def real_batch(tag, batch, n_classes, seed=0):
+    """`batch` training rows of one DATA-6 fold (tag "<protocol>_f<fold>", e.g. A_f0): a uniform draw from the fold's
+    training sample (at most 20,000 rows per attack type, as the DATA-6 fitting sample), inputs = the fold's DATA-6
+    top 8 in [0, pi], labels = the 8 families (binary models: benign 0 vs attack 1)."""
+    import numpy as np
+    from fqml.data.folds import fold_rows, load_manifest, manifest_path
+    from fqml.data.preprocess import FIT_PER_TYPE, Preprocessor, settings_path
+    from fqml.data.rows import CICIOT2023_V1, cap_per_label, read_rows
+    from fqml.eval.checkpoint1 import REPORT, label_ranges
+    protocol, fold = tag.split("_f")
+    report = json.loads(Path(REPORT).read_text())
+    pre = Preprocessor.from_json(settings_path("ciciot2023", protocol, int(fold)))
+    pool = cap_per_label(fold_rows(load_manifest(manifest_path("ciciot2023", protocol)), int(fold), "train"),
+                         label_ranges(report), FIT_PER_TYPE)
+    ids = np.sort(np.random.default_rng(seed).choice(pool, batch, replace=False))
+    df = read_rows(CICIOT2023_V1, ids, ["y", *pre.names("top8")])
+    y = df["y"].to_numpy(np.int64)
+    if n_classes == 2:
+        y = (y != 0).astype(np.int64)                                   # family 0 is Benign
+    return pre.transform(df, "top8"), y
+
+
 def run_model(name, cfg, a, device):
     n_classes, entangler, readout = cfg
     m = TorchVQC(8, n_classes, 3, seed=0, entangler=entangler, readout=readout).to(device)
     m.shot_generator = torch.Generator(device=device).manual_seed(0)
     g = torch.Generator().manual_seed(0)
-    x = (torch.rand(a.batch, 8, generator=g) * torch.pi).to(device)
-    y = torch.randint(0, n_classes, (a.batch,), generator=g).to(device)
+    if a.rows:                                                          # real rows: DATA-6 top 8, real labels
+        x, y = real_batch(a.rows, a.batch, n_classes)
+        x, y = torch.as_tensor(x).to(device), torch.as_tensor(y).to(device)
+    else:
+        x = (torch.rand(a.batch, 8, generator=g) * torch.pi).to(device)
+        y = torch.randint(0, n_classes, (a.batch,), generator=g).to(device)
     loss_fn = nn.CrossEntropyLoss()
 
     def step(shots, grad="shift"):
@@ -148,6 +174,7 @@ def main():
     ap.add_argument("--grad-repeats", type=int, default=30, help="shot gradients drawn per setting")
     ap.add_argument("--ps-repeats", type=int, default=10, help="per-sample shot gradients drawn per setting")
     ap.add_argument("--models", nargs="+", default=list(MODELS))
+    ap.add_argument("--rows", default=None, help="real training rows of a DATA-6 fold, e.g. A_f0 (default: synthetic)")
     ap.add_argument("--out", default="results/spikes/Q1_shots.json")
     a = ap.parse_args()
     if a.device == "cpu":
@@ -168,7 +195,8 @@ def main():
               f"p99 {q['p99']:.3f}  max {q['max']:.3f}\n")
 
     result = {"spike": "Q1_shots", "machine": platform.platform(), "device": a.device, "device_name": dev_name,
-              "torch": torch.__version__, "args": vars(a), "data": "synthetic: x ~ U[0, pi], random labels",
+              "torch": torch.__version__, "args": vars(a), "data": (f"CICIoT2023 {a.rows}: DATA-6 top 8 of training rows, real labels" if a.rows
+                       else "synthetic: x ~ U[0, pi], random labels"),
               "rows": rows}
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(result, indent=2))

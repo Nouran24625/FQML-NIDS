@@ -471,8 +471,8 @@ group k+1, both never seen in training; benign and DictionaryBruteForce are spli
 
 ## D9 — IAT is dropped from every feature set
 
-**Date:** 18 Nov 2026 · **Owners:** Ganna + Nouran · **Status:** accepted 19 Nov 2026 at SYNC-1 (all four). Addition on `Number` proposed
-24 Nov (below).
+**Date:** 18 Nov 2026 · **Owners:** Ganna + Nouran · **Status:** accepted 19 Nov 2026 at SYNC-1 (all four). Addition on `Number` (below)
+accepted by all four in the approvals PR, Dec 2026.
 
 **Decision.** `IAT` is never a model input. 36 features remain (37 standard features of cleaner v1 minus IAT).
 
@@ -489,7 +489,7 @@ make it a shortcut like IAT. The window-size screen in DATA-4 checks it before t
 **Revisit if:** the window-size screen finds that `Number` (or another feature) is a shortcut; then this entry
 gains that feature and Checkpoint 1 is re-run without it.
 
-**Addition (proposed 24 Nov 2026 from DATA-4; Owners Ganna + Nouran; approval at the sync on Thu 26 Nov):
+**Addition (proposed 24 Nov 2026 from DATA-4; Owners Ganna + Nouran; accepted by all four in the approvals PR, Dec 2026):
 `Number` is dropped as well.** 35 features remain; DATA-6 chooses the top 8 from them.
 - **Why:** DATA-4's window-size screen (`results/data/ciciot2023_quality_v1.md` §5) shows `Number` is the
   packet-window size: 100 in 99.1–99.9% of the rows of every 100-packet attack type (DDoS, DoS, Mirai, even the
@@ -546,7 +546,7 @@ limitation in the E0 report."
     part (2) does not hold either. `Rate` was removed only together with `Tot sum`.
   - **The limitation to state in the E0 report:** with the top 8, detection of unseen attack types under
     protocol B depends on these two window-correlated volume features: 0.974 → 0.787 without `Tot sum` →
-    0.492 without both (fold 0, validation). With all 35 features it does not (0.459 → 0.466). The proposed
+    0.492 without both (fold 0, validation). With all 35 features it does not (0.459 → 0.466). The
     protocol B sensitivity check (`docs/PREREG_E0.md` §7, 3 Dec) measures this for the six core models.
 
 ---
@@ -594,7 +594,7 @@ clearly above `sqrt`.
 
 ## D11 (part 2) — Tuning, VQC depth, size ladder and training-sample size: the same rules for every model
 
-**Date:** 21 Nov 2026 · **Owner:** Nouran · **Reviewer:** Ganna · **Status:** proposed; due Mon 23 Nov. Fixed before
+**Date:** 21 Nov 2026 · **Owner:** Nouran · **Reviewer:** Ganna · **Status:** accepted by all four in the approvals PR, Dec 2026. Fixed before
 any E0 run, together with `docs/PREREG_E0.md` (EXP-1).
 
 **Decision.**
@@ -675,7 +675,7 @@ folds (the space is then widened for every model of that family, before the test
 
 ## D13 — DP-SGD settings: privacy unit, δ, batch sampling, accountant, clip norm
 
-**Date:** 24 Nov 2026 · **Owner:** Nouran (privacy) · **Reviewer:** Kareem · **Status:** proposed; due Fri 27 Nov.
+**Date:** 24 Nov 2026 · **Owner:** Nouran (privacy) · **Reviewer:** Kareem · **Status:** accepted by all four in the approvals PR, Dec 2026, with Kareem's two changes (below).
 Used by PRIV-2 (`fqml/privacy/dpsgd.py`), PRIV-3 and the privacy pilot PRIV-4.
 
 **Decision.**
@@ -706,7 +706,9 @@ sample (then C is set once, for every model, from the non-private median per-sam
 
 **Review (Kareem, reviewer, 29 Nov 2026): approve with two changes.**
 1. **Group-privacy wording.** "Protected only at group level (roughly k·ε)" gives a number that cannot be computed:
-   the data has no device column and 56.5% of rows have an exact copy (D8), so k is unknown and very large.
+   the data has no device column and 61.1% of rows have at least one exact copy (D8), so k is unknown and very
+   large. *(Number corrected 4 Dec 2026: the review said "56.5% of rows have an exact copy", which is the share of
+   surplus copies; DATA-4.)*
    Replace with: *"Every Phase 1 ε is example-level only; no device- or site-level claim is made in Phase 1."*
    This answers what `docs/THREAT_MODEL.md` §4 leaves to D13: which guarantee is claimed.
 2. **One canary set for PRIV-3 and PRIV-5.** `docs/PREREG_MIA.md` now uses the uniform random canaries of
@@ -719,14 +721,23 @@ wrong label, included with probability 1/2 as before; the uniform canaries are u
 (`tests/test_priv3.py`: `test_canaries_from_given_rows`, `test_canaries_from_rows_reject_bad_input`,
 `test_uniform_canaries_unchanged_by_rows_option`).
 
-Status stays "proposed" until the owner (Nouran) answers and the decision is recorded as accepted at a sync.
+Status: accepted by all four in the approvals PR, Dec 2026, with both changes applied.
+
+**Equivalence checks use the mean over seeds (Kareem, #68 review, 4 Dec 2026).** A check that our DP-SGD and
+Opacus train equally well compares the **mean over seeds** of the paired difference (same seed, same rows,
+same settings), reported with its 95% interval, not a single seed's difference. The tolerance stays as
+pre-specified (8-class macro-F1 within 0.05). The per-seed spread is large: at ε = 8 the SD of one seed's
+gap is 0.040 (25 seeds), so one seed can miss 0.05 by chance. This applies to checks specified from 4 Dec on.
+**PRIV-3 check 1 is not re-scored.** It was pre-specified on one seed, and its verdict stays False at ε = 8
+(gap 0.052, job 701). The 25-seed follow-up (mean gap +0.003, 95% CI [−0.014, +0.020];
+`experiments/priv3_followup/`) is reported beside it, not in its place. **Reported ε are RDP, not PRV.**
 
 ---
 
 ## E5 — Shots: exact training, shot evaluation for every VQC, and a shot-trained subset
 
-**Date:** 24 Nov 2026 · **Owners:** Nouran + Sheghaf · **Status:** proposed by Nouran from Q-1; Sheghaf confirms;
-due Wed 25 Nov.
+**Date:** 24 Nov 2026 · **Owners:** Nouran + Sheghaf · **Status:** proposed by Nouran from Q-1;
+accepted by all four in the approvals PR, Dec 2026.
 
 **Decision.**
 - **E0 trains every VQC exactly** (exact `<Z>`, backpropagation), as the D11 part 2 cost estimate assumes.
@@ -780,7 +791,7 @@ DDoS_DoS, Recon, Web, BruteForce, Spoofing, Mirai). The 8 families stay the prim
 
 ## D12 — Federated tree models: per-client ensembles now, histogram-based XGBoost only with a federated build
 
-**Date:** 24 Nov 2026 · **Owner:** Kareem · **Status:** proposed (FED-5); reviewer Nouran.
+**Date:** 24 Nov 2026 · **Owner:** Kareem · **Status:** accepted by all four in the approvals PR, Dec 2026 (FED-5); reviewer Nouran.
 
 **Decision.**
 1. E1 reports XGBoost and Random Forest federated as a **per-client ensemble**: every client trains its own model
@@ -836,7 +847,7 @@ whole-family gap in a measured run; or the E1 design needs trees updated every r
 
 ## D16 — CICIoMT2024 against CICIoT2023: the same 37 features, five shared families, 13 attack types matched by name
 
-**Date:** 3 Dec 2026 · **Owner:** Ganna · **Reviewer:** Nouran · **Status:** proposed (task DATA-8a).
+**Date:** 3 Dec 2026 · **Owner:** Ganna · **Reviewer:** Nouran · **Status:** accepted by all four in the approvals PR, Dec 2026 (task DATA-8a).
 
 **Decision.**
 - **Columns.** CICIoMT2024 (Wi-Fi/MQTT attack CSVs) has all 37 CICIoT2023 cleaner-v1 features under the same
@@ -894,18 +905,9 @@ protocol C is extended to the Bluetooth part of the dataset.
 
 ## Pending decisions
 
-**Written, waiting for approval at a sync.** They were on the SYNC-2 agenda (Thu 26 Nov), but no outcome is recorded
-in the repo, on GitHub or on the shared Drive (checked 29 Nov), so each stays "proposed" until the Scribe records
-the result. Next sync: Thu 3 Dec.
-
-| # | Decision | Owner | Reviewer / who confirms |
-|---|---|---|---|
-| D9 addition | `Number` dropped from every feature set | Ganna + Nouran | all four |
-| D11 part 2 | Tuning, VQC depth, size ladder, training-sample size | Nouran | Ganna |
-| D13 | DP-SGD settings (Kareem's review: approve with two changes, see D13) | Nouran | Kareem |
-| E5 | Shots: exact training, shot evaluation, shot-trained subset | Nouran + Sheghaf | Sheghaf |
-| D12 | Federated tree models | Kareem | Nouran |
-| D16 | CICIoMT2024 columns, shared classes and the protocol C label map | Ganna | Nouran |
+**All six written decisions are accepted** (by all four in the approvals PR, Dec 2026): the D9 addition
+(`Number`), D11 part 2, D13 (with Kareem's two changes), E5, D12 and D16. The same PR records the approval by all
+four of the protocol B sensitivity check proposed in `docs/PREREG_E0.md` §7 (row of 3 Dec 2026).
 
 **Not written yet:**
 

@@ -3,12 +3,15 @@
     python -m fqml.exp.e0 --model vqc --features top8 --protocol A --fold 0 --seed 0
     python -m fqml.exp.e0 --model xgb --features all --rows-per-type 50000 --protocol A --fold 3 --seed 1
     python -m fqml.exp.e0 --model mlp_p64 --protocol A --fold 0 --seed 0 --smoke      # 2-minute pipeline check
+    python -m fqml.exp.e0 --model vqc --protocol B --fold 0 --seed 0 --exclude noTotRate   # PREREG_E0 section 7
 
 What one run does, in order (PREREG_E0, D11 parts 1 and 2, EVAL-1):
   1. Rows of the fold from the committed manifest (data/folds/<dataset>_<protocol>.json): training pool,
      validation block, test block.
   2. Inputs: the fold's DATA-6 preprocessing (results/preprocess/<dataset>_<protocol>_f<fold>.json), the same for
-     every model. Until DATA-6 is on main, `--inputs stand-in` (the default when fqml.data.preprocess is missing)
+     every model. With `--exclude <set>` (protocol B sensitivity check, PREREG_E0 section 7, 3 Dec 2026) the
+     fold's settings file fitted without that set as well: <dataset>_<protocol>_f<fold>.<set>.json.
+     Until DATA-6 is on main, `--inputs stand-in` (the default when fqml.data.preprocess is missing)
      fits a labelled stand-in and the run is written to results/e0_standin/, never to results/e0/.
   3. Training sample: at most N rows per attack type, spread evenly over time (cap_per_label, D11 part 1);
      N = --rows-per-type (5,000 by default, 50,000 for the reference models).
@@ -47,7 +50,7 @@ import json
 import math
 import os
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -68,6 +71,8 @@ FOLDS_DIR = ROOT / "data/folds"
 PREPROCESS_DIR = ROOT / "results/preprocess"
 CACHE_DIR = Path(os.environ.get("FQML_CACHE_DIR", ROOT / "data/interim/e0_cache"))
 EXCLUDE = ("IAT", "Number")            # D9 and its addition: never model inputs (35 features remain)
+EXCLUDE_SETS = {"noTotRate": ("Tot sum", "Rate")}   # PREREG_E0 section 7, 3 Dec 2026
+CORE_MODELS = ("vqc", "vqc_lin", "vqc_noent", "mlp_p64", "mlp_p120", "rff")   # the six core models (PREREG_E0)
 DEFAULT_ROWS_PER_TYPE = 5_000          # N for the six comparisons and the ladder (D11 part 2)
 SIDE_CHECK_ROWS = 20_000               # N of the side check that reuses the N = 5,000 tuning
 ES_PER_TYPE = 2_000                    # fixed early-stopping validation sample (D11 part 2)
@@ -96,6 +101,7 @@ class Setting:
     layers: int = 3
     train_shots: int = 0
     dataset: str = "ciciot2023"
+    extra_exclude: str = ""            # a name in EXCLUDE_SETS, or "" (main runs); always the last field
 
     def __post_init__(self):
         if self.task != "c8":
@@ -119,6 +125,23 @@ class Setting:
             raise ValueError("--layers and --train-shots apply to the VQCs only")
         if self.is_side_check and self.protocol != "A":
             raise ValueError("side checks (depth, N = 20,000, shot training) run under protocol A only (D11 part 2)")
+        if self.extra_exclude:
+            if self.extra_exclude not in EXCLUDE_SETS:
+                raise ValueError(f"unknown exclude set; allowed: {', '.join(EXCLUDE_SETS)}")
+            # the limits PREREG_E0 section 7 registers for the protocol B sensitivity check
+            if self.protocol != "B":
+                raise ValueError(f"--exclude {self.extra_exclude} runs under protocol B only (PREREG_E0 section 7)")
+            if self.features != "top8":
+                raise ValueError(f"--exclude {self.extra_exclude} uses the top-8 features only (PREREG_E0 section 7)")
+            if self.model not in CORE_MODELS:
+                raise ValueError(f"--exclude {self.extra_exclude} runs the six core models only "
+                                 f"({', '.join(CORE_MODELS)}), not {self.model!r} (PREREG_E0 section 7)")
+            if self.rows_per_type != DEFAULT_ROWS_PER_TYPE:
+                raise ValueError(f"--exclude {self.extra_exclude} uses N = {DEFAULT_ROWS_PER_TYPE:,} rows per type "
+                                 "only (PREREG_E0 section 7)")
+            if self.layers != 3 or self.train_shots:
+                raise ValueError(f"--exclude {self.extra_exclude} is not combined with a side check "
+                                 "(PREREG_E0 section 7)")
 
     @property
     def is_vqc(self) -> bool:
@@ -134,7 +157,19 @@ class Setting:
             v += f".L{self.layers}"
         if self.train_shots:
             v += f".shots{self.train_shots}"
+        if self.extra_exclude:
+            v += f".{self.extra_exclude}"
         return v
+
+    @property
+    def exclude(self) -> tuple:
+        """Features that are never inputs of this run: EXCLUDE, plus the extra set if one is named."""
+        return EXCLUDE + EXCLUDE_SETS[self.extra_exclude] if self.extra_exclude else EXCLUDE
+
+    @property
+    def without_exclude(self) -> "Setting":
+        """The same setting with no extra exclude set (whose protocol A tuning a sensitivity run reuses)."""
+        return replace(self, extra_exclude="")
 
     @property
     def base(self) -> "Setting":
@@ -349,10 +384,10 @@ def _binned_mi(x: np.ndarray, y: np.ndarray, n_bins: int) -> float:
 class Data6:
     """The fold's DATA-6 Preprocessor (fqml.data.preprocess, Ganna), read from its committed settings file."""
 
-    def __init__(self, pre, all_features, origin):
+    def __init__(self, pre, all_features, origin, exclude=EXCLUDE):
         self.pre, self.all_features, self.origin = pre, list(all_features), origin
         self.top8 = list(pre.top8)
-        self.features = [f for f in self.all_features if f not in EXCLUDE]
+        self.features = [f for f in self.all_features if f not in exclude]
 
     def names(self, feature_set: str) -> list[str]:
         return list(self.top8) if feature_set == "top8" else list(self.features)
@@ -363,32 +398,40 @@ class Data6:
 
 
 def load_inputs(data: Data, manifest: dict, fold: int, protocol: str, mode: str, *, cache_dir: Path,
-                preprocess_dir: Path = PREPROCESS_DIR, log=log_to_stdout):
+                preprocess_dir: Path = PREPROCESS_DIR, exclude: tuple = EXCLUDE, suffix: str = "",
+                log=log_to_stdout):
     """(inputs, source label). mode: auto (DATA-6 when fqml.data.preprocess exists, else the stand-in), data6,
-    stand-in."""
+    stand-in. `exclude` is the setting's exclude list and `suffix` names its settings file
+    (<dataset>_<protocol>_f<fold><suffix>.json); a file fitted with another exclude list stops the run."""
     if mode not in INPUT_MODES:
         raise ValueError(f"inputs must be one of {INPUT_MODES}")
+    exclude = tuple(exclude)
     have6 = importlib.util.find_spec("fqml.data.preprocess") is not None
     if mode == "auto":
         mode = "data6" if have6 else "stand-in"
     if mode == "data6":
         if not have6:
             raise SystemExit("--inputs data6: fqml.data.preprocess (DATA-6) is not in this checkout yet")
-        path = Path(preprocess_dir) / f"{data.dataset}_{protocol}_f{fold}.json"
+        path = Path(preprocess_dir) / f"{data.dataset}_{protocol}_f{fold}{suffix}.json"
         if not path.is_file():
+            extra = f' --exclude "{",".join(exclude)}" --suffix {suffix}' if suffix else ""
             raise SystemExit(f"{path} is missing. Fit it first, so every model of this fold gets the same inputs:\n"
                              f"  python -m fqml.data.preprocess --dataset {data.dataset} --protocol {protocol} "
-                             f"--fold {fold}")
+                             f"--fold {fold}{extra}")
         from fqml.data.preprocess import Preprocessor
         pre = Preprocessor.from_json(path)
-        exclude = tuple(getattr(pre, "exclude", EXCLUDE) or ())
-        if set(exclude) != set(EXCLUDE):
-            raise SystemExit(f"{path} excludes {sorted(exclude)}, the runner expects {sorted(EXCLUDE)}")
+        fitted = tuple(getattr(pre, "exclude", EXCLUDE) or ())
+        if set(fitted) != set(exclude):
+            raise SystemExit(f"{path} excludes {sorted(fitted)}, the run expects {sorted(exclude)}")
         try:
             origin = str(path.relative_to(ROOT))
         except ValueError:
             origin = str(path)
-        return Data6(pre, data.report["features"], origin), f"DATA-6 ({origin})"
+        return Data6(pre, data.report["features"], origin, exclude), f"DATA-6 ({origin})"
+
+    if suffix or set(exclude) != set(EXCLUDE):
+        raise SystemExit("the stand-in inputs take no extra exclude set (stand-in results are never reported); "
+                         "use --inputs data6")
 
     path = Path(cache_dir) / f"standin_{data.dataset}_{protocol}_f{fold}_{data.tag()}_{fold_tag(manifest, fold)}.json"
     if path.is_file():
@@ -637,7 +680,8 @@ def majority_choice(out_dir: Path, setting: Setting, n_folds: int = 5) -> dict:
 def plan_settings(setting: Setting, fold: int, seed: int, out_dir: Path, *, force=False) -> dict:
     """{"tune": True} when this run tunes; otherwise the fixed setting and where it came from."""
     if setting.protocol == "B":
-        return majority_choice(out_dir, setting)
+        # a sensitivity run (--exclude) reuses the main protocol A tuning: no new tuning (PREREG_E0 section 7)
+        return majority_choice(out_dir, setting.without_exclude)
     if setting.is_side_check:
         path = tuning_path(out_dir, setting.base, fold)
         if not path.is_file():
@@ -700,7 +744,9 @@ def run(setting: Setting, fold: int, seed: int, *, data: Data, out_dir: Path, fo
     # inputs and the training sample
     t = time.perf_counter()
     inputs, inputs_source = load_inputs(data, manifest, fold, setting.protocol, inputs_mode, cache_dir=cache_dir,
-                                        preprocess_dir=preprocess_dir, log=stamp)
+                                        preprocess_dir=preprocess_dir, exclude=setting.exclude,
+                                        suffix=f".{setting.extra_exclude}" if setting.extra_exclude else "",
+                                        log=stamp)
     names = inputs.names(setting.features)
     n_cap = min(setting.rows_per_type, limits.rows_per_type or setting.rows_per_type)
     train_ids = cap_per_label(pool, ranges, n_cap)
@@ -831,14 +877,14 @@ def run(setting: Setting, fold: int, seed: int, *, data: Data, out_dir: Path, fo
         "setting": {"model": setting.model, "task": setting.task, "features": setting.features,
                     "protocol": setting.protocol, "rows_per_type": setting.rows_per_type, "layers": setting.layers,
                     "train_shots": setting.train_shots, "variant": setting.variant,
-                    "side_check": setting.is_side_check,
+                    "extra_exclude": setting.extra_exclude, "side_check": setting.is_side_check,
                     "label_map": f"{data.dataset} (8 families); c7m and binary from the 8-class predictions"},
         "params": {"dataset": data.dataset, "data": data.identity(), "protocol": setting.protocol, "fold": fold,
                    "seed": seed, "features": names, "task": setting.task, "model": setting.model,
                    **model.describe(), **s, "n_clients": None, "clients_per_round": None, "partition": None,
                    "rounds": None, "local_steps": None},
         "inputs": {"source": inputs_source, "feature_set": setting.features, "names": names,
-                   "exclude": list(EXCLUDE)},
+                   "exclude": list(setting.exclude)},
         "rows": {"train_pool": int(len(pool)), "train": int(len(train_ids)), "train_per_family":
                  {families[i]: int(counts[i]) for i in range(k)}, "families_absent_from_training": absent,
                  "early_stopping_val": int(len(es_ids)), "val": int(len(val_rows)), "test": int(len(test_rows)),
@@ -895,6 +941,9 @@ def main(argv=None):
     ap.add_argument("--layers", type=int, default=3, help="VQC depth (2 and 4: side check)")
     ap.add_argument("--train-shots", type=int, default=0, help="VQC trained with shots (E5 subset: 1024)")
     ap.add_argument("--test-shots", type=int, default=TEST_SHOTS, help="VQC test-time shots (E5); 0 = skip")
+    ap.add_argument("--exclude", default="", help="named extra exclude set (protocol B sensitivity check, "
+                                                  f"PREREG_E0 section 7): {', '.join(EXCLUDE_SETS)}; "
+                                                  "default none (main runs)")
     ap.add_argument("--dataset", default="ciciot2023", choices=sorted(DATASETS))
     ap.add_argument("--data", default=None, help="cleaned file (default: the dataset's v1 parquet)")
     ap.add_argument("--report", default=None, help="cleaning report (default: the dataset's v1 report)")
@@ -912,7 +961,15 @@ def main(argv=None):
                                                          "rows per type, 2 trials, 3 epochs; written to runs/e0_smoke")
     a = ap.parse_args(argv)
 
-    setting = Setting(a.model, a.features, a.protocol, a.task, a.rows_per_type, a.layers, a.train_shots, a.dataset)
+    if a.exclude and a.exclude not in EXCLUDE_SETS:
+        raise SystemExit(f"unknown exclude set; allowed: {', '.join(EXCLUDE_SETS)}")
+    try:
+        setting = Setting(a.model, a.features, a.protocol, a.task, a.rows_per_type, a.layers, a.train_shots,
+                          a.dataset, a.exclude)
+    except ValueError as e:
+        if not a.exclude:
+            raise
+        raise SystemExit(str(e)) from None
     data = Data.load(a.dataset, a.data, a.report)
     device = a.device
     if device == "auto":

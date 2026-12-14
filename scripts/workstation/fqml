@@ -6,8 +6,15 @@
 # So the first run on each node copies the data folder to that node's local disk (/var/tmp/$USER/data,
 # checked against data/checksums.json), and every later run on that node reads the local copy.
 # The code still sees the usual path /workspace/data/interim/ciciot2023_v1/.  FQML_NO_STAGE=1 turns this off.
+#
+# FQML_REPO must name the clone whose code runs (e.g. export FQML_REPO=$HOME/FQML-NIDS-ganna). There is no default:
+# a silent fallback to ~/FQML-NIDS once ran a whole array in another member's checkout (3 Dec).
 SIF=/pool/scratch/$USER/images/fqml-nids-dev.sif
-REPO=${FQML_REPO:-$HOME/FQML-NIDS}
+if [ -z "${FQML_REPO:-}" ]; then
+  echo "set FQML_REPO to the clone you mean" >&2
+  exit 1
+fi
+REPO=$FQML_REPO
 SRC=$REPO/data/interim/ciciot2023_v1
 LOCAL=/var/tmp/$USER/data/ciciot2023_v1
 WANT=$(grep -o '"interim/ciciot2023_v1/ciciot2023_clean_v1.parquet": "[0-9a-f]*"' "$REPO/data/checksums.json" | grep -o '[0-9a-f]\{64\}')
