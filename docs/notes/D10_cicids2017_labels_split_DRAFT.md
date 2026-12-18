@@ -1,0 +1,83 @@
+# D10 (DRAFT, proposal): CICIDS2017 labels and split
+
+**What this file is:** Ganna's working draft of decision D10, in the format of `docs/DECISIONS.md`. It is a
+**proposal**, not a decision: nothing here is accepted, and nothing was measured on the CICIDS2017 data (the raw
+files are not on this laptop; only their fingerprints are in `data/checksums.json`). When the team accepts it, the
+text moves into `docs/DECISIONS.md` and the row D10 leaves "Pending decisions".
+
+**ملاحظة بالمصري:** ده مسودة اقتراح مش قرار. كل اللي مكتوب مبني على `docs/DATASETS.md` (الجزء الخاص بـ CIC-IDS-2017
+improved) و`SCOPE.md` و`ABSTRACT_v2.md`. مفيش أي رقم اتقاس على الداتا نفسها. كل `{{...}}` أو "Open" سؤال لـ Nouran
+أو Kareem أو إنتِ.
+
+**Timing flag.** `docs/ABSTRACT_v2.md` and `docs/SCOPE.md` treat CICIDS2017 as best effort: "cleaner is best effort in
+Phase 1 (DATA-7, D10); E0 on it after the core". The DATA-7 cleaner itself is "after Gate 1". `DECISIONS.md` lists D10 as due
+**Fri 18 Dec** (Gate 1), so this is a proposal made on the due date, for the team to accept now or defer.
+
+---
+
+## D10 — CICIDS2017 (improved): labels, the "attempted" rows and a time-blocked split for E0
+
+**Date:** {{date}} · **Owner:** Ganna · **Reviewer:** {{Nouran or Kareem}} · **Status:** PROPOSED (draft, not reviewed).
+
+**Decision (proposed).**
+1. **Release.** CIC-IDS-2017 improved (Liu, Engelen et al., CNS 2022; `DATASETS.md`): 5 day files, 2,099,976 rows, 91
+   columns, label columns `Label` and `Attempted Category`.
+2. **"Attempted" attacks (about 16,000 rows, 0.8%).** Drop them, as `DATASETS.md` already proposes. Reason: an
+   attack that did not succeed is neither benign traffic nor a clean example of the attack, so either label would add
+   noise. The number of dropped rows per type is recorded in the cleaning report.
+3. **Label to family map.** As in the `DATASETS.md` table:
+
+   | Native label(s) | Family |
+   |---|---|
+   | BENIGN | Benign |
+   | DoS Hulk, DoS GoldenEye, DoS Slowloris, DoS Slowhttptest, DDoS | DoS/DDoS |
+   | Portscan | PortScan |
+   | FTP-Patator, SSH-Patator | Brute force |
+   | Web Attack - Brute Force, - XSS, - SQL Injection | Web |
+   | Botnet | Botnet |
+   | Infiltration, Heartbleed | Other (binary task only) |
+   | Infiltration - Portscan (71,767 rows) | PortScan (proposal; see open question 1) |
+
+   Heartbleed (11 rows), SQL Injection (13), XSS (18) and Infiltration (36) are kept whole by the cleaner but are too
+   small for per-class scores; they enter the binary task only.
+4. **Split.** The same idea as protocol A (D8a), applied to this dataset: inside every attack type and the benign
+   traffic, rows are cut into 5 time blocks with a gap between blocks, so a model is always tested on later traffic of
+   the types it learned. {{Gap length: from the D8a rule applied to this dataset; not chosen here.}} This needs the row
+   order inside each day file to be the capture order (to be checked, as for CICIoT2023: "row order assumed, not proven").
+5. **Reference arm.** Because the plan uses this dataset for comparison with earlier QML-IDS papers, and which split
+   those papers use is {{to be checked paper by paper; not verified here}}, E0 also reports a random 80/20 split on the same
+   rows, labelled as a reference and never as a result of the protocol. Its twin share is reported (D8 twin keys).
+6. **What is not proposed.** No protocol C analogue (there is no second capture of the same lab). Protocol B (unseen
+   attack types) only if the team wants it for this dataset: Open question 3.
+
+**Why.**
+- The plan uses CICIDS2017 for comparison with earlier QML-IDS papers (`DATASETS.md`, row 3), so the labels must be
+  close to what those papers use, while the split must follow the leakage findings of this project (D8, DATA-4).
+- Dropping "attempted" rows keeps each family's meaning clean; the alternative (counting them as benign) would put attack
+  traffic in the benign class and raise the false-alarm rate of every model.
+- The time-blocked split keeps the protocol the same across datasets, so results on CICIDS2017 can be read next to
+  protocol A.
+
+**Open questions (not decided here).**
+1. **Infiltration - Portscan** (71,767 rows): PortScan (what the traffic is) or Other (who sends it)? Proposal: PortScan.
+   *Nouran / Kareem to decide.*
+2. **Features.** CICIDS2017 has 91 columns and none of CICIoT2023's 37 feature names are guaranteed to match. E0's top 8
+   by mutual information (DATA-6) must be re-fitted on this dataset's features, and the shortcut check done for D9
+   (a window-size feature) needs to be repeated for features that may encode the capture setup. {{Which feature set;
+   list of columns to exclude as in D9.}}
+3. **Protocol B analogue** (hold attack types out whole): wanted for this dataset or not? Several types are tiny.
+4. **Order inside the files:** are rows in capture order? If the improved release has a timestamp column, use it; if not,
+   say row order is assumed.
+5. **Duplicates and conflicts:** the DATA-4 measurement (twins, ceiling) has not been run on CICIDS2017; the twin-share
+   and ceiling numbers for this dataset are `{{not measured}}` until it is.
+6. **Timing:** accept D10 now and build DATA-7 after Gate 1 (as planned), or defer D10 with DATA-7?
+
+**Revisit if:** the cleaner finds that row order is not the capture order; the "attempted" rows turn out to be a larger
+share of a family than 0.8% overall; or the team decides CICIDS2017 is dropped from Phase 1.
+
+---
+
+## Who decides what (for the thread)
+- Nouran: questions 1, 3 and 6 (scope and protocol).
+- Kareem: question 2 (features, DATA-6 on a new dataset) and the review of the split rule.
+- Ganna: the cleaner (DATA-7) once the decision is accepted; the numbers for questions 4 and 5.
