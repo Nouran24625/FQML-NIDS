@@ -6,9 +6,9 @@ report after review, then deleted. Nothing here is a result. Every `{{...}}` is 
 in it; no number is typed from memory. Numbers that are written out come from the files named in the
 "Sources" line of each block (checked 18 Dec 2026).
 
-**ملاحظات بالمصري:** كل بلوك تحت فيه (١) الجملة الإنجليزي اللي تتحط في التقرير، (٢) ملاحظة عربي لك: إيه اللي
-اتاخد منين وإيه اللي لسه لازم يتملّي. الأرقام المكتوبة جاية من تقرير DATA-4 وPREREG_E0 وDECISIONS.
-أي حاجة فيها `{{...}}` مستنية نتايج الـ grid أو قرار الفريق.
+**Notes for Ganna:** under each block below there is the English text for the report and a short note on where each
+number comes from and what is still to be filled in. The numbers written out come from DATA-4, PREREG_E0 and
+DECISIONS. Anything with `{{...}}` is waiting for the grid results or a team decision.
 
 ---
 
@@ -28,8 +28,9 @@ and conflict facts that explain why twins and a ceiling are reported.
 **Sources:** `results/data/ciciot2023_quality_v1.md` sections 1-3 (rows, duplicates 73.9% with `no_iat`, cross-family
 conflicts 39.2%, ceiling 0.955 / 0.997).
 
-**ملاحظة:** الـ 73.9% والـ 39.2% هما لـ 36 feature (`no_iat`)؛ DATA-4 بيقول إن 35 feature (من غير `Number`) تدّي
-نفس الأرقام بالظبط، فمينفعش أكتب إنها أرقام الـ 35 إلا لو Kareem وافق على الصياغة. **تأكدي من Kareem** (reviewer DATA-4).
+**Note:** the 73.9% and 39.2% are for 36 features (`no_iat`). DATA-4 says 35 features (without `Number`) give the same
+numbers everywhere, so do not write them as 35-feature numbers unless Kareem agrees with the wording. **Check with
+Kareem** (DATA-4 reviewer).
 
 ---
 
@@ -45,8 +46,8 @@ conflicts 39.2%, ceiling 0.955 / 0.997).
 
 **Sources:** PREREG_E0 section 2 (definition), DATA-4 (67-73%), #93 `t11_twin_share.csv` for the E0 number.
 
-**ملاحظة:** الرقم النهائي لازم ييجي من `t11` في `scripts/make_e0_tables.py` على الـ log النهائي، مش من DATA-4.
-#93 لسه عليه تعديل مطلوب من Nouran (`best_variant` بيختار بـ test)، فمستنيين الـ head الجديد.
+**Note:** the final number must come from `t11` in `scripts/make_e0_tables.py` on the final log, not from DATA-4.
+#93 still has a change requested by Nouran (`best_variant` picks by test score), so wait for its new head.
 
 ---
 
@@ -73,8 +74,9 @@ conflicts 39.2%, ceiling 0.955 / 0.997).
 
 **Sources:** PREREG_E0 section 2; DATA-8b spec section 6; #93 tables t10, t10b, t11; PR #104 (script, not run on real data).
 
-**ملاحظة:** الجزء الخاص بـ protocol C مكتوب بنفس صياغة الـ skeleton. لو سكربت #104 اتشغّل قبل Gate 1 (محتاج إذن
-Nouran للملف)، املي الـ placeholder؛ لو لأ، اكتبي "not measured" ولا تحطّي أي رقم تقديري.
+**Note:** the protocol C part uses the same wording as the skeleton. If the script in #104 has run before Gate 1 (it needs
+Nouran's permission for the file), fill the placeholder; if not, write "not measured" and do not add any estimated
+number.
 
 ---
 
@@ -100,8 +102,8 @@ Nouran للملف)، املي الـ placeholder؛ لو لأ، اكتبي "not m
 **Sources:** `results/data/ciciot2023_quality_v1.md` (conflicts per family, ceiling), `results/data/` DATA-1b note,
 PR status read from GitHub on 18 Dec 2026.
 
-**ملاحظة:** الـ "Protocol C status" هو الوحيد اللي قراره عند الفريق (Nouran بتحدد التاريخ الجديد). الحقايق اللي
-فوق مأخوذة من حالة الـ PRs النهاردة، فأعيدي فحصها قبل ما تحطّيها في التقرير.
+**Note:** "Protocol C status" is the only item the team decides (Nouran sets the new date). The facts above come from
+the state of the PRs on 18 Dec, so check them again before they go into the report.
 
 ---
 
