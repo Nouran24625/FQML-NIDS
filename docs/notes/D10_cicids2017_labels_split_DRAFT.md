@@ -5,9 +5,9 @@
 files are not on this laptop; only their fingerprints are in `data/checksums.json`). When the team accepts it, the
 text moves into `docs/DECISIONS.md` and the row D10 leaves "Pending decisions".
 
-**ملاحظة بالمصري:** ده مسودة اقتراح مش قرار. كل اللي مكتوب مبني على `docs/DATASETS.md` (الجزء الخاص بـ CIC-IDS-2017
-improved) و`SCOPE.md` و`ABSTRACT_v2.md`. مفيش أي رقم اتقاس على الداتا نفسها. كل `{{...}}` أو "Open" سؤال لـ Nouran
-أو Kareem أو إنتِ.
+**Note:** this is a proposal draft, not a decision. Everything written here is based on `docs/DATASETS.md` (the
+CIC-IDS-2017 improved section), `docs/SCOPE.md` and `docs/ABSTRACT_v2.md`. Nothing was measured on the data itself.
+Every `{{...}}` and every "Open question" is for Nouran, Kareem or Ganna.
 
 **Timing flag.** `docs/ABSTRACT_v2.md` and `docs/SCOPE.md` treat CICIDS2017 as best effort: "cleaner is best effort in
 Phase 1 (DATA-7, D10); E0 on it after the core". The DATA-7 cleaner itself is "after Gate 1". `DECISIONS.md` lists D10 as due
