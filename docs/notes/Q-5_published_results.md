@@ -50,7 +50,7 @@ is about 0.71. Accuracy is carried by the very large DDoS/DoS classes.
 
 | Audit | What it found (numbers as published) | Relation to our findings |
 |---|---|---|
-| Mohammed-Baqir, GitHub repo with a manuscript (no title/venue given) | Random split: 44.23% of test rows have an exact twin in training (82.12% at 1 significant figure). `IAT` alone separates DDoS from DoS with AUC 0.998 / 0.999; it takes only three values. Removing the timing cluster costs XGBoost 0.138 of 34-class macro-F1. **Cross-dataset:** 5-class XGBoost 0.929 / 0.944 within a dataset → 0.331 / 0.337 across CICIoT2023 ⇄ CICIoMT2024 | Already cited in DECISIONS (Phase 0 amendments). Our D8: 56.5% of rows have an exact copy anywhere (a different measure). Our D9 dropped `IAT`. The cross-dataset drop is the expectation for protocol C |
+| Mohammed-Baqir, GitHub repo with a manuscript (no title/venue given) | Random split: 44.23% of test rows have an exact twin in training. `IAT` alone separates DDoS from DoS with AUC 0.998 / 0.999; it takes only three values (published; **not reproduced on our data**: our `IAT` has 30,732 distinct values and separates DDoS from DoS at most 0.565, DATA-1b, `docs/notes/iat_and_number.md`). Removing the timing cluster costs XGBoost 0.138 of 34-class macro-F1. **Cross-dataset:** 5-class XGBoost 0.929 / 0.944 within a dataset → 0.331 / 0.337 across CICIoT2023 ⇄ CICIoMT2024 | Already cited in DECISIONS (Phase 0 amendments). Our D8: 61.1% of rows have at least one exact copy anywhere in the file (56.5% is the surplus copies; a different measure from the audit's test-in-training share). Our D9 dropped `IAT`. The cross-dataset drop is the expectation for protocol C |
 | Aziz, Makiyah & Oragwu, *Electronics* 15(22) 5421, 2026 (balanced six-class release, 1.8 M rows) | 39.0% exact duplicates; random 80/20 puts an identical copy of 48.6% of test rows in training. RF: macro-F1 0.999 (random) → 0.954 (deduplicated) → 0.842 (also without `IAT`). Full protocol (dedup, no `IAT`, capture-time-blocked 5-fold, nested tuning): best XGBoost macro-F1 0.733 (± 0.098), acc 76.1% | Closest published protocol to our protocol A. Gives an outside reference for "honest" scores |
 | Kim, "Beyond Shortcuts…", manuscript 2026 (GitHub) | `IAT` alone: 59.2% macro-F1 over 34 classes. LightGBM macro-F1 85.8 / 85.0 with `IAT` → 71.1 without (−13.8); neural models lose ≤ 0.7 | Same direction as Mohammed-Baqir: trees exploit `IAT`, small neural models barely use it |
 
@@ -80,6 +80,8 @@ is about 0.71. Accuracy is carried by the very large DDoS/DoS classes.
 | Akdi, Yalçınkaya & Işık, "QFLIDS", GitHub (https://github.com/ibo-akdi/QFLIDS), manuscript in preparation for *Engineering Perspective* (not peer-reviewed) | Fixed 4-qubit quantum fidelity kernel + rank-16 Nyström features + simulated federated linear classifier; 3 clients in one process, Dirichlet α = 1.0 in the non-IID run | **CICIoT2023**, nine attack classes; quota samples of 600 / 1,000 / 5,000 rows per class, seeds 42 / 123 / 2026; row-level overlap checks only (README: no event identifier, so not event-level independent); preprocessing fitted centrally | Federated macro-F1 0.250 vs 0.181 for the central Nyström SVC (tuned 300-step budget); the fixed quantum kernel is "on par with a classical RBF kernel"; no quantum advantage claimed |
 | Chaudhary, Rajasegarar & Pokhrel, survey, arXiv 2509.21389, 2025 | Survey of FL + QML for NIDS, incl. QFL | — | Background; lists further QFL frameworks |
 
+**Dataset paper for protocol C.** Dadkhah et al., 2024, the CICIoMT2024 dataset paper (WiFi/MQTT captures, same laboratory as CICIoT2023); cited by the AI/QML chapter and used by DATA-8a and D16 (`results/data/ciciomt2024_d16.md`). Add the full reference (journal, volume, DOI) from the paper's own page.
+
 **Gap (searched again 6 Dec):** we found no **peer-reviewed** federated quantum IDS evaluated on CICIoT2023 or
 CICIoMT2024, and none with a capture-time-blocked split. One manuscript in preparation (QFLIDS, above) runs a
 federated quantum-kernel model on sampled CICIoT2023 rows with row-level overlap checks only. The project rule
@@ -96,9 +98,9 @@ CNN+LSTM by up to 3% F1 on full data. One of few QML papers on CICIoMT2024 (prot
 1. Published CICIoT2023 accuracies near 0.99 come from random row splits (`R`). The dataset paper's own
    8- and 34-class F1 is about 0.71.
 2. With duplicates, `IAT` and capture-time order handled (closest to our protocol A), the published reference
-   is macro-F1 ≈ 0.73 (six classes, XGBoost; Aziz et al. 2026).
+   is macro-F1 ≈ 0.73 (six classes, XGBoost; Aziz et al. 2026). This is the expected direction, not a number to match: Aziz uses a balanced six-class release, we use eight families on the full data.
 3. Cross-dataset (protocol C), the published reference is a fall from ≈ 0.93 to ≈ 0.33 5-class macro-F1
-   (XGBoost; Mohammed-Baqir). E0's protocol C numbers should be read against that.
+   (5-class XGBoost; Mohammed-Baqir). This is the expected direction, not a number to match: E0's protocol C scores the five shared families with our own models.
 4. QML-IDS papers on CICIoT2023 report F1 ≈ 0.79–0.88 binary with classical baselines below the dataset
    paper's own RF; independent audits find no advantage once baselines are tuned. Our MatchedMLP, RFF and
    XGBoost controls address exactly this.
@@ -132,4 +134,5 @@ CNN+LSTM by up to 3% F1 on full data. One of few QML papers on CICIoMT2024 (prot
 - QFL survey citing QFL-IDS (ref. [54]): https://arxiv.org/pdf/2508.15998
 - FQKL 2025: https://arxiv.org/html/2511.02301v1
 - Chaudhary et al. 2025 (survey): https://arxiv.org/abs/2509.21389v1
+- Dadkhah et al. 2024 (CICIoMT2024 dataset paper; the CIC dataset page links the paper): https://unb.ca/cic/datasets/iomt-dataset-2024.html
 - Ciuonzo et al. 2026: https://arxiv.org/pdf/2611.32314
