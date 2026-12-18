@@ -62,9 +62,11 @@ with Sheghaf's federated-learning part; how the two are joined is to be agreed w
   `TCP_IP-DoS-ICMP` as an unseen DoS type; MQTT types scored only as attacks; every row scored (D16, DATA-8a,
   `results/data/ciciomt2024_d16.md`).
 - Same names do not prove the same computation: the feature stability audit (DATA-9).
-- Cleaner, quality report, cross-dataset twins and the protocol C and FED-8 manifests (DATA-8b spec, #87).
-- **Status:** spec in review; build and DATA-9 not done; the 11 Dec cut-off for protocol C has passed, so C may
-  move to Phase 2 (decision pending).
+- Cleaner, quality report, cross-dataset twins and the protocol C and FED-8 manifests (DATA-8b spec v2, #100;
+  it replaced #87).
+- **Status:** spec v2 in #100; the protocol C code is in #101. DATA-9 (feature stability audit) has not been run,
+  and the twin report (spec §6) is still to do. The cut-off for protocol C moved from 11 Dec to 16 Dec 12:00 and
+  has passed; the team now wants to start C this semester, and Nouran will set the new date (pending).
 
 ## 9. Other datasets
 - CICIDS2017 cleaner, labels and time-ordered split (DATA-7, D10): after Gate 1.
