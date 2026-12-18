@@ -209,6 +209,11 @@ what a model learned rather than recalled.
 
 {{One sentence: does any comparison in Table 1 change sign or size on no-twin rows (7-class in the appendix).}}
 
+Protocol C has no no-twin scores in this report. Its twin is a CICIoMT2024 row equal on the 35 features to a
+CICIoT2023 training row of the scored model's fold (DATA-8b §6); the runner's protocol C path does not mark these
+rows yet, so every protocol C score is on all test rows. {{Cross-dataset twin share per fold and family, from
+`results/data/ciciomt2024_cross_dataset_twins.json`, once that script has run; otherwise "not measured".}}
+
 ## 7. Limitations
 
 - **Protocol B with the top 8 may lean on two window-correlated features, `Tot sum` and `Rate`.** Both are kept,
