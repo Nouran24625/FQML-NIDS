@@ -918,9 +918,11 @@ actually go now, with Kareem's review (2 Dec) and Nouran's (3 Dec).
   `pip freeze` identical and the test suite passing on both (25 Nov).
 - **Grids go out as Slurm arrays, one run per task:** `make_e0_tasks.sh` + `e0_grid.sbatch` for E0 (Nouran),
   `make_fed_final_tasks.sh` + `fed_grid.sbatch` for the federated finals (Kareem; `make_fed_tasks.sh` is the
-  first-pass grid), all in `scripts/workstation/`. A task asks for **2 CPUs and 8 GB**; XGBoost and Random Forest
-  at N = 50,000 per type get more memory and threads when submitted (`results/e0_tasks_big.txt`). Each grid runs
-  from its own clone at one commit (E0: `~/FQML-NIDS-grid`), so every run of a grid records the same commit.
+  first-pass grid), all in `scripts/workstation/`. A task asks for **2 CPUs and 6–8 GB** (8 GB in the federated
+  grid, 6 GB for E0's normal runs); XGBoost and Random Forest at N = 50,000 per type get more memory and threads when
+  submitted (`results/e0_tasks_big.txt`; 16 GB and 28 GB in the E0 grid, with one out-of-memory re-run at 8 / 48 /
+  32 GB, `e0_stage_loop.sh`). Each grid runs from its own clone at one commit (E0: `~/FQML-NIDS-grid`; federated
+  finals on DATA-6: `~/FQML-NIDS-kareem`), so every run of a grid records the same commit.
 - **Laptops (Docker)** are for development, tests and smoke runs (`--smoke` writes to `runs/e0_smoke/`, never
   committed). The Colab notebook and the Drive data copy of the old plan are not used for any run.
 - **One table, one machine.** The same run and seed differ by up to 0.06 macro-F1 between a laptop and the
