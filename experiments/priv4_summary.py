@@ -112,7 +112,7 @@ def figures(summary: dict, out_dir: Path):
             ladder = [(by[(m, e)]["n_params"], by[(m, e)][f"lost_{k}"]) for m in MODELS
                       if m.startswith("mlp_p") and f"lost_{k}" in by.get((m, e), {})]
             if ladder:
-                ladder.sort()
+                ladder.sort(key=lambda t: t[0])
                 ax.errorbar([p for p, _ in ladder], [d["mean"] for _, d in ladder],
                             yerr=[[d["mean"] - d["lo"] if not math.isnan(d["lo"]) else 0 for _, d in ladder],
                                   [d["hi"] - d["mean"] if not math.isnan(d["hi"]) else 0 for _, d in ladder]],
