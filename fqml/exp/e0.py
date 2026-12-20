@@ -1010,6 +1010,12 @@ def run_c(setting: Setting, fold: int, seed: int, *, data: Data, out_dir: Path, 
     manifest = load_manifest(Path(folds_dir) / f"{data.dataset}_C.json")
     if manifest.get("protocol") != "C" or manifest.get("dataset") != data.dataset:
         raise SystemExit(f"{data.dataset}_C.json is not a protocol C manifest of {data.dataset}")
+    # a stale manifest must not silently change the evaluation population: same row count and the same attack-type
+    # boundaries as the cleaning report of the data being scored
+    m_ranges = {lab: tuple(int(x) for x in v["range"]) for lab, v in manifest["labels"].items()}
+    if int(manifest["n_rows"]) != data.n_rows or m_ranges != dict(data.label_ranges):
+        raise SystemExit(f"{data.dataset}_C.json does not match the cleaning report: n_rows {manifest['n_rows']:,} vs "
+                         f"{data.n_rows:,}; attack-type ranges {'equal' if m_ranges == dict(data.label_ranges) else 'differ'}")
     test_rows = fold_rows(manifest, 0, "test")
     if limits.eval_per_type:
         test_rows = cap_per_label(test_rows, data.label_ranges, limits.eval_per_type)

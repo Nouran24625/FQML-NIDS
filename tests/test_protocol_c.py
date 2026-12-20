@@ -143,6 +143,13 @@ def test_protocol_c_manifest_rule(tmp_path):
         change(bad)
         with pytest.raises(ValueError, match=msg):
             check_manifest(bad)
+    # a row missing at the end: the last attack type and the test set both one row short, n_rows unchanged
+    bad = json.loads(json.dumps(m))
+    last = max(bad["labels"], key=lambda lab: bad["labels"][lab]["range"][1])
+    bad["labels"][last]["range"][1] -= 1
+    bad["folds"][0]["test"][0][1] -= 1
+    with pytest.raises(ValueError, match="cover exactly"):
+        check_manifest(bad)
     # an ordinary manifest with an empty train set still fails
     a = build_time_blocked(mt.label_ranges(report), dataset="x", n_folds=3, gap=0)
     a["folds"][0]["train"] = []
@@ -239,6 +246,18 @@ def test_protocol_c_scores_the_saved_protocol_a_model(tmp_path):
     shared_att = sc.y > 0
     assert rc["test"]["all"]["binary"]["fpr_1pct"]["attack_recall"] == pytest.approx(
         float((sc.score[0][shared_att] > t1).mean()))
+
+    # a manifest that passes check_manifest but no longer matches the cleaning report is refused
+    stale = json.loads((folds / "ciciomt2024_C.json").read_text())
+    labs = sorted(stale["labels"], key=lambda lab: stale["labels"][lab]["range"][0])
+    stale["labels"][labs[0]]["range"][1] -= 1
+    stale["labels"][labs[1]]["range"][0] -= 1
+    stale_dir = tmp_path / "stale"
+    stale_dir.mkdir()
+    save_manifest(stale, stale_dir / "ciciomt2024_C.json")
+    with pytest.raises(SystemExit, match="does not match the cleaning report"):
+        e0.run_c(s_c, 0, 0, data=data, out_dir=tmp_path / "c_stale", a_dir=a_out, folds_dir=stale_dir,
+                 preprocess_dir=pre_dir, test_shots=0, log=lambda m: None)
 
     # finished runs are skipped; a protocol A run without saved weights cannot be scored
     assert e0.run_c(s_c, 0, 0, data=data, out_dir=tmp_path / "c", a_dir=a_out, folds_dir=folds,

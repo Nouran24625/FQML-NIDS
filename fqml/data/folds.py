@@ -175,7 +175,8 @@ def check_manifest(m: dict) -> None:
     range lies inside an attack type's range; inside every attack type, rows of different roles are at
     least that type's `gap` apart; no row is a test row in two folds. For protocol A also: every row is
     a test row in exactly one fold. Protocol C (independent dataset, DATA-8b): exactly one fold, `train_from` names
-    the protocol A manifest, train and validation are empty and the test set covers every row."""
+    the protocol A manifest, train and validation are empty, and both the attack-type ranges and the test set are
+    exactly [0, n_rows), so a row missing at the end cannot pass."""
     if m.get("format") != FORMAT:
         raise ValueError(f"unknown manifest format {m.get('format')!r} (expected {FORMAT})")
     if len(m["folds"]) != m["n_folds"] or [f["fold"] for f in m["folds"]] != list(range(m["n_folds"])):
@@ -216,8 +217,14 @@ def check_manifest(m: dict) -> None:
     if m.get("protocol") == "C":
         if m["n_folds"] != 1:
             raise ValueError("protocol C: one fold (the runner scores every protocol A fold's models on it)")
-        if tested != label_rng:
-            raise ValueError("protocol C: the test set must be every row of the dataset")
+        if not isinstance(m.get("n_rows"), int) or m["n_rows"] <= 0:
+            raise ValueError("protocol C: `n_rows` (the dataset's row count) is required")
+        full = [[0, m["n_rows"]]]
+        if label_rng != full:
+            raise ValueError(f"protocol C: the attack-type ranges must cover exactly rows [0, {m['n_rows']}), "
+                             f"they cover {label_rng}")
+        if tested != full:
+            raise ValueError(f"protocol C: the test set must be every row of the dataset, [0, {m['n_rows']})")
 
 
 def build_independent(label_ranges: dict[str, tuple[int, int]], *, dataset: str, train_from: str,
