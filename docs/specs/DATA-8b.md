@@ -1,6 +1,6 @@
 # DATA-8b spec: CICIoMT2024 cleaner, label map, quality report, protocol C and FED-8 manifests
 
-**Status:** DRAFT for review (Q1–Q3, Q5 answered by Nouran, 6 Dec; Q4 and Q5 confirmed by Kareem in his review of #87; Nouran's four review points of #87 applied, 14 Dec) · **Owner:** Ganna · **Reviewers:** Nouran (protocol C), Kareem (FED-8)
+**Status:** final; Q1–Q7 decided (Q1–Q3, Q5 by Nouran, 6 Dec; Q4 and Q5 confirmed by Kareem in his review of #87; Nouran's four review points of #87 applied, 14 Dec). Approved by Ganna (#100, 18 Dec); the interface change still needs Kareem and Sheghaf (section 5). Built in #101: deliverables 1–4, 6 and 8 (protocol C part); not built yet: 5 (Ganna, cross-dataset twins in #104), 7 (Kareem, FED-8) · **Owner:** Ganna · **Reviewers:** Nouran (protocol C), Kareem (FED-8)
 **Interface change:** INTERFACES 2.5.1 → 2.6.0 (after #82; sections 1.1, 1.2 and 5; `evaluate()` skips y < 0 in the
 multiclass scores). Needs approval from all four; section 5 is Sheghaf's.
 **Date:** 4 Dec 2026 · **Depends on:** DATA-8a and D16 (#70, merged) · **Needed by:** DATA-9, protocol C runs, FED-8
@@ -19,11 +19,11 @@ multiclass scores). Needs approval from all four; section 5 is Sheghaf's.
 | 1 | Cleaner for CICIoMT2024 with the same columns as cleaner v1, plus `is_attack` and `cic_split` | `fqml/data/clean_ciciomt2024_v1.py` |
 | 2 | Cleaned file and its fingerprint | `data/interim/ciciomt2024_v1/ciciomt2024_clean_v1.parquet`; `interim/ciciomt2024_v1` in `data/checksums.json` |
 | 3 | Cleaning report (counts per step, per file, per attack type; row ranges) | `results/data_reports/ciciomt2024_clean_v1.json` |
-| 4 | Label map for CICIoMT2024 (D16), with the `c7m` variant | `fqml/data/label_maps/ciciomt2024.yaml`, same format as `ciciot2023.yaml` (`families`, `variants.c7m`, `map`); test in `tests/test_label_maps.py` |
+| 4 | Label map for CICIoMT2024 (D16), with the `c7m` variant | `fqml/data/label_maps/ciciomt2024.yaml`, same format as `ciciot2023.yaml` (`families`, `variants.c7m`, `map`); test in `tests/test_protocol_c.py` |
 | 5 | Quality report in the DATA-4 format, plus the cross-dataset and cross-split duplicate counts | `results/data/ciciomt2024_quality_v1.json` + one-page `.md` |
 | 6 | Protocol C manifest | `data/folds/ciciomt2024_C.json` |
-| 7 | FED-8 site manifest (one fold) | `data/folds/ciciomt2024_<S?>.json` (name: open question Q4) |
-| 8 | Tests | `tests/test_clean_ciciomt2024.py`, additions to `tests/test_folds.py` |
+| 7 | FED-8 site manifest (one fold) | `data/folds/ciciomt2024_S.json` (Q4) |
+| 8 | Tests | `tests/test_protocol_c.py` (cleaner, label map, protocol C manifest rule, `evaluate()` with y < 0, runner scoring path) and `tests/test_run_id.py` (protocol C run IDs); the FED-8 manifest test comes with deliverable 7 and the twin-count tests with deliverable 5 |
 
 ## 2. Input
 
@@ -155,9 +155,11 @@ Who links which file where: section 12.
   clipping bounds, scaling or top 8). With both rules, CICIoMT2024 is only ever tested, once.
 - **Families (Nouran, review of #87; PREREG_E0 §1):** the PREREG_E0 comparisons under protocol C use the five
   shared families only (Benign, DDoS, DoS, Recon, Spoofing): the 8- and 7-class scores, attack recall at 1% /
-  0.1% FPR and ROC-AUC count Benign and the 14 shared-family attack types. **MQTT** (5 types, y = −1) is reported
+  0.1% FPR and ROC-AUC count Benign and the 13 shared-family attack types (14 labels with Benign: 4 DDoS, 4 DoS
+  including the unseen `TCP_IP-DoS-ICMP`, 4 Recon, 1 Spoofing; the label map's 19 labels minus the 5 MQTT ones). **MQTT** (5 types, y = −1) is reported
   **separately, as an extra, binary only**: its detection at 1% and 0.1% FPR, per MQTT type and overall.
-  "Mean detection over attack types" under C is the mean over the 14 shared-family attack types; the 5 MQTT
+  "Mean detection over attack types" under C is the mean over the 13 shared-family attack types (denominator 13;
+  Benign is not an attack type and is left out, as in `fqml.eval.metrics.per_type`); the 5 MQTT
   types are listed per type beside it and not averaged in.
 
 **Q2, decided (Nouran, 6 Dec): one fold.** Test = every CICIoMT2024 row, train empty,
