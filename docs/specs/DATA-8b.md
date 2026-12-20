@@ -155,9 +155,11 @@ Who links which file where: section 12.
   clipping bounds, scaling or top 8). With both rules, CICIoMT2024 is only ever tested, once.
 - **Families (Nouran, review of #87; PREREG_E0 §1):** the PREREG_E0 comparisons under protocol C use the five
   shared families only (Benign, DDoS, DoS, Recon, Spoofing): the 8- and 7-class scores, attack recall at 1% /
-  0.1% FPR and ROC-AUC count Benign and the 14 shared-family attack types. **MQTT** (5 types, y = −1) is reported
+  0.1% FPR and ROC-AUC count Benign and the 13 shared-family attack types (14 labels with Benign: 4 DDoS, 4 DoS
+  including the unseen `TCP_IP-DoS-ICMP`, 4 Recon, 1 Spoofing; the label map's 19 labels minus the 5 MQTT ones). **MQTT** (5 types, y = −1) is reported
   **separately, as an extra, binary only**: its detection at 1% and 0.1% FPR, per MQTT type and overall.
-  "Mean detection over attack types" under C is the mean over the 14 shared-family attack types; the 5 MQTT
+  "Mean detection over attack types" under C is the mean over the 13 shared-family attack types (denominator 13;
+  Benign is not an attack type and is left out, as in `fqml.eval.metrics.per_type`); the 5 MQTT
   types are listed per type beside it and not averaged in.
 
 **Q2, decided (Nouran, 6 Dec): one fold.** Test = every CICIoMT2024 row, train empty,
