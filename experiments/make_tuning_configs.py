@@ -33,6 +33,9 @@ MODELS = {
     "mlp_large": ("mlp", {**TORCH_FIXED, "hidden": [256, 256]},
                   {**SMALL_NN, "dropout": ("choice", [0.0, 0.1])}),
     "lr": ("sklearn", {"max_iter": 1000}, {"C": ("log", 1e-4, 1e2)}),
+    # PRIV-4 only (not an E0 model): the PyTorch logistic regression that DP-SGD can train, same budget and space
+    # as the small networks (docs/notes/PRIV4_plan.md section 3)
+    "logreg": ("linear", TORCH_FIXED, SMALL_NN),
     "xgb": ("xgboost", {"n_estimators": 1000, "early_stopping_rounds": 50, "tree_method": "hist"},
             {"max_depth": ("choice", [4, 6, 8, 10]), "learning_rate": ("log", 0.03, 0.3),
              "subsample": ("uniform", 0.6, 1.0), "colsample_bytree": ("uniform", 0.6, 1.0),
