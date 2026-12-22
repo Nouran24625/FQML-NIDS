@@ -16,9 +16,9 @@ federated messages (E7), and the machinery that makes every result in the thesis
 - What the channel does not cover: a real site with a valid key sending a poisoned update (Kareem's chapter,
   robust aggregation), and message sizes and timing (`docs/PQ_CHANNEL.md` §5).
 - And robust aggregation does not close that gap on non-IID sites either: on the sites split, coordinate-wise median
-  and trimmed mean do not protect the attacked family (Web recall 0.07 and 0.10 against 0.08 with FedAvg, stand-in
-  grid, `docs/thesis/CHAPTER_attacks_defences_draft.md`), because an honest site that never saw an attack type looks
-  like a poisoned one. The channel proves who sent an update, not that the update is honest.
+  and trimmed mean do not protect the attacked family (Web recall 0.07 with FedAvg, 0.10 with median and 0.08 with
+  trimmed mean, stand-in grid, `docs/thesis/CHAPTER_attacks_defences_draft.md` §4), because a site that alone holds
+  an attack type looks like an outlier to the rule, so what only it knows is discarded. The channel proves who sent an update, not that the update is honest.
 
 ### 2. Background: the NIST post-quantum standards
 - ML-KEM (FIPS 203, key encapsulation) and ML-DSA (FIPS 204, signatures): what each does, key and signature sizes.
