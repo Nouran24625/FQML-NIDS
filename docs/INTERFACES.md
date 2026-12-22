@@ -1,6 +1,6 @@
 # FQML-NIDS — Frozen interfaces
 
-**Version:** 2.5.1 (see change log) · **First frozen:** 2 Nov 2026 (Gate 0) · **Amended:** 2 Dec 2026
+**Version:** 2.6.0 (see change log) · **First frozen:** 2 Nov 2026 (Gate 0) · **Amended:** 14 Dec 2026
 (per-fold preprocessing, DATA-6, section 1.3; finite-shot mode of `TorchVQC`, Q-1; federated section 3, FED-1 / FED-3 / FED-6 / FED-7; earlier amendments in the change log and `docs/DECISIONS.md`)
 
 Every track codes against what is written here. **Any change to an item in this file needs a pull request
@@ -24,7 +24,9 @@ else is implemented and tested on `main`.
 
 ### 1.1 Cleaned dataset file (cleaner v1)
 - Path: `data/interim/<dataset>_v1/<dataset>_clean_v1.parquet` (CICIoT2023:
-  `data/interim/ciciot2023_v1/ciciot2023_clean_v1.parquet`), written by `fqml.data.clean_ciciot2023_v1`.
+  `data/interim/ciciot2023_v1/ciciot2023_clean_v1.parquet`), written by `fqml.data.clean_ciciot2023_v1`;
+  CICIoMT2024: `data/interim/ciciomt2024_v1/ciciomt2024_clean_v1.parquet`, written by
+  `fqml.data.clean_ciciomt2024_v1` (DATA-8b; differences below).
   One row group per source file. Never committed; its SHA-256 is recorded with
   `python -m fqml.data.checksums record interim/<dataset>_v1`.
 - Cleaning report (committed): `results/data_reports/<dataset>_clean_v1.json`: counts after every step,
@@ -56,6 +58,13 @@ else is implemented and tested on `main`.
   `family_index(native_label, name, variant)` give a variant's classes from `native_label`; the file itself
   always stores the primary `family` and `y`. Variant `c7m` (CICIoT2023): DDoS and DoS merged, 7 classes
   (Benign, DDoS_DoS, Recon, Web, BruteForce, Spoofing, Mirai). Whether it is reported is decision D17.
+- **CICIoMT2024 (DATA-8b, `docs/specs/DATA-8b.md`).** Same columns in the same order, plus `is_attack` (int8: 0
+  for Benign, 1 for every attack row) and `cic_split` (str: `train` or `test`, the CIC folder), after
+  `sample_rate` and before the features. The features are the 37 of the CICIoT2023 v1 file, same names and
+  order. Row order: types in label-map order, inside a type the CIC test files first, then the CIC train files,
+  each by part number. Families keep the CICIoT2023 indices (D16; label map `ciciomt2024.yaml`); the 5 MQTT
+  types are outside the eight: `family` = `MQTT`, **`y` = −1**. `sample_rate` = 1.0 (no cap). `evaluate()`
+  leaves rows with `y` < 0 out of the 8- and 7-class scores and counts them as attacks in the binary score.
 - The Phase 0 file `data/interim/ciciot2023_pcapcsv_clean.parquet` (v0) is **retired**: it may not be used
   for any result (see `docs/DECISIONS.md`, Phase 0 amendments).
 
@@ -65,17 +74,24 @@ else is implemented and tested on `main`.
     tests on block k, validates on block k+1 (wrapping), trains on the rest, with a gap of dropped rows at
     every boundary between blocks of different roles. The benign capture is handled the same way.
   - **B, unseen attack type:** whole attack types held out inside a family.
-  - **C, independent dataset:** train on CICIoT2023, test on CICIoMT2024 (shared classes; needs D16).
+  - **C, independent dataset:** train on CICIoT2023, test on CICIoMT2024 (shared classes; needs D16). Manifest
+    `data/folds/ciciomt2024_C.json`: **one fold**, test = every CICIoMT2024 row, train and validation empty,
+    `"train_from": "data/folds/ciciot2023_A.json"`. The E0 runner scores each protocol A fold k's saved model on
+    it, with fold k's CICIoT2023 DATA-6 settings (no refit) and the thresholds of the protocol A run (fold k's
+    CICIoT2023 validation block). PREREG_E0 scores count the five shared families; MQTT is binary only.
   - `R`, the old random row split, exists only to measure leakage (Checkpoint 1). Never a reported result.
+  - `S`, a one-fold site split of CICIoMT2024 (FED-8; DATA-8b §7.2). Built with FED-8, not yet.
 - **Fold manifest:** `data/folds/<dataset>_<protocol>.json` (committed), format `fqml-folds/1`
   (`fqml/data/folds.py`). For every fold it lists the train, validation and test rows as `row_id` ranges
   `[start, stop)`; it also records the gap used for every attack type and the cleaning report it was built
   from. `load_manifest(path)`, `fold_rows(manifest, fold, role)` → sorted `row_id` array.
 - **Every manifest must pass `check_manifest`:** no row has two roles in a fold; rows of different roles
   inside an attack type are at least the gap apart; no row is a test row in two folds; for protocol A every
-  row is a test row exactly once.
+  row is a test row exactly once; for protocol C there is one fold, `train_from` is set, train and validation
+  are empty and the test set is every row.
 - Protocol A is built with `python -m fqml.data.folds build-a --report <cleaning report> --gap <rows>`.
-  Builders for B and C: **(Phase 1: DATA-3, DATA-8b)**.
+  Protocol B: `build-b` (DATA-3). Protocol C: `python -m fqml.data.folds build-c --report <cleaning report>
+  --dataset ciciomt2024 --train-from data/folds/ciciot2023_A.json` (DATA-8b).
 - Order is fixed: **split first, then balance or sub-sample the training side only.** Test blocks keep the
   class mix of the cleaned file.
 - **Twins.** A test row whose `dup_group` also occurs in that fold's training rows is a twin
@@ -286,8 +302,11 @@ run_fedavg(model, X, y, parts, *, rounds, clients_per_round, local_steps=50, bat
   - `variant`: the rest of the setting, joined with dots: task (`c2` binary, `c8` eight families, `c7m`
     DDoS and DoS merged), features (`top8`, `all`), federated split (`iid`, `dir0.5`, `sites`), privacy
     (`eps8`), …
-  - `protocol`: `A`, `B`, `C`, or `R` (old random split, leakage reference only).
-  - `fold`: 0–4 for A; the index of the held-out group for B; 0 for C and R.
+  - `protocol`: `A`, `B`, `C`, `R` (old random split, leakage reference only) or `S` (FED-8 site split).
+  - `fold`: 0–4 for A; the index of the held-out group for B; **for C, the protocol A fold (0–4) of the scored
+    model** (DATA-8b Q3; protocol C: 5 × 3 = 15 runs per setting); 0 for R and S.
+  - The `dataset` part is the dataset the run is tested on: `E0-ciciomt2024-vqc-c8.top8-C-f0-s0` scores
+    `E0-ciciot2023-vqc-c8.top8-A-f0-s0`'s model.
 - **Folds and seeds: every reported setting runs on all of its folds × seeds 0, 1, 2** (protocol A:
   5 × 3 = 15 runs). The fold is the unit of comparison: seeds are averaged inside a fold first, and models
   are compared pairwise across folds. Fold 0, seed 0 runs first; the rest only after it looks right.
@@ -317,3 +336,4 @@ run_fedavg(model, X, y, parts, *, rounds, clients_per_round, local_steps=50, bat
 | 2.4.0 | 24 Nov 2026 | Section 2.2 (Nouran): finite-shot mode of `TorchVQC` (`shots`, `shot_grad`, `probs`, `shot_generator`, `shot_max_rows`; Q-1). Default behaviour unchanged. Duplicate per-sample-weights line removed. (Written 21 Nov as 2.1.0; renumbered after 2.2.0 and 2.3.0 were merged first) | Nouran + reviewer of #21 |
 | 2.5.0 | 2 Dec 2026 | Section 1.3 (Ganna): per-fold preprocessing implemented as specified in DATA-6 (`fqml.data.preprocess`: `fit`, `Preprocessor`, settings files `results/preprocess/<dataset>_<protocol>_f<fold>.json`, format `fqml-preprocess/1`); `IAT` and `Number` excluded by default (35 features); `all` and `top8` feature sets | Ganna, Kareem, Sheghaf, Nouran (recorded in the approvals PR, Dec 2026) |
 | 2.5.1 | 5 Dec 2026 | Section 1.3 (Ganna), additive: `settings_path(dataset, protocol, fold, out_dir, suffix="")` and `python -m fqml.data.preprocess ... --suffix <s>` write settings files `results/preprocess/<dataset>_<protocol>_f<fold><suffix>.json` (E0 protocol B sensitivity check, PREREG_E0 §7: suffix `.noTotRate`, fitted with `--exclude "IAT,Number,Tot sum,Rate"`). Existing calls and files unchanged | Pending (this PR) |
+| 2.6.0 | 14 Dec 2026 | DATA-8b (spec #100). **1.1:** CICIoMT2024 cleaned file (`is_attack`, `cic_split`; MQTT `y` = −1; `evaluate()` skips `y` < 0 in the 8- and 7-class scores, counts them as attacks in the binary score). **1.2:** protocol C manifest (one fold, `train_from`, empty train and validation; `check_manifest` rule; `build-c`), protocol `S` named. **5:** protocol `S`; protocol C fold = the protocol A fold of the scored model (5 × 3 runs). Existing files, manifests and run IDs unchanged | Pending (this PR; needs all four, section 5 Sheghaf) |

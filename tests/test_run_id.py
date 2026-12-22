@@ -38,7 +38,8 @@ def test_setting_runs_is_5_folds_x_3_seeds():
     assert len(runs) == 15 == len(set(runs)) and SEEDS == (0, 1, 2)
     assert runs[0].endswith("-A-f0-s0")                      # fold 0, seed 0 is launched first
     assert [parse_run_id(r).seed for r in runs[:5]] == [0] * 5
-    assert len(setting_runs(0, "ciciot2023", "vqc", "c8.top8", "C")) == 3
+    # protocol C: one run per protocol A fold of the scored model (DATA-8b Q3), 5 folds x 3 seeds
+    assert len(setting_runs(0, "ciciomt2024", "vqc", "c8.top8", "C")) == 15
     assert len(setting_runs(0, "ciciot2023", "vqc", "c8.top8", "B", n_folds=4)) == 12
     with pytest.raises(ValueError):
         setting_runs(0, "ciciot2023", "vqc", "c8.top8", "B")
