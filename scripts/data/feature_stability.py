@@ -1,7 +1,9 @@
 """DATA-9 (DRAFT): do the 35 input features carry over from CICIoT2023 to CICIoMT2024? Read-only on the data.
 
 Same names do not prove the same computation (D16). For each of the 35 input features this script measures,
-on the 13 attack types that match by name (D16 table) and on Benign:
+on the 13 types that match by name (D16 table: Benign and 12 attack types). A pair is measured only when both
+datasets have rows of both types in the sample; a missing pair is listed under `missing_pairs` in the output (and in
+the .md file) and printed, never skipped silently:
 
   shift     per matched type pair: KS statistic between the two datasets' values (0 = same distribution, 1 = disjoint)
             and the difference of the medians in units of the CICIoT2023 inter-quartile range
@@ -90,9 +92,16 @@ def stability_table(xa, type_a, fam_a, xb, type_b, fam_b, features, pairs=PAIRS,
             if len(a) and len(b):
                 shift[tb] = {"ks": ks_statistic(a, b), "median_shift_iqr": median_shift(a, b),
                              "rows_a": int(len(a)), "rows_b": int(len(b))}
+            else:                                                 # missing pair: recorded, not dropped silently
+                shift.setdefault("_missing", []).append(tb)
         model = one_feature_model(xa[fit, j], fam_a[fit], xa[held, j], fam_a[held], xb[shared_b, j], fam_b[shared_b], seed)
         out[f] = {"shift": shift, "model": model}
     return out
+
+
+def missing_pairs(res: dict) -> list:
+    """CICIoMT2024 types whose pair had no rows in one of the two samples (the same for every feature)."""
+    return sorted({t for v in res.values() for t in v["shift"].get("_missing", [])})
 
 
 # ---- reading: a seeded sample per attack type, never the whole file -------------------------------------------
@@ -127,10 +136,13 @@ def _md(res: dict, meta: dict) -> str:
              "| Feature | one-feature macro-F1 within | across | drop | max KS (matched types) | mean KS |",
              "|---|---|---|---|---|---|"]
     for f, v in res.items():
-        ks = [s["ks"] for s in v["shift"].values()]
+        ks = [s["ks"] for t, s in v["shift"].items() if t != "_missing"]
         m = v["model"]
-        lines.append(f"| {f} | {m['within']:.3f} | {m['across']:.3f} | {m['drop']:+.3f} | "
-                     f"{max(ks):.3f} | {np.mean(ks):.3f} |")
+        mx, mean = (f"{max(ks):.3f}", f"{np.mean(ks):.3f}") if ks else ("n/a", "n/a")   # no pair at all
+        lines.append(f"| {f} | {m['within']:.3f} | {m['across']:.3f} | {m['drop']:+.3f} | {mx} | {mean} |")
+    miss = missing_pairs(res)
+    if miss:
+        lines += ["", "Pairs not measured (no rows of this type in one of the two samples): " + ", ".join(miss) + "."]
     return "\n".join(lines) + "\n"
 
 
@@ -150,7 +162,10 @@ def main():
     xa, ta, fa = sample_rows(a.ciciot2023, r_a, cols, a.per_type, a.seed)
     xb, tb, fb = sample_rows(a.ciciomt2024, r_b, cols, a.per_type, a.seed)
     res = stability_table(xa, ta, fa, xb, tb, fb, cols, seed=a.seed)
-    meta = {"per_type": a.per_type, "seed": a.seed, "features": cols, "pairs": PAIRS}
+    miss = missing_pairs(res)
+    if miss:
+        print("WARNING: pairs not measured (missing rows):", ", ".join(miss))
+    meta = {"per_type": a.per_type, "seed": a.seed, "features": cols, "pairs": PAIRS, "missing_pairs": miss}
     a.out.parent.mkdir(parents=True, exist_ok=True)
     a.out.with_suffix(".json").write_text(json.dumps({"meta": meta, "features": res}, indent=1, allow_nan=True))
     a.out.with_suffix(".md").write_text(_md(res, meta))

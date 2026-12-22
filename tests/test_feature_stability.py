@@ -32,3 +32,17 @@ def test_stable_feature_vs_scaled_feature():
     assert res["scaled"]["model"]["drop"] > 0.3                  # works inside, collapses across
     assert res["scaled"]["shift"]["Benign"]["ks"] == 1.0
     assert res["same"]["shift"]["Benign"]["ks"] < 0.2
+
+
+def test_missing_pair_is_recorded_and_report_still_renders():
+    rng = np.random.default_rng(1)
+    fam = np.array(["Benign", "DDoS"] * 200)
+    x = rng.normal(0, 1, (400, 1)) + np.where(fam == "Benign", 0.0, 5.0)[:, None]
+    ta, tb = np.where(fam == "Benign", "BenignTraffic", "DDoS-SYN_Flood"), np.where(fam == "Benign", "Benign", "TCP_IP-DDoS-SYN")
+    pairs = {"Benign": "BenignTraffic", "TCP_IP-DDoS-SYN": "DDoS-SYN_Flood", "ARP_Spoofing": "MITM-ArpSpoofing"}
+    res = fs.stability_table(x, ta, fam, x, tb, fam, ["f"], pairs=pairs)
+    assert fs.missing_pairs(res) == ["ARP_Spoofing"]
+    assert "ARP_Spoofing" in fs._md(res, {"per_type": 1, "seed": 0})
+    # no pair at all: the table must not crash
+    none = fs.stability_table(x, ta, fam, x, tb, fam, ["f"], pairs={"ARP_Spoofing": "MITM-ArpSpoofing"})
+    assert "n/a" in fs._md(none, {"per_type": 1, "seed": 0})
