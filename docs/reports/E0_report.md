@@ -1,7 +1,8 @@
 # E0 report: does a small VQC beat classical models of the same size on CICIoT2023?
 
 **FQML-NIDS · Gate 1, Fri 18 Dec 2026 · Owner: Nouran · Tables: Sheghaf (EVAL-4) · Data: Ganna · Review: Kareem**
-**Status: SKELETON. No result is filled in. Every `{{…}}` is a placeholder filled from the table named in it.**
+**Status: DRAFT (22 Dec). Sections 2–4 and 7 and the summary are written from the 22 Dec results summary; every
+`{{…}}` left is a placeholder filled from the table named in it. Sections 5 and 6 wait for #93.**
 
 <!--
 Notes for the authors (delete before Gate 1; not part of the three pages).
@@ -28,16 +29,37 @@ Notes for the authors (delete before Gate 1; not part of the three pages).
   by Wed 23 Dec 2026, 12:00 Cairo time (UTC+2), whatever the scores. Otherwise C moves to Phase 2. C is reported
   beside A with the same calculation, cannot create or change a win, and uses protocol A's top 8 as stored (no
   "C-features" fallback; DATA-9 deferred). The amendment was made after scoring began, and this report says so.
+- Draft of 22 Dec (sections 2–4, 7, summary). Source of every number: `docs/results_summary_2026-12-22.md`
+  (branch `results/summary-1222`, commit 59065bb, read from all 925 result files on the workstation), except the
+  PRIV-4 sentence in the Random Forest note (checked against the 220 PRIV-4 result files on `main`) and the
+  protocol B held-out types and their share of test attack rows (from `data/folds/ciciot2023_B.json`). Numbers
+  marked "≈", "about" or "below 0.01" are differences of the summary's rounded means; t1/t5 give the exact values.
+- Still needed from `scripts/make_e0_tables.py` (the 12 Dec run, job 3583, wrote `results/e0_tables/` in
+  `~/FQML-NIDS-sens`; it is not on GitHub): t1 and t2 (intervals, Holm p, outcomes), t4 (sizes), t3A 7-class,
+  0.1% FPR and mean detection, t3B right-family shares, t5 for those metrics, t6, t7 and t8. The summary has 8-class
+  macro-F1, ROC-AUC, recall at 1% FPR and false-alarm rate only.
+- The summary's `c8.top8.shots1024` rows are the shot-TRAINED E5 subset (seed 0), not 1,024-shot test scores of the
+  exact models; the test-shot numbers for the Shots paragraph come from t7.
+- Protocol B ran the six core models only, so section 4 has no XGBoost line under B.
+- Protocol C status (decide on Wed 23 Dec after 12:00 Cairo). If #101 is merged and #102's row is approved by all
+  four by then, C becomes a reported result under the amendment: retitle the C paragraph "Protocol C (CICIoMT2024),
+  reported under the 19 Dec amendment", replace "All 90 runs finished on 19 Dec, but … no paired test was run on
+  it." with "All 90 runs finished on 19 Dec and #101 was merged on {{date}}, so C is reported beside protocol A; it
+  cannot create or change a win.", run the same paired calculation for column C of Table 1 (the script has no
+  protocol C table yet), and change the "One dataset decides" limitation to "reported under the amendment". If not,
+  replace each `{{#101 was not merged / …}}` with the reason that holds at 12:00.
 -->
 
 ## Summary
 
 On CICIoT2023 with leakage-free testing (time-blocked folds, unseen attack types, IAT and `Number` removed), the
 pre-registered decision under protocol A is: **{{outcome row of PREREG_E0 §5, chosen from t1 comparisons 1–4}}**.
-Entanglement (`vqc_lin` vs `vqc_noent`): **{{helps / hurts / no detectable effect, from t1 comparisons 5–6}}**.
-The VQC (64 parameters) scores like an MLP of **{{t4 vqc c8 median}}** parameters (range {{t4 min}}–{{t4 max}}
-over folds). The best classical model, {{t5 best_classical, 8-class}}, is {{t5 gap, 8-class}} 8-class macro-F1
-above it. No quantum advantage is claimed.
+On 8-class macro-F1 the VQC's mean (0.426) is below both of its rivals (`mlp_p64` 0.434, RFF 0.495), so neither
+8-class comparison can be a win. Entanglement (`vqc_lin` vs `vqc_noent`): **{{helps / hurts / no detectable
+effect, from t1 comparisons 5–6}}**; both circuits score 0.465. The VQC (64 parameters) scores like an MLP of
+**{{t4 vqc c8 median}}** parameters (range {{t4 min}}–{{t4 max}} over folds). The best classical model, Random
+Forest on all 35 features at N = 50,000, is about 0.21 8-class macro-F1 above it (0.635 against 0.426). No
+quantum advantage is claimed.
 
 ## 1. Setup
 
@@ -113,37 +135,94 @@ Two facts found after the final version change no rule: `mlp_p64` has 59 paramet
 ## 2. VQC against MatchedMLP, RFF and the entanglement control
 
 **Table 1.** Mean paired difference (model − rival), test macro-F1, [95% interval]. Holm-adjusted p and the
-outcome under A only; B and C are reported beside A and cannot create or remove a win.
+outcome under A only; B is reported beside A and cannot create or remove a win. Protocol C has no paired test
+(see below).
 
-| # | Comparison | Task | A: mean [95%] | A: p (Holm) | A: outcome | B: mean [95%] | C: mean [95%] |
+| # | Comparison | Task | A: mean [95%] | A: p (Holm) | A: outcome | B: mean [95%] | C |
 |---|---|---|---|---|---|---|---|
-| 1 | `vqc` vs `mlp_p64` | 8-class | {{t1}} | {{t1}} | {{t1}} | {{t2}} | {{C}} |
-| 2 | `vqc` vs `mlp_p64` | 7-class | {{t1}} | {{t1}} | {{t1}} | {{t2}} | {{C}} |
-| 3 | `vqc` vs RFF | 8-class | {{t1}} | {{t1}} | {{t1}} | {{t2}} | {{C}} |
-| 4 | `vqc` vs RFF | 7-class | {{t1}} | {{t1}} | {{t1}} | {{t2}} | {{C}} |
-| 5 | `vqc_lin` vs `vqc_noent` | 8-class | {{t1}} | {{t1}} | {{t1}} | {{t2}} | {{C}} |
-| 6 | `vqc_lin` vs `vqc_noent` | 7-class | {{t1}} | {{t1}} | {{t1}} | {{t2}} | {{C}} |
-| – | `vqc_lin` vs `mlp_p120` (extra, unadjusted) | 8 / 7-class | {{t1 extra}} | {{t1 extra}} | – | {{t2 extra}} | {{C}} |
+| 1 | `vqc` vs `mlp_p64` | 8-class | {{t1}} | {{t1}} | {{t1}} | {{t2}} | – |
+| 2 | `vqc` vs `mlp_p64` | 7-class | {{t1}} | {{t1}} | {{t1}} | {{t2}} | – |
+| 3 | `vqc` vs RFF | 8-class | {{t1}} | {{t1}} | {{t1}} | {{t2}} | – |
+| 4 | `vqc` vs RFF | 7-class | {{t1}} | {{t1}} | {{t1}} | {{t2}} | – |
+| 5 | `vqc_lin` vs `vqc_noent` | 8-class | {{t1}} | {{t1}} | {{t1}} | {{t2}} | – |
+| 6 | `vqc_lin` vs `vqc_noent` | 7-class | {{t1}} | {{t1}} | {{t1}} | {{t2}} | – |
+| – | `vqc_lin` vs `mlp_p120` (extra, unadjusted) | 8 / 7-class | {{t1 extra}} | {{t1 extra}} | – | {{t2 extra}} | – |
 
 Figure: `c2_comparisons.png` (mean difference with 95% and Bonferroni 99.17% intervals, protocol A).
 
-{{Comparisons 1–4: the outcome in the words of PREREG_E0 §5.}} {{Comparisons 5–6: entanglement helps / hurts /
-no detectable effect.}} Two tunings of the same network (`mlp_p120` and `mlp_p128`) differ by {{measured gap}};
-any difference in Table 1 of that size or smaller is within tuning noise, whatever its p-value. {{Whether
-protocol B points the same way.}}
+**Table 1a.** 8-class macro-F1 of the compared models, mean ± sd over folds (seeds averaged within a fold).
 
-**Protocol C (CICIoMT2024).** The protocol A models of the six core models are scored on CICIoMT2024, on the five
-families both datasets share, with each fold's CICIoT2023 inputs and thresholds; nothing is trained, tuned or fitted on
-CICIoMT2024. The rule for including C was changed after scoring had begun: the 19 Dec amendment (PREREG_E0 §7) puts C
-in this report if its code was merged and all 90 runs were finished by Wed 23 Dec 2026, 12:00 Cairo time (UTC+2),
-whatever the scores. C is reported beside protocol A with the same calculation and cannot create or change a win. The
-"C-features" fallback was not used: DATA-9, which checks whether the features are computed the same way in both
-campaigns, has no agreed thresholds yet, and choosing features after the C scores were seen would not be a
-pre-specified choice. C therefore uses each fold's protocol A top 8 as stored. {{C status: reported under the
-amendment / moved to Phase 2, with the date.}}
+| Model | Parameters | A | B |
+|---|---|---|---|
+| `vqc` | 64 | 0.426 ± 0.009 | 0.288 ± 0.065 |
+| `mlp_p64` | 59 | 0.434 ± 0.030 | 0.267 ± 0.085 |
+| RFF | – | 0.495 ± 0.023 | 0.276 ± 0.104 |
+| `vqc_lin` | 120 | 0.465 ± 0.028 | 0.307 ± 0.082 |
+| `vqc_noent` | 120 | 0.465 ± 0.034 | 0.292 ± 0.056 |
+| `mlp_p120` | 127 | 0.472 ± 0.026 | 0.267 ± 0.092 |
+| `mlp_p128` (same network as `mlp_p120`) | 127 | 0.460 ± 0.031 | – |
+
+**Protocol A.** On 8 classes the VQC is below both rivals: 0.426 against 0.434 for `mlp_p64` and 0.495 for RFF.
+Comparisons 1 and 3 therefore cannot be wins; whether either is a loss is decided by the paired test in Table 1.
+{{Comparisons 1–4: the outcome in the words of PREREG_E0 §5, from t1; it also depends on the 7-class
+comparisons 2 and 4.}} The gap to `mlp_p64` (below 0.01 on the fold means) is smaller than the tuning gap between
+`mlp_p120` and `mlp_p128`, which are the same 127-parameter network tuned twice (0.472 against 0.460, about 0.01);
+a difference that small is within tuning noise, whatever its p-value. The gap to RFF (about 0.07) is several times larger: a classical
+model built from the same sine and cosine frequencies the circuit can express does better than the circuit.
+`vqc_lin` and `vqc_noent` reach the same 8-class mean, 0.465, so removing the CNOTs changes nothing measurable on
+8 classes. {{Comparisons 5–6: entanglement helps / hurts / no detectable effect, from t1.}} In the extra
+comparison, `vqc_lin` (0.465) is close to its same-size classical twin `mlp_p120` (0.472).
+
+**Protocol B.** On unseen attack types every model loses a third to nearly half of its protocol A macro-F1 (B:
+0.27–0.31), and the spread over folds grows (sd 0.056–0.104, against 0.009–0.034 under A). The means reverse
+order: `vqc` (0.288) is above `mlp_p64` (0.267) and RFF (0.276), but by a third of one fold's sd or less. {{Whether
+protocol B points the same way, from t2.}}
+
+Detection of unseen types is where the circuit with the local readout is weakest. Attack recall at the 1% FPR
+threshold on the protocol B test block (whose attack rows are at least 99.9% held-out types in every fold) is
+0.700 ± 0.397 for `vqc`, against 0.917–0.981 for the other five core models. The spread comes from two folds:
+per fold, `vqc` catches 0.417, 0.141, 0.980, 0.978 and 0.986 of attack rows, and in fold 1 two of the three seeds
+catch 0.003 while the third catches 0.416. `vqc_lin` drops in the same fold 0 (0.731) but not in fold 1 (0.962).
+Fold 0 holds out, among others, the DDoS RSTFIN, ICMP and HTTP floods, the DoS UDP flood and Mirai greeth;
+fold 1 holds out the DDoS SlowLoris, SynonymousIP and UDP floods, the DoS TCP flood and Mirai udpplain. A
+re-scoring of all 30 `vqc` and `vqc_lin` protocol B models (Slurm array 4003, 14 Dec) recomputed every 1% threshold
+exactly as stored and found the highest test score above the threshold in every run, so the low recall is not a
+score ceiling: most held-out attack rows simply score below a threshold that benign validation traffic sets. The
+threshold-free ROC-AUC says the same: `vqc` 0.938 ± 0.087 under B, against 0.982–0.994 for the other core models.
+
+**Protocol C (CICIoMT2024): exploratory, not pre-registered.** The protocol A models of the six core models were
+scored on CICIoMT2024, on the five families both datasets share (Benign, DDoS, DoS, Recon, Spoofing), with each
+fold's CICIoT2023 inputs and thresholds; nothing was trained, tuned or fitted on CICIoMT2024. The 19 Dec amendment
+(PREREG_E0 §7, written after scoring had begun) would put C in this report if #101 was merged and all 90 runs were
+finished by Wed 23 Dec 2026, 12:00 Cairo time (UTC+2). All 90 runs finished on 19 Dec, but {{#101 was not merged /
+the amendment was not approved by all four}} by that time, so C is reported here as an exploratory result: it
+counts toward no comparison, and no paired test was run on it. The "C-features" fallback was not used (DATA-9 has
+no agreed thresholds, and choosing features after the C scores were seen would not be a pre-specified choice), so C
+uses each fold's protocol A top 8 as stored.
+
+**Table 1b.** Protocol C, mean ± sd over folds. Macro-F1 over the five shared families.
+
+| Model | 8-class macro-F1 | ROC-AUC | False-alarm rate reached at the CICIoT2023 "1%" threshold |
+|---|---|---|---|
+| `vqc` | 0.051 ± 0.039 | 0.720 ± 0.082 | 12.98% ± 21.92 |
+| `vqc_lin` | 0.041 ± 0.015 | 0.670 ± 0.197 | 10.84% ± 10.73 |
+| `vqc_noent` | 0.074 ± 0.027 | 0.811 ± 0.156 | 39.77% ± 48.56 |
+| `mlp_p64` | 0.089 ± 0.041 | 0.840 ± 0.126 | 9.30% ± 12.69 |
+| `mlp_p120` | 0.101 ± 0.051 | 0.832 ± 0.124 | 29.36% ± 26.25 |
+| RFF | 0.137 ± 0.034 | 0.529 ± 0.253 | 52.74% ± 38.81 |
+
+Family classification does not carry over to the second campaign: 8-class macro-F1 falls from 0.43–0.50 under A
+to 0.04–0.14 for every model. The CICIoT2023 thresholds do not carry over either: the threshold set for 1% false
+alarms on CICIoT2023 validation traffic gives 9–53% false alarms on CICIoMT2024 benign traffic, with a spread over
+folds as large as the mean, so attack recall at that threshold is not recall at 1% FPR and is not reported. ROC-AUC,
+which needs no threshold, falls from 0.987–0.994 under A to 0.53–0.84. The models also rank differently on the two
+measures (RFF has the highest macro-F1 and the lowest ROC-AUC), so C supports no ordering of the models. `vqc` and
+`vqc_lin` have the two lowest macro-F1 scores, but nothing in C was tested.
 
 **Shots (E5).** With 1,024 shots at test time, `vqc` 8-class macro-F1 is {{t7 shots}} against {{t7 exact}}
-exact (A). Shot scores are not used in Table 1.
+exact (A). Shot scores are not used in Table 1. Trained with 1,024 shots (the E5 shot-trained subset, protocol A,
+seed 0, 5 folds), `vqc` reaches 0.404 ± 0.026 and `vqc_lin` 0.454 ± 0.018, against 0.426 ± 0.009 and 0.465 ± 0.028
+trained exactly (3 seeds).
 
 ## 3. Classical-equivalent size
 
@@ -156,29 +235,57 @@ and range over 5 folds; PREREG_E0 §4).
 | `vqc_lin` | 120 | {{t4}} | {{t4}} |
 | `vqc_noent` | 120 | {{t4}} | {{t4}} |
 
-Figure: `c1_score_vs_size.png` (ladder, VQCs, RFF, best tree, DATA-4 ceiling). {{One sentence: is the
-classical-equivalent size below, near or above each VQC's own parameter count.}} `mlp_p120` and `mlp_p128` build
+Figure: `c1_score_vs_size.png` (ladder, VQCs, RFF, best tree, DATA-4 ceiling). `mlp_p120` and `mlp_p128` build
 the same 127-parameter network; their scores are averaged on the curve. A score below the smallest rung reads
 "below `mlp_p64` (59 parameters)"; above the largest, "> 3000".
 
+The ladder's 8-class macro-F1 (protocol A, mean ± sd over folds) is 0.434 ± 0.030 at 59 parameters, 0.472 ± 0.026
+and 0.460 ± 0.031 for the two 127-parameter networks, 0.485 ± 0.023 at 256, 0.496 ± 0.022 at 512, 0.506 ± 0.019
+at 1,000 and 0.517 ± 0.016 at 3,000. Fifty times more parameters buy about 0.08 macro-F1, so on this task a
+small model's score depends weakly on its size, and a size read off this flat curve moves a lot for a small change
+in score. On the fold means, `vqc` (0.426) lies below the smallest rung, and `vqc_lin` and `vqc_noent` (0.465) lie
+between the 59-parameter point and the 127-parameter point, just below the latter: roughly their own 120
+parameters. Table 2 gives the pre-registered per-fold reading. {{One sentence from t4: is the classical-equivalent
+size below, near or above each VQC's own parameter count.}}
+
+**Side checks (D11 part 2; seed 0, 5 folds).** Circuit depth does not explain the VQC's score: with 4 layers
+`vqc` reaches 0.429 ± 0.016, with 3 (the main setting, 3 seeds) 0.426 ± 0.009, and with 2 it drops to 0.386 ± 0.031, with an
+unstable attack recall at 1% FPR (0.626 ± 0.472). More data does not change the ranking either: at N = 20,000 rows
+per attack type, `vqc` reaches 0.423 ± 0.020 and `mlp_p64` 0.425 ± 0.042, the same order as at N = 5,000 (0.426
+and 0.434). {{t6: seed-matched differences against the main setting.}}
+
 ## 4. Gap to XGBoost and the best classical models
 
-**Table 3.** Protocol A, mean ± sd over folds. Description only, no test (PREREG_E0 §4).
+**Table 3.** Protocol A, mean ± sd over folds. Description only, no test (PREREG_E0 §4). "Best classical" is the
+best tree model (XGBoost or Random Forest, top 8 or all 35 features, N = 5,000 or 50,000) on that metric.
 
 | Metric | `vqc` | `mlp_p64` | RFF | XGBoost top 8, 5k | XGBoost all 35, 50k | Best classical (which) | Gap best − `vqc` |
 |---|---|---|---|---|---|---|---|
-| 8-class macro-F1 | {{t3A}} | {{t3A}} | {{t3A}} | {{t3A}} | {{t3A}} | {{t5}} | {{t5}} |
+| 8-class macro-F1 | 0.426 ± 0.009 | 0.434 ± 0.030 | 0.495 ± 0.023 | 0.552 ± 0.026 | 0.633 ± 0.053 | 0.635 ± 0.044 (RF, all 35, 50k) | ≈ 0.21² |
 | 7-class macro-F1 | {{t3A}} | {{t3A}} | {{t3A}} | {{t3A}} | {{t3A}} | {{t5}} | {{t5}} |
-| Attack recall, 1% FPR | {{t3A}} | {{t3A}} | {{t3A}} | {{t3A}} | {{t3A}} | {{t5}} | {{t5}} |
+| ROC-AUC | 0.987 ± 0.002 | 0.992 ± 0.002 | 0.994 ± 0.001 | 0.996 ± 0.001 | 0.997 ± 0.001 | 0.997 (XGBoost all 35 at 5k or 50k; RF all 35, 5k) | ≈ 0.01² |
+| Attack recall, 1% FPR | 0.950 ± 0.024 | 0.978 ± 0.001 | 0.976 ± 0.004 | 0.983 ± 0.002 | 0.984 ± 0.006 | 0.985 ± 0.003 (XGBoost, all 35, 5k) | ≈ 0.035² |
 | Attack recall, 0.1% FPR¹ | {{t3A}} | {{t3A}} | {{t3A}} | {{t3A}} | {{t3A}} | {{t5}} | {{t5}} |
 | Mean detection over types, 1% FPR | {{t3A}} | {{t3A}} | {{t3A}} | {{t3A}} | {{t3A}} | {{t5}} | {{t5}} |
 | Ceiling (identical rows, DATA-4) | 0.955 / 0.997 (8 / 7-class) | | | | | | |
 
-Under B: unseen types detected at 1% FPR, `vqc` {{t3B}}, `mlp_p64` {{t3B}}, XGBoost {{t3B}}; right family
-(8-class) {{t3B}} / {{t3B}} / {{t3B}}. {{One sentence on where the gap is large (multi-class) and where small
-(binary detection).}}
+The gap is large where the task is to name the attack family and small where it is only to raise an alarm. On 8
+classes the best tree scores about one and a half times the VQC's macro-F1 (0.635 against 0.426), and even the
+best tree is far from the 0.955 that identical rows allow. Part of that gap is the trees' extra inputs and data:
+with the VQC's own budget (top 8, N = 5,000), XGBoost reaches 0.552 ± 0.026 and Random Forest 0.548 ± 0.024, still
+about 0.12 above the VQC; adding all 35 features and ten times more rows lifts them to 0.633 and 0.635. Among the
+other reference models, logistic regression on the top 8 (0.436 ± 0.025) scores like `mlp_p64`, and the large MLP
+(2 × 256) reaches 0.520 ± 0.018 on the top 8 and 0.606 ± 0.027 on all 35 features at 50k. As an alarm, every model
+ranks attacks above benign traffic well (ROC-AUC 0.987–0.997), and the VQC catches 0.950 of attack rows at the 1%
+threshold against 0.976–0.985 for the classical models; it is the lowest of all protocol A models on both, 0.01 and 0.035 below the best tree.
+
+Under B (unseen attack types; only the six core models were run, so there is no XGBoost row): attack recall at the
+1% threshold on the protocol B test block, whose attack rows are at least 99.9% held-out types, is 0.700 ± 0.397
+for `vqc` and 0.981 ± 0.016 for `mlp_p64` (section 2); right family (8-class) {{t3B: unseen_family_correct,
+`vqc` / `mlp_p64`}}.
 
 ¹ See the Random Forest note under Limitations.
+² Difference of the rounded means in this table; t5 gives the exact value.
 
 ## 5. Attack types that fail
 
@@ -225,39 +332,62 @@ rows yet, so every protocol C score is on all test rows. {{Cross-dataset twin sh
 
 ## 7. Limitations
 
+- **The pre-registered comparison favours the classical side, and E0 says so plainly.** Under protocol A the VQC's
+  8-class mean is below `mlp_p64` and RFF, a classical model of the circuit's own frequency spectrum scores about
+  0.07 higher, and the best tree about 0.21 higher (sections 2 and 4). Under the stop rule (PREREG_E0 §5) a
+  negative result is final for E0: the VQC was not re-tuned, re-designed or given a larger budget.
 - **Protocol B with the top 8 may lean on two window-correlated features, `Tot sum` and `Rate`.** Both are kept,
   because neither meets the shortcut rule written before the check (D9, 3 Dec). The check behind that decision is
   why a protocol B sensitivity check was added (PREREG_E0 §7).
   *Fold 0, validation, decision check (not an E0 result):* with XGBoost on the top 8, unseen-type detection at
   1% FPR was 0.974, 0.787 without `Tot sum`, and 0.492 without both. With all 35 features it did not fall.
-  **Evidence (sensitivity check, protocol B, 5 folds × 3 seeds, top 8 re-chosen without `Tot sum` and `Rate`):**
-  unseen types detected at 1% FPR, main B vs without them: `vqc` {{sens}} vs {{t3B}}, `mlp_p64` {{sens}} vs
-  {{t3B}}, RFF {{sens}} vs {{t3B}}, `vqc_lin` {{sens}} vs {{t3B}}, `vqc_noent` {{sens}} vs {{t3B}},
-  `mlp_p120` {{sens}} vs {{t3B}}. Comparisons 1–6 under "B, top 8 without `Tot sum`/`Rate`": {{sens, same
-  calculation as t2}}. {{One sentence: how much of each core model's protocol B result rests on the two
-  features. If the check was not approved or not run, say so and give no evidence.}} This check is reported
-  beside the main protocol B results and never replaces them.
-- **One dataset decides.** All decisions rest on CICIoT2023; protocol C is {{C status}}. If C is reported, it rests on
-  protocol A's top 8 without the DATA-9 feature check, its inclusion rule was set after scoring began (PREREG_E0 §7,
-  19 Dec), and the CICIoT2023 thresholds may not reach their target false-alarm rates on CICIoMT2024.
+  **Evidence (sensitivity check, protocol B, 5 folds × 3 seeds, top 8 re-chosen without `Tot sum` and `Rate`,
+  approved by all four in #81):** attack recall at the 1% threshold on the protocol B test block, main B → without
+  the two features: `vqc` 0.700 → 0.415, `vqc_lin` 0.931 → 0.925, `vqc_noent` 0.981 → 0.859, `mlp_p64` 0.981 →
+  0.891, `mlp_p120` 0.973 → 0.923, RFF 0.917 → 0.841; 8-class macro-F1: `vqc` 0.288 → 0.216, `vqc_lin` 0.307 →
+  0.274, `vqc_noent` 0.292 → 0.279, `mlp_p64` 0.267 → 0.235, `mlp_p120` 0.267 → 0.255, RFF 0.276 → 0.272.
+  Comparisons 1–6 under "B, top 8 without `Tot sum`/`Rate`": {{t8, same calculation as t2}}. Every core model
+  detects fewer unseen attacks without the two features, so part of each model's protocol B detection rests on
+  them; the classical models lose 0.05–0.09 of recall, `vqc_noent` 0.12, and `vqc` 0.29, while `vqc_lin` barely
+  moves. Without them the spread over folds also grows for four of the six models (recall sd 0.135–0.289 for
+  `vqc_noent`, `mlp_p64`, `mlp_p120` and RFF, against 0.014–0.080 with them). This check is reported beside the main protocol B results and never replaces
+  them.
+- **One dataset decides.** All decisions rest on CICIoT2023. Protocol C is reported only as an exploratory result
+  (section 2): {{#101 was not merged / the 19 Dec amendment was not approved by all four}} by the 23 Dec cut-off. It
+  rests on protocol A's top 8 without the DATA-9 feature check, its inclusion rule was set after scoring began, its
+  runs used #101's code at 566e691 (before the manifest checks added in review, which the committed manifest
+  passes), and its scores are on all test rows (no cross-dataset twins marked). The CICIoT2023 thresholds reach
+  9–53% false alarms on CICIoMT2024, so its detection numbers are not comparable with A or B.
+- **The VQC's protocol B detection is unstable.** Its attack recall at the 1% threshold ranges from 0.003 to 0.989
+  over the 15 protocol B runs, and in fold 1 the seed alone moves it from 0.003 to 0.416 (section 2). A single
+  protocol B run of `vqc` says little; only the mean over folds and seeds is a result, and its sd (0.397) is as
+  large as the effects one would want to measure.
 - **Simulation, not hardware.** The circuits are simulated exactly. Shot scores (section 2) show the effect of a
   finite number of measurements; hardware noise is tested in a later phase.
 - **Small training sample, by design.** N = 5,000 per type keeps every compared model on the same data. Whether
-  the ranking depends on N is tested, not assumed: `vqc` and `mlp_p64` were retrained at N = 20,000
-  ({{same ranking / ranking changed}}). Seven attack types have fewer than 5,000 training records in every fold
-  (701–3,416), so their per-type detection rests on fewer examples.
-- **Thresholds are set on validation.** The false-alarm rate reached on test differs from the 1% and 0.1%
-  targets; the achieved rates are in `results/results_log.csv` (columns `all_fpr_reached_fpr_1pct` and
-  `all_fpr_reached_fpr_0.1pct`), not yet in a generated table.
-- **Variation between runs.** A model's scores vary over folds ({{t3A: sd over folds of the seed means}}),
-  so only means over folds and seeds are results, never a single run.
+  the ranking depends on N is tested, not assumed: `vqc` and `mlp_p64` were retrained at N = 20,000 (seed 0) and
+  keep the same order, `mlp_p64` slightly ahead at both sizes (section 3). Seven attack types have fewer than
+  5,000 training records in every fold (701–3,416), so their per-type detection rests on fewer examples.
+- **Thresholds are set on validation.** The false-alarm rate reached on test differs from the 1% target: under
+  protocol A its mean over folds is 0.91–1.15% for every model and setting (sd over folds up to 0.67 points), and
+  under B 0.88–1.12% for the core models, so recall at 1% FPR is comparable across models under A and B. Per run,
+  the achieved rates are in `results/results_log.csv` (columns `all_fpr_reached_fpr_1pct` and
+  `all_fpr_reached_fpr_0.1pct`). Under C the same thresholds miss badly (section 2).
+- **Variation between runs.** A model's 8-class macro-F1 varies over folds (sd of the seed means 0.009 for `vqc` to
+  0.053 for XGBoost on all 35 features at 50k under A; 0.056–0.104 for the core models under B), so only means over
+  folds and seeds are results, never a single run.
+- **Side checks rest on one seed.** The depth (2 and 4 layers), N = 20,000 and shot-trained checks ran with seed 0
+  only (one run per fold), so they show direction, not a tested difference.
 
 **Random Forest at 0.1% FPR.** {{Which RF settings and folds}} detect {{t3A value}} of attacks at 0.1% FPR.
 Random Forest scores are coarse (the share of trees voting "attack"), and more than 0.1% of benign validation
 records receive the top score 1.0. The threshold for 0.1% FPR is therefore exactly 1.0, and since an alarm needs
 a score above the threshold, no record can raise one. The rule was fixed before the runs and is kept (team
-decision, 3 Dec); these cells are shown as they are.
+decision, 3 Dec); these cells are shown as they are. The same tie appears outside E0, in the PRIV-4 privacy pilot:
+`mlp_p3000` trained with DP-SGD at ε = 1 has a 1% threshold of exactly 1.0 in 4 of its 5 seeds and detects
+nothing there, although its ROC-AUC is still 0.971. That result is reported with PRIV-4 (#69), not here.
 
 ---
 *Tables generated by `scripts/make_e0_tables.py` from `results/results_log.csv` (SHA-256 {{…}}, {{n}} runs,
 commit {{…}}). Full tables: `results/e0_tables/E0_tables.md`.*
+*Means and sds in sections 2–4 and 7: `docs/results_summary_2026-12-22.md` (22 Dec, all 925 runs; commit 59065bb).*
