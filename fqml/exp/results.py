@@ -93,19 +93,31 @@ def sha256_file(path) -> str | None:
 
 
 # ---- where and on what a run happened (D14) -----------------------------------------------------------
-def _git(*args) -> str | None:
+CODE_DIRS = ("fqml", "experiments", "scripts", "spikes", "configs")   # an uncommitted file here makes a run dirty
+
+
+def _git(*args, root=ROOT) -> str | None:
     try:
-        out = subprocess.run(["git", "-c", "safe.directory=*", "-C", str(ROOT), *args], capture_output=True,
+        out = subprocess.run(["git", "-c", "safe.directory=*", "-C", str(root), *args], capture_output=True,
                              text=True, timeout=10)
-        return out.stdout.strip() if out.returncode == 0 else None
+        return out.stdout.rstrip() if out.returncode == 0 else None     # rstrip: porcelain lines start with a space
     except Exception:
         return None
 
 
-def git_state() -> dict:
-    commit = _git("rev-parse", "HEAD")
-    status = _git("status", "--porcelain", "--untracked-files=no")
-    return {"commit": commit or "unknown", "dirty": None if status is None else bool(status)}
+def git_state(root=ROOT) -> dict:
+    """Commit, and whether the checkout differs from it (D14): a modified tracked file anywhere, or a file not yet
+    committed under the code folders (CODE_DIRS). Results, logs and caches live outside those folders, so a grid
+    writing its own results stays clean. `changed` lists up to 20 of the paths that made it dirty."""
+    commit = _git("rev-parse", "HEAD", root=root)
+    tracked = _git("status", "--porcelain", "--untracked-files=no", root=root)
+    untracked = _git("status", "--porcelain", "--untracked-files=all", "--", *CODE_DIRS, root=root)
+    if tracked is None or untracked is None:
+        return {"commit": commit or "unknown", "dirty": None, "changed": []}
+    lines = [ln for ln in tracked.splitlines() if ln.strip()]
+    lines += [ln for ln in untracked.splitlines() if ln.startswith("??")]
+    changed = sorted({ln[3:].strip() for ln in lines})
+    return {"commit": commit or "unknown", "dirty": bool(changed), "changed": changed[:20]}
 
 
 def environment(*, device: str | None = None, threads: int | None = None) -> dict:
@@ -205,6 +217,7 @@ def flatten(r: dict) -> dict:
     row["device"] = _get(r, "environment", "device")
     row["machine"] = _get(r, "environment", "machine")
     row["git_commit"] = _get(r, "environment", "git", "commit")
+    row["git_dirty"] = _get(r, "environment", "git", "dirty")         # D14: a dirty run is re-done before a table
     row["finished"] = r.get("finished")
     return row
 
