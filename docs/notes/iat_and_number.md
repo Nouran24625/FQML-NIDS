@@ -57,9 +57,12 @@ sensor runs one extractor with one window size for all traffic.
 | `Tot sum` | 0.778 | 0.290 / 0.798 | Kept, named as a limitation |
 
 - `Rate` and `Tot sum` also carry traffic information: they separate families that share a window size.
-  Under the shortcut rule fixed on 3 Dec before the check was read, a feature is dropped only if it
-  separates the windows nearly as well as `Number` (≥ 0.90) **and** removing it sharply lowers protocol B
-  detection while protocol A barely changes. Neither part holds for either feature, so both stay.
+  Under the shortcut rule fixed on 3 Dec before the check was read, a feature is dropped only if (1) alone it
+  separates the 100- vs 10-packet windows with a score of at least 0.90 (`Number`: 0.999) **and** (2) removing
+  it lowers unseen-type detection at 1% FPR under protocol B by at least 0.10 while protocol A 8-class
+  macro-F1 changes by at most 0.03. Part (1) fails for both (separation 0.778 and 0.810, below 0.90). Part (2)
+  fails too: with the top 8, protocol B falls by ≥ 0.10 without them, but protocol A also falls by more than
+  0.03 (−0.070 without `Tot sum`, −0.080 without both), so they carry real traffic information. Both stay.
 - **Limitation for the E0 report:** with the top 8 features, unseen-type detection under protocol B
   depends on these two volume features: 0.974 → 0.787 without `Tot sum` → 0.492 without both (fold 0,
   validation). With all 35 features it does not (0.459 → 0.466).
