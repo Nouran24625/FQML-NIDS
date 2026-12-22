@@ -9,6 +9,11 @@ text moves into `docs/DECISIONS.md` and the row D10 leaves "Pending decisions".
 CIC-IDS-2017 improved section), `docs/SCOPE.md` and `docs/ABSTRACT_v2.md`. Nothing was measured on the data itself.
 Every `{{...}}` and every "Open question" is for Nouran, Kareem or Ganna.
 
+**Status after the team's answers (Nouran and Kareem, 22 Dec).** The team accepts parts 1 to 3 now (the release, dropping
+the "attempted" rows, the label map); the owner folds this in for the team to confirm at the sync. **Part 4 (the split)
+and part 5 (the reference arm) are not accepted now**: they are settled after DATA-7 has checked whether the row order
+in the day files is the capture order (open question 4). The DATA-7 cleaner stays after Gate 1.
+
 **Timing flag.** `docs/ABSTRACT_v2.md` and `docs/SCOPE.md` treat CICIDS2017 as best effort: "cleaner is best effort in
 Phase 1 (DATA-7, D10); E0 on it after the core". The DATA-7 cleaner itself is "after Gate 1". `DECISIONS.md` lists D10 as due
 **Fri 18 Dec** (Gate 1), so this is a proposal made on the due date, for the team to accept now or defer.
@@ -17,15 +22,15 @@ Phase 1 (DATA-7, D10); E0 on it after the core". The DATA-7 cleaner itself is "a
 
 ## D10 — CICIDS2017 (improved): labels, the "attempted" rows and a time-blocked split for E0
 
-**Date:** {{date}} · **Owner:** Ganna · **Reviewer:** {{Nouran or Kareem}} · **Status:** PROPOSED (draft, not reviewed).
+**Date:** {{date}} · **Owner:** Ganna · **Reviewer:** Nouran, Kareem · **Status:** PROPOSED; parts 1 to 3 to be accepted at the sync (answers of 22 Dec), parts 4 and 5 after DATA-7 checks the row order.
 
 **Decision (proposed).**
-1. **Release.** CIC-IDS-2017 improved (Liu, Engelen et al., CNS 2022; `DATASETS.md`): 5 day files, 2,099,976 rows, 91
+1. **Release (accepted in the 22 Dec answers).** CIC-IDS-2017 improved (Liu, Engelen et al., CNS 2022; `DATASETS.md`): 5 day files, 2,099,976 rows, 91
    columns, label columns `Label` and `Attempted Category`.
-2. **"Attempted" attacks (about 16,000 rows, 0.8%).** Drop them, as `DATASETS.md` already proposes. Reason: an
+2. **"Attempted" attacks (about 16,000 rows, 0.8%) (accepted in the 22 Dec answers).** Drop them, as `DATASETS.md` already proposes. Reason: an
    attack that did not succeed is neither benign traffic nor a clean example of the attack, so either label would add
    noise. The number of dropped rows per type is recorded in the cleaning report.
-3. **Label to family map.** As in the `DATASETS.md` table:
+3. **Label to family map (accepted in the 22 Dec answers, except the Infiltration - Portscan row, open question 1).** As in the `DATASETS.md` table:
 
    | Native label(s) | Family |
    |---|---|
@@ -40,11 +45,11 @@ Phase 1 (DATA-7, D10); E0 on it after the core". The DATA-7 cleaner itself is "a
 
    Heartbleed (11 rows), SQL Injection (13), XSS (18) and Infiltration (36) are kept whole by the cleaner but are too
    small for per-class scores; they enter the binary task only.
-4. **Split.** The same idea as protocol A (D8a), applied to this dataset: inside every attack type and the benign
+4. **Split (not accepted yet: settled after DATA-7 has checked the row order).** The same idea as protocol A (D8a), applied to this dataset: inside every attack type and the benign
    traffic, rows are cut into 5 time blocks with a gap between blocks, so a model is always tested on later traffic of
    the types it learned. {{Gap length: from the D8a rule applied to this dataset; not chosen here.}} This needs the row
    order inside each day file to be the capture order (to be checked, as for CICIoT2023: "row order assumed, not proven").
-5. **Reference arm.** Because the plan uses this dataset for comparison with earlier QML-IDS papers, and which split
+5. **Reference arm (follows the split; not accepted yet).** Because the plan uses this dataset for comparison with earlier QML-IDS papers, and which split
    those papers use is {{to be checked paper by paper; not verified here}}, E0 also reports a random 80/20 split on the same
    rows, labelled as a reference and never as a result of the protocol. Its twin share is reported (D8 twin keys).
 6. **What is not proposed.** No protocol C analogue (there is no second capture of the same lab). Protocol B (unseen
@@ -66,7 +71,7 @@ Phase 1 (DATA-7, D10); E0 on it after the core". The DATA-7 cleaner itself is "a
    (a window-size feature) needs to be repeated for features that may encode the capture setup. {{Which feature set;
    list of columns to exclude as in D9.}}
 3. **Protocol B analogue** (hold attack types out whole): wanted for this dataset or not? Several types are tiny.
-4. **Order inside the files:** are rows in capture order? If the improved release has a timestamp column, use it; if not,
+4. **Order inside the files (decides part 4; checked by DATA-7):** are rows in capture order? If the improved release has a timestamp column, use it; if not,
    say row order is assumed.
 5. **Duplicates and conflicts:** the DATA-4 measurement (twins, ceiling) has not been run on CICIDS2017; the twin-share
    and ceiling numbers for this dataset are `{{not measured}}` until it is.
