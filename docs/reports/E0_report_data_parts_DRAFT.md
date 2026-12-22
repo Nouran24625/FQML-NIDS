@@ -22,15 +22,16 @@ and conflict facts that explain why twins and a ceiling are reported.
 > records are marked, not deleted. On the 35 model inputs 73.9% of records have at least one exact copy in the
 > file, and 39.2% sit in a group of identical rows that carries labels of more than one family. Because of that, no
 > model on these features can exceed 0.955 8-class and 0.997 7-class macro-F1 on protocol A test folds (DATA-4
-> ceiling). Two of the dataset's 37 features are never model inputs: `IAT` (D9) and `Number` ... {{keep the
-> skeleton's sentences on `IAT` and `Number` unchanged}}.
+> ceiling). Two of the dataset's 37 features are never model inputs: `IAT` (D9) and `Number` (D9 addition). Dropping
+> `Number` merges no rows: every duplicate share, conflict share and ceiling is the same with 35 or 36 features.
+> {{keep the skeleton's sentences on `IAT` and `Number` unchanged}}.
 
 **Sources:** `results/data/ciciot2023_quality_v1.md` sections 1-3 (rows, duplicates 73.9% with `no_iat`, cross-family
 conflicts 39.2%, ceiling 0.955 / 0.997).
 
-**Note:** the 73.9% and 39.2% are for 36 features (`no_iat`). DATA-4 says 35 features (without `Number`) give the same
-numbers everywhere, so do not write them as 35-feature numbers unless Kareem agrees with the wording. **Check with
-Kareem** (DATA-4 reviewer).
+**Note (settled, Nouran 22 Dec):** the 73.9% and 39.2% were measured on 36 features (`no_iat`), and DATA-4 shows that
+35 features (without `Number`) give the same numbers everywhere, so they are written as 35-feature numbers. The D9
+addition records that dropping `Number` merges no rows and leaves every ceiling and twin share unchanged.
 
 ---
 
@@ -108,7 +109,7 @@ the state of the PRs on 18 Dec, so check them again before they go into the repo
 ---
 
 ## Open points before this goes into #73
-1. Kareem confirms the 36- versus 35-feature wording of the duplicate and conflict numbers (Block 1).
+1. ~~36- versus 35-feature wording (Block 1)~~: settled, written as 35 (Nouran, 22 Dec); the D9 addition adds the sentence that dropping `Number` merges no rows and changes no ceiling or twin share.
 2. #93's final head, so t10, t10b and t11 exist for the final log.
 3. The C status line (Block 4) after Nouran sets the new date.
 4. Nothing from the protocol A fold 0 first pass goes in (skeleton rule).

@@ -46,7 +46,7 @@ made after that date is listed at the end of this section with its date and reas
 grouped into 8 classes (Benign, DDoS, DoS, Recon, Web, BruteForce, Spoofing, Mirai). Duplicate records are marked,
 not deleted. Two of the dataset's 37 features are never model inputs: `IAT` (D9: removing it costs
 nothing measurable, and published audits tie it to the capture setup; on our data it separates DDoS from DoS at
-most 0.565, IAT-DOC #80), and `Number`, the packet-window size the dataset was recorded with (D9 addition). Without `Number`,
+most 0.565, IAT-DOC #80), and `Number`, the packet-window size the dataset was recorded with (D9 addition; dropping it merges no rows, so every ceiling and twin share is the same with 35 or 36 features). Without `Number`,
 unseen attack types caught at 1% FPR under protocol B fell from 98.0% to 51.9% in the 24 Nov check, so most of
 that earlier detection came from the recording setting, not the traffic. The remaining 35 features are scaled to
 [0, π] and a top 8 is chosen per fold, using that fold's training rows only (DATA-6).
