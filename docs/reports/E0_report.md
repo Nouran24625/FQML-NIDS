@@ -66,11 +66,15 @@ macro-F1 above it (0.6348 against 0.4256). No quantum advantage is claimed.
 E0 follows the pre-registration `docs/PREREG_E0.md` (final 24 Nov 2026, fixed before any tuning). Every change
 made after that date is listed at the end of this section with its date and reason.
 
-**Data.** CICIoT2023 after cleaner v1 (D8): 46,775,660 network-flow records in 33 attack types and benign traffic,
-grouped into 8 classes (Benign, DDoS, DoS, Recon, Web, BruteForce, Spoofing, Mirai). Duplicate records are marked,
-not deleted. Two of the dataset's 37 features are never model inputs: `IAT` (D9: removing it costs
+**Data.** CICIoT2023 after cleaner v1 (D8): 46,775,660 records, each summarising a window of 10 or 100 packets, in 33
+attack types and benign traffic, grouped into 8 classes (Benign, DDoS, DoS, Recon, Web, BruteForce, Spoofing, Mirai).
+Duplicate records are marked, not deleted. On the 35 model inputs, 73.9% of records have at least one exact copy in
+the file, and 39.2% sit in a group of identical rows that carries labels of more than one family. Because of that,
+no model on these features can exceed 0.955 8-class and 0.997 7-class macro-F1 on protocol A test folds (DATA-4
+ceiling). Two of the dataset's 37 features are never model inputs: `IAT` (D9: removing it costs
 nothing measurable, and published audits tie it to the capture setup; on our data it separates DDoS from DoS at
-most 0.565, IAT-DOC #80), and `Number`, the packet-window size the dataset was recorded with (D9 addition). Without `Number`,
+most 0.565, IAT-DOC #80), and `Number`, the packet-window size the dataset was recorded with (D9 addition; dropping it merges no rows, so every
+ceiling and twin share is the same with 35 or 36 features). Without `Number`,
 unseen attack types caught at 1% FPR under protocol B fell from 98.0% to 51.9% in the 24 Nov check, so most of
 that earlier detection came from the recording setting, not the traffic. The remaining 35 features are scaled to
 [0, π] and a top 8 is chosen per fold, using that fold's training rows only (DATA-6).
@@ -109,9 +113,11 @@ negligible. Detection is reported as attack recall at a fixed false-alarm rate (
 threshold set on validation) and as the mean recall over the 33 attack types, so large flood types cannot hide
 weak ones.
 
-**Twins.** A test record whose 35 feature values equal a record in the fold's training block is a *twin*;
-{{log test_twin_share, range over A folds}} of protocol A test records have one. Every score is also given on
-records without a twin (section 6), since those measure learning rather than recall.
+**Twins.** A test record whose 35 feature values equal a record anywhere in the fold's training block (all
+training rows, not only the training sample) is a *twin*; twin status is computed with the DATA-4 feature keys
+(`fqml.data.quality.feature_set_keys`). {{log test_twin_share, range over A folds, from t11 of #93}} of protocol A
+test records have one (DATA-4: 67–73%). Every score is also given on records without a twin (section 6), since
+those measure learning rather than recall.
 
 **Runs.** All runs used one code version per stage (protocol A: commit {{acf7673 / final}}; fold 0, seed 0:
 903cc56, with an identical E0 runner) on the university cluster (CPU threads per run: 1 for the PyTorch models, 2 for LR, XGBoost and Random Forest,
