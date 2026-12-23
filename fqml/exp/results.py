@@ -202,6 +202,12 @@ def flatten(r: dict) -> dict:
         row[f"unseen_mean_detected_{t}"] = u.get(f"mean_detected_{t}")
     row["unseen_family_correct"] = u.get("family_correct")
     row["unseen_family_correct_c7m"] = u.get("family_correct_c7m")
+    row["scored_run"] = _get(r, "scored_run", "run_id")              # protocol C: the protocol A run it scores
+    o = r.get("outside_families") or {}                               # protocol C: MQTT, binary only
+    row["outside_rows"] = o.get("rows")
+    for t in FPR_NAMES:
+        row[f"outside_detected_{t}"] = o.get(f"detected_{t}")
+        row[f"outside_mean_detected_{t}"] = o.get(f"mean_detected_{t}")
     sh = r.get("test_shots") or {}
     shot_all = _get(sh, "metrics", "all")
     row["shots"] = sh.get("shots")
