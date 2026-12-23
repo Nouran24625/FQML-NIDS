@@ -46,7 +46,8 @@ def rows_for(model, variant, protocol, folds=range(5), seeds=range(3), shift=0.0
             r = {"run_id": f"E0-ciciot2023-{model}-{variant}-{protocol}-f{f}-s{s}", "experiment": 0,
                  "dataset": "ciciot2023", "model": model, "variant": variant, "protocol": protocol, "fold": f,
                  "seed": s, "n_params": PARAMS[model], "train_rows": 150_000, "train_pool_rows": 28_060_000,
-                 "test_rows": 9_350_000, "all_c8_macro_f1": v, "all_c7m_macro_f1": v + 0.03,
+                 "test_rows": 9_350_000, "val_c8_macro_f1": v + 0.02,
+                 "all_c8_macro_f1": v, "all_c7m_macro_f1": v + 0.03,
                  "all_recall_fpr_1pct": v + 0.1, "all_recall_fpr_0.1pct": v, "all_roc_auc": 0.9 + v / 10,
                  "mean_detection_fpr_1pct": v + 0.05, "no_twin_c8_macro_f1": v - 0.05,
                  "no_twin_c7m_macro_f1": v - 0.02, "no_conflict_c8_macro_f1": v + 0.01,
@@ -191,7 +192,7 @@ def test_per_type_columns_survive_the_log(tmp_path):
 
 def test_per_type_and_per_family_tables():
     log = full_log()
-    assert e0_tables.best_variant(log, "xgb") == "c8.all.n50k"          # highest 8-class macro-F1 of its settings
+    assert e0_tables.best_variant(log, "xgb") == "c8.all.n50k"          # highest validation 8-class macro-F1
     pt = e0_tables.t_per_type(log).set_index(["model", "variant", "type"])
     v = log[(log["protocol"] == "A") & (log["model"] == "vqc") & (log["variant"] == "c8.top8")]
     want = v.groupby("fold")["type:XSS:detection_fpr_1pct"].mean().mean()
@@ -208,10 +209,26 @@ def test_per_type_and_per_family_tables():
     assert e0_tables.t_per_type(log, "B")["model"].isin(["vqc", "mlp_p64"]).any()
 
 
+def test_best_xgboost_setting_is_chosen_on_validation_never_on_test():
+    """The setting with the best TEST score must not be picked when another one is better on validation."""
+    log = full_log()
+    xgb = (log["model"] == "xgb") & (log["protocol"] == "A")
+    log.loc[xgb & (log["variant"] == "c8.top8"), "val_c8_macro_f1"] = 0.99       # best on validation, worst on test
+    test_mean = log[xgb].groupby("variant")["all_c8_macro_f1"].mean()
+    assert test_mean.idxmax() == "c8.all.n50k" and test_mean.idxmin() == "c8.top8"
+    assert e0_tables.best_variant(log, "xgb") == "c8.top8"
+    assert [m[0] for m in e0_tables.t_per_family(log)[1]][-1] == "xgb (c8.top8)"
+    assert e0_tables.t_twins(log)["model"].iloc[-1] == "xgb (c8.top8, best on validation)"
+    assert e0_tables.best_variant(log, "xgb", "B") is None                        # no protocol B runs of XGBoost
+    log.loc[xgb & (log["variant"] == "c8.all"), "val_c8_macro_f1"] = np.nan
+    with pytest.raises(ValueError, match="never used instead"):
+        e0_tables.best_variant(log, "xgb")
+
+
 def test_twin_tables():
     log = full_log()
     t = e0_tables.t_twins(log).set_index("model")
-    assert list(t.index) == [*e0_tables.CORE, "xgb (c8.all.n50k, best 8-class)"]
+    assert list(t.index) == [*e0_tables.CORE, "xgb (c8.all.n50k, best on validation)"]
     for col in ("all_c8_macro_f1", "no_twin_c8_macro_f1", "no_conflict_c7m_macro_f1"):
         sub, task = col.rsplit("_", 3)[0], col.split("_")[-3]
         assert t.loc["vqc", f"{task}_{sub}_mean"] == pytest.approx(_fold_mean(log, "vqc", "c8.top8", col))
