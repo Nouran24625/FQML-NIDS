@@ -44,16 +44,20 @@ federated messages (E7), and the machinery that makes every result in the thesis
 - Mutation check: 12 deliberate bugs, each caught by the suite (D15).
 - Limit: the protocol is not formally verified; a symbolic model (e.g. Tamarin or ProVerif) is future work.
 
-### 5. Cost on real federated messages (E7, after Gate 1)
+### 5. Cost on real federated messages (E7; first runs 24 Dec on synthetic rows)
 - Plan: `docs/PQ_BENCHMARK_PLAN.md`. Settings `none`, `classical`, `default`, `cnsa2`; model sizes from 59 to
   ~77,000 parameters and a 1,000,000-parameter reference; 3 and 10 sites; LAN, WAN and a constrained link
   (`tc netem`); a small device if funded.
 - Results: handshake time and bytes, bytes per round beyond the weights, CPU and memory, round time; the final
-  weights equal the unprotected run. *(Results after Phase 2.)*
+  weights equal the unprotected run. First tables: `results/e7/E7_tables.md`.
+- Finding to lead with: the overhead depends on the model's size. Signatures make the messages of a 59- or 64-parameter
+  model 15–17 times its weights and leave a 70,000-parameter model's unchanged (1.01). It is an effect of small models,
+  quantum or not. *(Times and CICIoT2023 rows: workstation or laptop runs, to do.)*
 
-### 6. Attacks on the live link (after Gate 1)
+### 6. Attacks on the live link (first run 24 Dec)
 - An attacker node in the lab: handshake editing relay, replay, downgrade, impostor keys; each rejected with its
-  reason. *(Results after Phase 2.)*
+  reason. Twelve attacks against four settings: `results/e7/attacks.md`. In the lab network with an attacker node: to
+  do.
 
 ## Part II — Infrastructure for repeatable, leakage-free results
 
