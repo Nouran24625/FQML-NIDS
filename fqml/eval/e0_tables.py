@@ -30,6 +30,11 @@ Output (`--out`):
                                   test): does any change sign on no-twin rows?
     t11_twin_share.csv            share of test rows with a twin in training, per protocol and fold, and its spread
                                   over runs (it depends only on the fold, so the spread should be 0)
+    t12_primary_C.csv, t12_models_C.csv   protocol C (trained on CICIoT2023, tested on CICIoMT2024): the same
+                                  calculation as t1, reported beside A, never deciding; and every model's scores.
+                                  Only when the log holds protocol C runs; it needs their protocol A runs too
+    t12_report_table1.csv         report table 1: the six comparisons (and the extra one) under A, B and C side by
+                                  side
     c1_score_vs_size.png          8-class and 7-class macro-F1 against parameter count (ladder, VQCs, RFF, trees)
     c2_comparisons.png            the six comparisons: mean difference with 95% and Bonferroni intervals
 """
@@ -69,6 +74,15 @@ METRICS = {                                                            # column 
 METRICS_B = {"unseen_detected_fpr_1pct": "unseen types detected at 1% FPR",
              "unseen_family_correct": "unseen types: right family (8-class)",
              "unseen_family_correct_c7m": "unseen types: right family (7-class)"}
+METRICS_C = {                          # protocol C: the 1% / 0.1% FPR thresholds come from CICIoT2023 validation rows
+    "all_c8_macro_f1": "8-class macro-F1 (5 shared families)",
+    "all_c7m_macro_f1": "7-class macro-F1 (shared families)",
+    "all_roc_auc": "ROC-AUC",
+    "all_recall_fpr_1pct": "attack recall at the CICIoT2023 1% FPR threshold",
+    "all_fpr_reached_fpr_1pct": "false-alarm rate that threshold reaches on CICIoMT2024",
+    "mean_detection_fpr_1pct": "mean detection over the 13 shared attack types (same threshold)",
+    "no_conflict_c8_macro_f1": "8-class macro-F1, conflict = 0",
+    "outside_detected_fpr_1pct": "MQTT rows detected (extra, binary only, same threshold)"}
 SHOT_METRICS = {"all_c8_macro_f1": "shots_c8_macro_f1", "all_c7m_macro_f1": "shots_c7m_macro_f1",
                 "all_recall_fpr_1pct": "shots_recall_fpr_1pct"}
 TREES = ("xgb", "rf")
@@ -179,6 +193,40 @@ def t_models(log, protocol):
         show.insert(5, "ceiling 8-class / 7-class", f"{CEILING_A['all_c8_macro_f1']} / "
                                                      f"{CEILING_A['all_c7m_macro_f1']}")
     return s, show
+
+
+def t_models_C(log):
+    """Protocol C: every model's scores on CICIoMT2024. The alarm thresholds are the CICIoT2023 ones, unchanged, so
+    the false-alarm rate they reach is shown beside the recall: the recall is NOT recall at 1% FPR here."""
+    s = summarise(_not_sens(log), METRICS_C, "C")
+    if s.empty:
+        return s, s
+    show = s[["model", "variant", "folds", "runs"]].copy()
+    for col, label in METRICS_C.items():
+        if f"{col}_mean" in s and s[f"{col}_mean"].notna().any():
+            show[label] = [_fmt(m, sd) for m, sd in zip(s[f"{col}_mean"], s[f"{col}_sd"])]
+    return s, show
+
+
+def t_report_table1(log):
+    """Report table 1: mean difference and 95% interval of each comparison under A (with its Holm-adjusted p and
+    outcome, which decide), B and C (reported beside it). A protocol whose runs are not complete is left out."""
+    out = None
+    for protocol in ("A", "B", "C"):
+        try:
+            _, show = t_primary(log, protocol)
+        except (ValueError, KeyError):
+            if protocol == "A":
+                raise
+            continue
+        cell = [f"{m:.4f} [{lo:.4f}, {hi:.4f}]" for m, lo, hi in zip(show["mean"], show["ci95_lo"], show["ci95_hi"])]
+        part = pd.DataFrame({"comparison": show["comparison"], f"{protocol}: difference [95% CI]": cell})
+        if protocol == "A":
+            part["A: adjusted p"] = [f"{q:.4f}" if pd.notna(q) else f"{p:.4f} (unadjusted)"
+                                     for p, q in zip(show["p"], show["p_adjusted"])]
+            part["A: outcome"] = show["outcome"]
+        out = part if out is None else out.merge(part, on="comparison", how="left")
+    return out
 
 
 def t_sizes(log):
@@ -613,7 +661,7 @@ def build(log_path=LOG, out=OUT, preprocess_dir=PREPROCESS) -> dict:
                  f"{len(log)} runs) on {time.strftime('%Y-%m-%d %H:%M')} at commit {_git_commit()}. "
                  "Do not edit: re-run the script.\n\n"
                  "Scores are test-block scores: per fold, the mean over seeds; then mean ± sd over folds. "
-                 "Protocol A decides the six comparisons; B is reported (PREREG_E0 section 1).\n")
+                 "Protocol A decides the six comparisons; B and C are reported (PREREG_E0 section 1).\n")
 
     def section(name, title, fn):
         try:
@@ -730,6 +778,23 @@ def build(log_path=LOG, out=OUT, preprocess_dir=PREPROCESS) -> dict:
     section("t10b", "10b. The six comparisons on all, no-twin and conflict = 0 rows (description, no test)",
             comparisons_by_subset)
     section("t11", "11. Share of test rows with a twin in training, per fold", twin_share)
+
+    def protocol_c():
+        _, show = t_primary(log, "C")
+        show.round(4).to_csv(out / "t12_primary_C.csv", index=False)
+        s, models_show = t_models_C(log)
+        s.round(5).to_csv(out / "t12_models_C.csv", index=False)
+        table1 = t_report_table1(log)
+        table1.to_csv(out / "t12_report_table1.csv", index=False)
+        return ("Models trained on CICIoT2023 (the protocol A runs), scored once on CICIoMT2024. In the correction "
+                "term r = n_test / n_train, n_train is the scored protocol A run's training block and n_test the "
+                "CICIoMT2024 rows of the five shared families. The alarm thresholds are the CICIoT2023 ones: read "
+                "the recall together with the false-alarm rate reached, never as recall at 1% FPR.\n\n"
+                + md_table(show.round(4)) + "\nEvery model:\n\n" + md_table(models_show)
+                + "\nReport table 1 (A decides; B and C beside it):\n\n" + md_table(table1))
+
+    if (log["protocol"] == "C").any():                       # only when the log holds protocol C runs
+        section("t12", "12. Protocol C (reported, does not decide)", protocol_c)
     (out / "E0_tables.md").write_text("".join(parts))
     return status
 

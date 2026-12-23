@@ -17,6 +17,7 @@ Why these methods (spec section 1):
     log = pd.read_csv("results/results_log.csv")
     e0_primary(log)                      # the six comparisons under protocol A, with Holm
     e0_primary(log, protocol="B")        # same table, "reported, does not decide"
+    e0_primary(log, protocol="C")        # the same; needs the scored protocol A runs in the log too (n_train)
     e0_sizes(log)                        # classical-equivalent size of vqc, vqc_lin, vqc_noent
 
     python -m fqml.eval.stats            # prints both tables from results/results_log.csv
@@ -98,9 +99,17 @@ def fold_counts(log: pd.DataFrame, model: str, protocol: str, *, folds=FOLDS, se
                 **filters) -> tuple[pd.Series, pd.Series]:
     """(n_train, n_test) per fold from the model's runs: n_test = test-block rows; n_train = the fold's
     training-block rows (n_train="block", the spec) or the training sample (n_train="sample", for comparison
-    only: it gives r of about 62, and then no comparison can ever be decided)."""
+    only: it gives r of about 62, and then no comparison can ever be decided).
+
+    Protocol C trains nothing: run C f<k> s<j> scores the model of protocol A run f<k> s<j> on CICIoMT2024 (DATA-8b
+    section 7.1), so its n_train is read from those protocol A runs, which must be in the same log, and n_test is the
+    rows its class scores count (`all_rows`: the five shared families, not the MQTT rows)."""
     if n_train not in N_TRAIN:
         raise ValueError(f"n_train must be one of {sorted(N_TRAIN)}")
+    if protocol == "C":
+        trained = {k: v for k, v in filters.items() if k != "dataset"}
+        return (fold_scores(log, model, N_TRAIN[n_train], "A", folds=folds, seeds=seeds, **trained),
+                fold_scores(log, model, "all_rows", protocol, folds=folds, seeds=seeds, **filters))
     return (fold_scores(log, model, N_TRAIN[n_train], protocol, folds=folds, seeds=seeds, **filters),
             fold_scores(log, model, "test_rows", protocol, folds=folds, seeds=seeds, **filters))
 
