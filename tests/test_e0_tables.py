@@ -225,6 +225,64 @@ def test_best_xgboost_setting_is_chosen_on_validation_never_on_test():
         e0_tables.best_variant(log, "xgb")
 
 
+def protocol_c_rows(shift=-0.4):
+    """Protocol C rows as flatten writes them: no training rows of their own, all_rows = shared families only."""
+    rows = []
+    for m in e0_tables.CORE:
+        for r in rows_for(m, "c8.top8", "A", shift=shift):
+            r.update({"run_id": r["run_id"].replace("ciciot2023", "ciciomt2024").replace("-A-", "-C-"),
+                      "dataset": "ciciomt2024", "protocol": "C", "scored_run": r["run_id"], "train_rows": None,
+                      "train_pool_rows": None, "test_rows": 9_000_000, "all_rows": 8_000_000, "test_twin_share": None,
+                      "no_twin_c8_macro_f1": None, "no_twin_c7m_macro_f1": None, "all_fpr_reached_fpr_1pct": 0.3,
+                      "outside_rows": 1_000_000, "outside_detected_fpr_1pct": 0.4})
+            rows.append(r)
+    return rows
+
+
+def test_protocol_c_uses_the_scored_runs_training_block(tmp_path):
+    log = pd.concat([full_log(), pd.DataFrame(protocol_c_rows())], ignore_index=True)
+    t = stats.e0_primary(log, "C")
+    assert t["r"].to_numpy() == pytest.approx(8_000_000 / 28_060_000)      # shared-family rows / A training block
+    assert t["role"].eq(stats.REPORTED).all()
+    c = log[(log["protocol"] == "C") & log["model"].isin(["vqc", "mlp_p64"])]
+    d = c.groupby(["model", "fold"])["all_c8_macro_f1"].mean()
+    assert t.iloc[0]["mean"] == pytest.approx((d["vqc"] - d["mlp_p64"]).mean())
+    path = tmp_path / "log.csv"
+    log.to_csv(path, index=False)
+    status = e0_tables.build(path, tmp_path / "out")
+    assert all(v == "ok" for v in status.values()) and "t12" in status, status
+    models = pd.read_csv(tmp_path / "out" / "t12_models_C.csv")
+    assert set(models["model"]) == set(e0_tables.CORE) and (models["runs"] == 15).all()
+    t1 = pd.read_csv(tmp_path / "out" / "t12_report_table1.csv")
+    assert len(t1) == 8 and {f"{p}: difference [95% CI]" for p in "ABC"} <= set(t1.columns)
+    a = pd.read_csv(tmp_path / "out" / "t1_primary_A.csv")                 # adding C changes nothing under A
+    pd.testing.assert_frame_equal(a, e0_tables.t_primary(full_log(), "A")[1].round(4), check_dtype=False)
+    with pytest.raises(ValueError, match="missing"):                       # C runs without their protocol A runs
+        stats.e0_primary(log[log["protocol"] == "C"], "C")
+
+
+def test_protocol_c_result_in_the_log():
+    """What flatten keeps of a protocol C result (fqml.exp.e0.run_c): the scored run, the shared-family rows its class
+    scores count, and MQTT's detection; no training rows of its own."""
+    r = {"run_id": "E0-ciciomt2024-vqc-c8.top8-C-f2-s1", "rows": {"test": 90, "test_shared_families": 70},
+         "scored_run": {"run_id": "E0-ciciot2023-vqc-c8.top8-A-f2-s1"}, "test": {"all": {"rows": 70}},
+         "outside_families": {"rows": 20, "detected_fpr_1pct": 0.4, "mean_detected_fpr_1pct": 0.3}}
+    row = flatten(r)
+    assert (row["all_rows"], row["test_rows"], row["train_pool_rows"]) == (70, 90, None)
+    assert row["scored_run"] == "E0-ciciot2023-vqc-c8.top8-A-f2-s1"
+    assert row["outside_rows"] == 20
+    assert (row["outside_detected_fpr_1pct"], row["outside_mean_detected_fpr_1pct"]) == (0.4, 0.3)
+    a = flatten({"run_id": "E0-ciciot2023-vqc-c8.top8-A-f0-s0", "rows": {"train_pool": 5}})
+    assert a["scored_run"] is None and a["outside_rows"] is None and a["train_pool_rows"] == 5
+
+
+def test_no_protocol_c_section_without_its_runs(tmp_path):
+    path = tmp_path / "log.csv"
+    full_log().to_csv(path, index=False)
+    assert "t12" not in e0_tables.build(path, tmp_path / "out")
+    assert not (tmp_path / "out" / "t12_primary_C.csv").exists()
+
+
 def test_twin_tables():
     log = full_log()
     t = e0_tables.t_twins(log).set_index("model")
