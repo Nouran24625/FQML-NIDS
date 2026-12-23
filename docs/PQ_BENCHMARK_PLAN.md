@@ -1,7 +1,7 @@
 # Post-quantum channel: status and benchmark plan (PQ-1)
 
 **Author:** Sheghaf (post-quantum channel, INTERFACES §4) · **Reviewers:** Kareem, Nouran · **Status:** plan, 2 Dec
-2026, revised 10 Dec with Kareem's review of #61. It covers the two parts of PQ-1: keep the smoke test passing
+2026, revised 10 Dec with Kareem's review of #61 and 24 Dec with the first E7 runs. It covers the two parts of PQ-1: keep the smoke test passing
 everywhere, and plan the benchmark that comes after Gate 1 (E7, D15). Nothing here changes Phase 1.
 
 ## 1. Where the channel stands
@@ -25,17 +25,29 @@ on the login node, `FQML_NO_STAGE=1 FQML_REPO=$HOME/FQML-NIDS fqml python -m fqm
 smoke test reads no data, so the wrapper need not copy the parquet there), and again after every rebuild of the
 image.
 
-**Missing, in order of importance:**
-1. **The channel has never carried a real federated run.** Every federated experiment runs in one process (the
-   batched loop, D3), so no model has crossed a network through `fqml/pq`. Until it does, the project cannot say
+**Done on 24 Dec (this PR), on synthetic rows, on a cloud VM:**
+1. **The channel carries a real federated run** (`experiments/e7_pq_federated.py`): a server process and 10 site
+   processes that train and average over `fqml.pq.link`. In float64 the final weights equal the batched loop's within
+   1.2e-9 for four models (tolerance 1e-7). In float32, all 36 runs with another setting or link end with exactly the
+   weights of the `none` run.
+2. **Cost numbers** for four settings and two variants (`results/e7/E7_tables.md`). The result files name commit
+   `5fe8217`, a local commit: this PR was uploaded through the web page, so its commits have other hashes. The code that
+   ran is the one uploaded here, except for the wording of the summary and of comments.
+3. **Attacks on the link** (`experiments/e7_link_attacks.py`, `results/e7/attacks.md`).
+4. **The server no longer waits on a silent client** (`Listener.accept_sites`; before, one connection that said nothing
+   held up every site behind it for up to 60 s).
+
+**Still missing, in order of importance:**
+1. **The same runs on CICIoT2023 rows and on the workstation or a laptop**, where times can be reported:
+   `python -m experiments.e7_pq_federated grid --data ciciot2023 --local-steps 50 --out results/e7_ciciot2023`. Bytes
+   will not change; times will. Until then nothing here is a reported result, and the project still does not say
    "post-quantum secured federation" (SCOPE).
-2. **No committed cost numbers.** Spike S6 measured sizes and times once, on a cloud VM; D15 calls the times
-   preliminary, and `results/spikes/S6_pq_overhead.json` was never committed.
-3. **The transport for E7 is an open question** (D15): an adapter under Flower, or a small server and sites of our
-   own over `fqml.pq.link`.
-4. **No measurement under realistic links** (delay, loss, low bandwidth) or on small devices, where the larger
-   post-quantum keys and signatures matter most.
-5. **No key rotation or revocation:** a compromised site key can only be replaced by hand (`gen --force`, re-pin).
+2. **S6 on a laptop (Docker) and on the workstation**, `results/spikes/S6_pq_overhead.json` committed (section 2).
+3. **Packet loss.** `wan` and `slow` are emulated by a relay (delay and rate). The 1% loss profile needs `tc netem`,
+   which the VM's kernel does not have.
+4. **A small device** (Raspberry Pi 5 if funded, else one slow core).
+5. **The transport is confirmed at a sync** (D15, question 2). What is built is the proposal of section 3.
+6. **No key rotation or revocation:** a compromised site key can only be replaced by hand (`gen --force`, re-pin).
 
 ## 2. Before Gate 1 (Phase 1, small)
 
@@ -61,7 +73,9 @@ image.
 - **The same random draws as the batched loop.** `run_fedavg` (`fqml/fl/batched.py`) takes every random choice of a
   round (which sites train, which rows go in each local batch) from one generator. Separate processes would each
   draw their own and train on different batches. So the server draws them, as the batched loop does, and sends
-  each site its batch indices with the global model (inside the signed envelope); a site draws nothing itself.
+  each site its batch indices with the global model; a site draws nothing itself. *As built (24 Dec):* the indices go
+  in a sealed message of their own, not inside the model's envelope, and are counted apart: for a 64-parameter model
+  they would be larger than the model, and a real deployment does not send them.
   (The other way, each site replaying the server's generator up to its own turn, is easier to get wrong.)
 - **Two checks that it is correct, kept apart:**
   1. *Processes against the batched loop:* same seeds, same data; the final weights must agree **within the
