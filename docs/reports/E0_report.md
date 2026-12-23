@@ -41,13 +41,10 @@ Notes for the authors (delete before Gate 1; not part of the three pages).
 - The `c8.top8.shots1024` rows are the shot-TRAINED E5 subset (seed 0); the test-shot scores are t7.
 - Protocol B ran the six core models only, so section 4 has no XGBoost line under B.
 - Section 6, XGBoost row: left open until #93 fixes how XGBoost's setting is chosen (by validation, not test).
-- Protocol C status (decide on Wed 23 Dec after 12:00 Cairo). If #101 is merged and #102's row is approved by all
-  four by then, C becomes a reported result under the amendment: retitle the C paragraph "Protocol C (CICIoMT2024),
-  reported under the 19 Dec amendment", replace "All 90 runs finished on 19 Dec, but … no paired test was run on
-  it." with "All 90 runs finished on 19 Dec and #101 was merged on {{date}}, so C is reported beside protocol A; it
-  cannot create or change a win.", run the same paired calculation for column C of Table 1 (the script has no
-  protocol C table yet), and change the "One dataset decides" limitation to "reported under the amendment". If not,
-  replace each `{{#101 was not merged / …}}` with the reason that holds at 12:00.
+- Protocol C status (decided Wed 23 Dec after 12:00 Cairo): both conditions held at the cut-off (#101 merged
+  22 Dec, 90 / 90 runs finished 19 Dec) and #102's row was approved by Kareem, Sheghaf and Ganna (author Nouran)
+  before it merged on 22 Dec, so C is reported under the amendment. Still open: the same paired calculation for
+  column C of Table 1 (the script has no protocol C table yet; the C run files are on the workstation).
 -->
 
 ## Summary
@@ -86,8 +83,8 @@ by about 5 points in Checkpoint 1 (XGBoost: 0.628 random vs 0.575 time-blocked).
 folds holds 4–9 attack types out of training whole, up to 3 from one family (some families have none held out in
 a given fold), to test types a model has never seen. *Protocol C*
 (reported): the protocol A models are scored on CICIoMT2024, a second dataset from the same lab, on the
-families both share; nothing is trained or tuned on it (D16). {{C status: reported under the 19 Dec amendment /
-moved to Phase 2}}.
+families both share; nothing is trained or tuned on it (D16). It is reported under the 19 Dec amendment (#101
+merged on 22 Dec and all 90 runs finished on 19 Dec, both before the Wed 23 Dec 12:00 cut-off).
 
 **Models.** The circuit `vqc` (top-8 inputs, 3 layers, chain entanglement, 64 parameters) and two 120-parameter
 variants with a linear readout: `vqc_lin` (with entanglement) and `vqc_noent` (the same circuit without CNOTs).
@@ -130,9 +127,9 @@ file each; every table is generated from those files by script.
 |---|---|---|
 | 1 Dec 2026 | The t-test's training-size term is the fold's training block, not the training sample (r ≈ 1/3, not ≈ 62); with the sample the test could never declare a result with five folds | {{approved, merged with #59 / pending}} |
 | 3 Dec 2026 | Protocol B sensitivity check: the six core models without `Tot sum` and `Rate` (section 7) | {{approved by all four / not approved}} |
-| 3 Dec 2026 | Protocol C runs only if CICIoMT2024 is ready by 11 Dec; otherwise it moves to Phase 2 | {{approved / not approved}} |
+| 3 Dec 2026 | Protocol C runs only if CICIoMT2024 is ready by 11 Dec; otherwise it moves to Phase 2 | superseded: the date passed; see the 14 and 19 Dec rows |
 | 14 Dec 2026 | Protocol C cut-off moved to Wed 16 Dec 12:00 | superseded: the date passed with #101 open |
-| 19 Dec 2026 | **Amendment made after protocol C scoring began:** cut-off Wed 23 Dec 2026, 12:00 Cairo time (UTC+2); C is in the report if #101 is merged and all 90 C runs are finished, whatever the scores; the "C-features" fallback is not used and DATA-9 is deferred | {{recorded with the approval of all four / not recorded}} |
+| 19 Dec 2026 | **Amendment made after protocol C scoring began:** cut-off Wed 23 Dec 2026, 12:00 Cairo time (UTC+2); C is in the report if #101 is merged and all 90 C runs are finished, whatever the scores; the "C-features" fallback is not used and DATA-9 is deferred | recorded: approved by Kareem, Sheghaf and Ganna on #102 (author Nouran), merged 22 Dec |
 | 3 Dec 2026 | Below the smallest ladder model, the size reads "below `mlp_p64` (59 parameters)" (wording only) | {{approved / not approved}} |
 
 Two facts found after the final version change no rule: `mlp_p64` has 59 parameters, not 64, and `mlp_p120` and
@@ -141,19 +138,19 @@ Two facts found after the final version change no rule: `mlp_p64` has 59 paramet
 ## 2. VQC against MatchedMLP, RFF and the entanglement control
 
 **Table 1.** Mean paired difference (model − rival), test macro-F1, [95% interval]. Holm-adjusted p and the
-outcome under A only; B is reported beside A and cannot create or remove a win. Protocol C has no paired test
-(see below).
+outcome under A only; B and C are reported beside A and cannot create or remove a win. Column C (same calculation,
+protocol C) waits for a protocol C table in the table script.
 
 | # | Comparison | Task | A: mean [95%] | A: p (Holm) | A: outcome | B: mean [95%] | C |
 |---|---|---|---|---|---|---|---|
-| 1 | `vqc` vs `mlp_p64` | 8-class | −0.0079 [−0.0590, 0.0431] | 1.0 | no detectable difference | 0.0212 [−0.0741, 0.1166] | – |
-| 2 | `vqc` vs `mlp_p64` | 7-class | −0.0028 [−0.0566, 0.0510] | 1.0 | no detectable difference | 0.0062 [−0.1027, 0.1151] | – |
-| 3 | `vqc` vs RFF | 8-class | −0.0692 [−0.1137, −0.0248] | 0.0744 | no detectable difference | 0.0118 [−0.1174, 0.1411] | – |
-| 4 | `vqc` vs RFF | 7-class | −0.0600 [−0.1103, −0.0097] | 0.1477 | no detectable difference | −0.0264 [−0.1373, 0.0845] | – |
-| 5 | `vqc_lin` vs `vqc_noent` | 8-class | −0.0003 [−0.0250, 0.0243] | 1.0 | no detectable difference | 0.0156 [−0.0816, 0.1128] | – |
-| 6 | `vqc_lin` vs `vqc_noent` | 7-class | −0.0017 [−0.0263, 0.0229] | 1.0 | no detectable difference | 0.0114 [−0.1055, 0.1283] | – |
-| – | `vqc_lin` vs `mlp_p120` (extra) | 8-class | −0.0074 [−0.0317, 0.0168] | 0.4414 (unadjusted) | – | 0.0409 [−0.0526, 0.1343] | – |
-| – | `vqc_lin` vs `mlp_p120` (extra) | 7-class | −0.0046 [−0.0271, 0.0179] | 0.5987 (unadjusted) | – | 0.0368 [−0.0772, 0.1508] | – |
+| 1 | `vqc` vs `mlp_p64` | 8-class | −0.0079 [−0.0590, 0.0431] | 1.0 | no detectable difference | 0.0212 [−0.0741, 0.1166] | {{t1 C}} |
+| 2 | `vqc` vs `mlp_p64` | 7-class | −0.0028 [−0.0566, 0.0510] | 1.0 | no detectable difference | 0.0062 [−0.1027, 0.1151] | {{t1 C}} |
+| 3 | `vqc` vs RFF | 8-class | −0.0692 [−0.1137, −0.0248] | 0.0744 | no detectable difference | 0.0118 [−0.1174, 0.1411] | {{t1 C}} |
+| 4 | `vqc` vs RFF | 7-class | −0.0600 [−0.1103, −0.0097] | 0.1477 | no detectable difference | −0.0264 [−0.1373, 0.0845] | {{t1 C}} |
+| 5 | `vqc_lin` vs `vqc_noent` | 8-class | −0.0003 [−0.0250, 0.0243] | 1.0 | no detectable difference | 0.0156 [−0.0816, 0.1128] | {{t1 C}} |
+| 6 | `vqc_lin` vs `vqc_noent` | 7-class | −0.0017 [−0.0263, 0.0229] | 1.0 | no detectable difference | 0.0114 [−0.1055, 0.1283] | {{t1 C}} |
+| – | `vqc_lin` vs `mlp_p120` (extra) | 8-class | −0.0074 [−0.0317, 0.0168] | 0.4414 (unadjusted) | – | 0.0409 [−0.0526, 0.1343] | {{t1 C}} |
+| – | `vqc_lin` vs `mlp_p120` (extra) | 7-class | −0.0046 [−0.0271, 0.0179] | 0.5987 (unadjusted) | – | 0.0368 [−0.0772, 0.1508] | {{t1 C}} |
 
 Variance term r = n_test / n_train = 0.3334 under A and 0.3977 under B (PREREG_E0 §3, rule 2).
 
@@ -202,13 +199,12 @@ exactly as stored and found the highest test score above the threshold in every 
 score ceiling: most held-out attack rows simply score below a threshold that benign validation traffic sets. The
 threshold-free ROC-AUC says the same: `vqc` 0.938 ± 0.087 under B, against 0.982–0.994 for the other core models.
 
-**Protocol C (CICIoMT2024): exploratory, not pre-registered.** The protocol A models of the six core models were
+**Protocol C (CICIoMT2024), reported under the 19 Dec amendment.** The protocol A models of the six core models were
 scored on CICIoMT2024, on the five families both datasets share (Benign, DDoS, DoS, Recon, Spoofing), with each
 fold's CICIoT2023 inputs and thresholds; nothing was trained, tuned or fitted on CICIoMT2024. The 19 Dec amendment
-(PREREG_E0 §7, written after scoring had begun) would put C in this report if #101 was merged and all 90 runs were
-finished by Wed 23 Dec 2026, 12:00 Cairo time (UTC+2). All 90 runs finished on 19 Dec, but {{#101 was not merged /
-the amendment was not approved by all four}} by that time, so C is reported here as an exploratory result: it
-counts toward no comparison, and no paired test was run on it. The "C-features" fallback was not used (DATA-9 has
+(PREREG_E0 §7, written after scoring had begun) puts C in this report if #101 was merged and all 90 runs were
+finished by Wed 23 Dec 2026, 12:00 Cairo time (UTC+2). All 90 runs finished on 19 Dec and #101 was merged on
+22 Dec, so C is reported beside protocol A; it cannot create or change a win. The "C-features" fallback was not used (DATA-9 has
 no agreed thresholds, and choosing features after the C scores were seen would not be a pre-specified choice), so C
 uses each fold's protocol A top 8 as stored.
 
@@ -379,8 +375,8 @@ rows yet, so every protocol C score is on all test rows. {{Cross-dataset twin sh
   (attack-recall sd 0.135–0.289 for `vqc_noent`, `mlp_p64`, `mlp_p120` and RFF, against 0.014–0.080 with them;
   results summary). This check is reported beside the main protocol B results and never replaces
   them.
-- **One dataset decides.** All decisions rest on CICIoT2023. Protocol C is reported only as an exploratory result
-  (section 2): {{#101 was not merged / the 19 Dec amendment was not approved by all four}} by the 23 Dec cut-off. It
+- **One dataset decides.** All decisions rest on CICIoT2023. Protocol C is reported under the 19 Dec amendment
+  (section 2), which was written after its scoring had begun, and it cannot create or change a win. It
   rests on protocol A's top 8 without the DATA-9 feature check, its inclusion rule was set after scoring began, its
   runs used #101's code at 566e691 (before the manifest checks added in review, which the committed manifest
   passes), and its scores are on all test rows (no cross-dataset twins marked). The CICIoT2023 thresholds reach
