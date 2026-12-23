@@ -1,0 +1,414 @@
+{
+ "format": "fqml-e7-attacks/1",
+ "results": [
+  {
+   "settings": "none",
+   "attack": "read the weights",
+   "attacker": "records every byte between site and server",
+   "outcome": "SUCCEEDS",
+   "reason": "",
+   "expected": "SUCCEEDS"
+  },
+  {
+   "settings": "none",
+   "attack": "edit the handshake",
+   "attacker": "changes one field at a time, in every handshake message",
+   "outcome": "SUCCEEDS",
+   "reason": "accepted with a changed client_hello.nonce, server_hello.nonce",
+   "expected": null
+  },
+  {
+   "settings": "none",
+   "attack": "impostor server",
+   "attacker": "answers the site with a server key of its own",
+   "outcome": "SUCCEEDS",
+   "reason": "",
+   "expected": "SUCCEEDS"
+  },
+  {
+   "settings": "none",
+   "attack": "impostor site",
+   "attacker": "connects as site-01 with a key of its own",
+   "outcome": "SUCCEEDS",
+   "reason": "",
+   "expected": "SUCCEEDS"
+  },
+  {
+   "settings": "none",
+   "attack": "unknown site",
+   "attacker": "connects as site-99",
+   "outcome": "SUCCEEDS",
+   "reason": "",
+   "expected": "SUCCEEDS"
+  },
+  {
+   "settings": "none",
+   "attack": "downgrade",
+   "attacker": "pushes one side to weaker settings, and hides it from the other",
+   "outcome": "not applicable",
+   "reason": "there is nothing weaker",
+   "expected": "not applicable"
+  },
+  {
+   "settings": "none",
+   "attack": "change the weights",
+   "attacker": "flips one bit of each global model",
+   "outcome": "SUCCEEDS",
+   "reason": "",
+   "expected": "SUCCEEDS"
+  },
+  {
+   "settings": "none",
+   "attack": "replay an old round",
+   "attacker": "sends round 0's model again as round 2",
+   "outcome": "SUCCEEDS",
+   "reason": "",
+   "expected": "SUCCEEDS"
+  },
+  {
+   "settings": "none",
+   "attack": "drop and renumber",
+   "attacker": "drops an update and renumbers the rest",
+   "outcome": "SUCCEEDS",
+   "reason": "",
+   "expected": "SUCCEEDS"
+  },
+  {
+   "settings": "none",
+   "attack": "replay a whole session",
+   "attacker": "resends everything a site sent before",
+   "outcome": "SUCCEEDS",
+   "reason": "",
+   "expected": "SUCCEEDS"
+  },
+  {
+   "settings": "none",
+   "attack": "forge a stored model",
+   "attacker": "changes the weights, round and purpose of a saved model",
+   "outcome": "SUCCEEDS",
+   "reason": "",
+   "expected": "SUCCEEDS"
+  },
+  {
+   "settings": "none",
+   "attack": "silent clients",
+   "attacker": "opens 8 connections and says nothing",
+   "outcome": "no effect",
+   "reason": "the honest site was linked at once",
+   "expected": "no effect"
+  },
+  {
+   "settings": "classical",
+   "attack": "read the weights",
+   "attacker": "records every byte between site and server",
+   "outcome": "rejected",
+   "reason": "the weights do not appear in the recorded bytes (AES-256-GCM)",
+   "expected": "rejected"
+  },
+  {
+   "settings": "classical",
+   "attack": "edit the handshake",
+   "attacker": "changes one field at a time, in every handshake message",
+   "outcome": "rejected",
+   "reason": "all 13 fields, e.g. HandshakeError: the server's signature is invalid: wrong server key pinned, or someone in the middle",
+   "expected": "rejected"
+  },
+  {
+   "settings": "classical",
+   "attack": "impostor server",
+   "attacker": "answers the site with a server key of its own",
+   "outcome": "rejected",
+   "reason": "HandshakeError: the server's signature is invalid: wrong server key pinned, or someone in the middle",
+   "expected": "rejected"
+  },
+  {
+   "settings": "classical",
+   "attack": "impostor site",
+   "attacker": "connects as site-01 with a key of its own",
+   "outcome": "rejected",
+   "reason": "HandshakeError: server refused the connection: site 'site-01': signature invalid (wrong key, or someone in the middle)",
+   "expected": "rejected"
+  },
+  {
+   "settings": "classical",
+   "attack": "unknown site",
+   "attacker": "connects as site-99",
+   "outcome": "rejected",
+   "reason": "HandshakeError: the other side refused the handshake: unknown site 'site-99': its .pub file is not in the server's trust store",
+   "expected": "rejected"
+  },
+  {
+   "settings": "classical",
+   "attack": "downgrade",
+   "attacker": "pushes one side to weaker settings, and hides it from the other",
+   "outcome": "rejected",
+   "reason": "HandshakeError: the other side refused the handshake: the site uses different PQ settings (configs/pq); refusing, since this could be a downgrade attack. Here: classical: X25519 -> HKDF-SHA-256 -> AES-256-GCM; signatures Ed25519",
+   "expected": "rejected"
+  },
+  {
+   "settings": "classical",
+   "attack": "change the weights",
+   "attacker": "flips one bit of each global model",
+   "outcome": "rejected",
+   "reason": "IntegrityError: authentication failed: message tampered with, or wrong key",
+   "expected": "rejected"
+  },
+  {
+   "settings": "classical",
+   "attack": "replay an old round",
+   "attacker": "sends round 0's model again as round 2",
+   "outcome": "rejected",
+   "reason": "IntegrityError: authentication failed: message tampered with, or wrong key",
+   "expected": "rejected"
+  },
+  {
+   "settings": "classical",
+   "attack": "drop and renumber",
+   "attacker": "drops an update and renumbers the rest",
+   "outcome": "rejected",
+   "reason": "IntegrityError: authentication failed: message tampered with, or wrong key",
+   "expected": "rejected"
+  },
+  {
+   "settings": "classical",
+   "attack": "replay a whole session",
+   "attacker": "resends everything a site sent before",
+   "outcome": "rejected",
+   "reason": "HandshakeError: site 'site-01': signature invalid (wrong key, or someone in the middle)",
+   "expected": "rejected"
+  },
+  {
+   "settings": "classical",
+   "attack": "forge a stored model",
+   "attacker": "changes the weights, round and purpose of a saved model",
+   "outcome": "rejected",
+   "reason": "SignatureError: model signature invalid: the weights, round or purpose were changed, or a different key signed them",
+   "expected": "rejected"
+  },
+  {
+   "settings": "classical",
+   "attack": "silent clients",
+   "attacker": "opens 8 connections and says nothing",
+   "outcome": "no effect",
+   "reason": "the honest site was linked at once",
+   "expected": "no effect"
+  },
+  {
+   "settings": "default",
+   "attack": "read the weights",
+   "attacker": "records every byte between site and server",
+   "outcome": "rejected",
+   "reason": "the weights do not appear in the recorded bytes (AES-256-GCM)",
+   "expected": "rejected"
+  },
+  {
+   "settings": "default",
+   "attack": "edit the handshake",
+   "attacker": "changes one field at a time, in every handshake message",
+   "outcome": "rejected",
+   "reason": "all 15 fields, e.g. HandshakeError: the server's signature is invalid: wrong server key pinned, or someone in the middle",
+   "expected": "rejected"
+  },
+  {
+   "settings": "default",
+   "attack": "impostor server",
+   "attacker": "answers the site with a server key of its own",
+   "outcome": "rejected",
+   "reason": "HandshakeError: the server's signature is invalid: wrong server key pinned, or someone in the middle",
+   "expected": "rejected"
+  },
+  {
+   "settings": "default",
+   "attack": "impostor site",
+   "attacker": "connects as site-01 with a key of its own",
+   "outcome": "rejected",
+   "reason": "HandshakeError: server refused the connection: site 'site-01': signature invalid (wrong key, or someone in the middle)",
+   "expected": "rejected"
+  },
+  {
+   "settings": "default",
+   "attack": "unknown site",
+   "attacker": "connects as site-99",
+   "outcome": "rejected",
+   "reason": "HandshakeError: the other side refused the handshake: unknown site 'site-99': its .pub file is not in the server's trust store",
+   "expected": "rejected"
+  },
+  {
+   "settings": "default",
+   "attack": "downgrade",
+   "attacker": "pushes one side to weaker settings, and hides it from the other",
+   "outcome": "rejected",
+   "reason": "HandshakeError: the other side refused the handshake: the site uses different PQ settings (configs/pq); refusing, since this could be a downgrade attack. Here: post-quantum: ML-KEM-768 + X25519 (hybrid) -> HKDF-SHA-256 -> AES-256-GCM; signatures ML-DSA-65",
+   "expected": "rejected"
+  },
+  {
+   "settings": "default",
+   "attack": "change the weights",
+   "attacker": "flips one bit of each global model",
+   "outcome": "rejected",
+   "reason": "IntegrityError: authentication failed: message tampered with, or wrong key",
+   "expected": "rejected"
+  },
+  {
+   "settings": "default",
+   "attack": "replay an old round",
+   "attacker": "sends round 0's model again as round 2",
+   "outcome": "rejected",
+   "reason": "IntegrityError: authentication failed: message tampered with, or wrong key",
+   "expected": "rejected"
+  },
+  {
+   "settings": "default",
+   "attack": "drop and renumber",
+   "attacker": "drops an update and renumbers the rest",
+   "outcome": "rejected",
+   "reason": "IntegrityError: authentication failed: message tampered with, or wrong key",
+   "expected": "rejected"
+  },
+  {
+   "settings": "default",
+   "attack": "replay a whole session",
+   "attacker": "resends everything a site sent before",
+   "outcome": "rejected",
+   "reason": "HandshakeError: site 'site-01': signature invalid (wrong key, or someone in the middle)",
+   "expected": "rejected"
+  },
+  {
+   "settings": "default",
+   "attack": "forge a stored model",
+   "attacker": "changes the weights, round and purpose of a saved model",
+   "outcome": "rejected",
+   "reason": "SignatureError: model signature invalid: the weights, round or purpose were changed, or a different key signed them",
+   "expected": "rejected"
+  },
+  {
+   "settings": "default",
+   "attack": "silent clients",
+   "attacker": "opens 8 connections and says nothing",
+   "outcome": "no effect",
+   "reason": "the honest site was linked at once",
+   "expected": "no effect"
+  },
+  {
+   "settings": "cnsa2",
+   "attack": "read the weights",
+   "attacker": "records every byte between site and server",
+   "outcome": "rejected",
+   "reason": "the weights do not appear in the recorded bytes (AES-256-GCM)",
+   "expected": "rejected"
+  },
+  {
+   "settings": "cnsa2",
+   "attack": "edit the handshake",
+   "attacker": "changes one field at a time, in every handshake message",
+   "outcome": "rejected",
+   "reason": "all 13 fields, e.g. HandshakeError: the server's signature is invalid: wrong server key pinned, or someone in the middle",
+   "expected": "rejected"
+  },
+  {
+   "settings": "cnsa2",
+   "attack": "impostor server",
+   "attacker": "answers the site with a server key of its own",
+   "outcome": "rejected",
+   "reason": "HandshakeError: the server's signature is invalid: wrong server key pinned, or someone in the middle",
+   "expected": "rejected"
+  },
+  {
+   "settings": "cnsa2",
+   "attack": "impostor site",
+   "attacker": "connects as site-01 with a key of its own",
+   "outcome": "rejected",
+   "reason": "HandshakeError: server refused the connection: site 'site-01': signature invalid (wrong key, or someone in the middle)",
+   "expected": "rejected"
+  },
+  {
+   "settings": "cnsa2",
+   "attack": "unknown site",
+   "attacker": "connects as site-99",
+   "outcome": "rejected",
+   "reason": "HandshakeError: the other side refused the handshake: unknown site 'site-99': its .pub file is not in the server's trust store",
+   "expected": "rejected"
+  },
+  {
+   "settings": "cnsa2",
+   "attack": "downgrade",
+   "attacker": "pushes one side to weaker settings, and hides it from the other",
+   "outcome": "rejected",
+   "reason": "HandshakeError: the other side refused the handshake: the site uses different PQ settings (configs/pq); refusing, since this could be a downgrade attack. Here: post-quantum: ML-KEM-1024 -> HKDF-SHA-384 -> AES-256-GCM; signatures ML-DSA-87",
+   "expected": "rejected"
+  },
+  {
+   "settings": "cnsa2",
+   "attack": "change the weights",
+   "attacker": "flips one bit of each global model",
+   "outcome": "rejected",
+   "reason": "IntegrityError: authentication failed: message tampered with, or wrong key",
+   "expected": "rejected"
+  },
+  {
+   "settings": "cnsa2",
+   "attack": "replay an old round",
+   "attacker": "sends round 0's model again as round 2",
+   "outcome": "rejected",
+   "reason": "IntegrityError: authentication failed: message tampered with, or wrong key",
+   "expected": "rejected"
+  },
+  {
+   "settings": "cnsa2",
+   "attack": "drop and renumber",
+   "attacker": "drops an update and renumbers the rest",
+   "outcome": "rejected",
+   "reason": "IntegrityError: authentication failed: message tampered with, or wrong key",
+   "expected": "rejected"
+  },
+  {
+   "settings": "cnsa2",
+   "attack": "replay a whole session",
+   "attacker": "resends everything a site sent before",
+   "outcome": "rejected",
+   "reason": "HandshakeError: site 'site-01': signature invalid (wrong key, or someone in the middle)",
+   "expected": "rejected"
+  },
+  {
+   "settings": "cnsa2",
+   "attack": "forge a stored model",
+   "attacker": "changes the weights, round and purpose of a saved model",
+   "outcome": "rejected",
+   "reason": "SignatureError: model signature invalid: the weights, round or purpose were changed, or a different key signed them",
+   "expected": "rejected"
+  },
+  {
+   "settings": "cnsa2",
+   "attack": "silent clients",
+   "attacker": "opens 8 connections and says nothing",
+   "outcome": "no effect",
+   "reason": "the honest site was linked at once",
+   "expected": "no effect"
+  }
+ ],
+ "unexpected": [],
+ "environment": {
+  "machine": "vm",
+  "platform": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
+  "python": "3.13.18",
+  "packages": {
+   "torch": "2.16.0",
+   "numpy": "2.5.5",
+   "pandas": "3.1.2",
+   "scikit-learn": "1.10.0",
+   "xgboost": "3.5.0",
+   "pyarrow": "27.0.0",
+   "pennylane": "0.45.1"
+  },
+  "lock_sha256": "b0042d647e98ffd1f0879bc2853a4cebd128b1d22129d0933278b9fcf101cb91",
+  "git": {
+   "commit": "5fe821739e3b0ad7a58764ae5b122c817b4e9c42",
+   "dirty": false,
+   "changed": []
+  },
+  "device": "cpu",
+  "threads": 1,
+  "slurm": {}
+ },
+ "finished": "2026-12-24T01:11:03+0200"
+}
