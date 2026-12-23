@@ -30,7 +30,7 @@ Phase 1 (DATA-7, D10); E0 on it after the core". The DATA-7 cleaner itself is "a
 2. **"Attempted" attacks (about 16,000 rows, 0.8%) (accepted in the 22 Dec answers).** Drop them, as `DATASETS.md` already proposes. Reason: an
    attack that did not succeed is neither benign traffic nor a clean example of the attack, so either label would add
    noise. The number of dropped rows per type is recorded in the cleaning report.
-3. **Label to family map (accepted in the 22 Dec answers, except the Infiltration - Portscan row, open question 1).** As in the `DATASETS.md` table:
+3. **Label to family map (accepted in the 22 Dec answers; Infiltration - Portscan goes to PortScan, answered by Nouran and Kareem, open question 1).** As in the `DATASETS.md` table:
 
    | Native label(s) | Family |
    |---|---|
@@ -41,19 +41,19 @@ Phase 1 (DATA-7, D10); E0 on it after the core". The DATA-7 cleaner itself is "a
    | Web Attack - Brute Force, - XSS, - SQL Injection | Web |
    | Botnet | Botnet |
    | Infiltration, Heartbleed | Other (binary task only) |
-   | Infiltration - Portscan (71,767 rows) | PortScan (proposal; see open question 1) |
+   | Infiltration - Portscan (71,767 rows) | PortScan |
 
-   Heartbleed (11 rows), SQL Injection (13), XSS (18) and Infiltration (36) are kept whole by the cleaner but are too
-   small for per-class scores; they enter the binary task only.
+   Heartbleed (11 rows) and Infiltration (36) are kept whole by the cleaner but are too small for per-class scores; they
+   enter the binary task only (the two binary-only types). SQL Injection (13) and XSS (18) stay in Web: they are only too
+   small for per-type scores.
 4. **Split (not accepted yet: settled after DATA-7 has checked the row order).** The same idea as protocol A (D8a), applied to this dataset: inside every attack type and the benign
-   traffic, rows are cut into 5 time blocks with a gap between blocks, so a model is always tested on later traffic of
-   the types it learned. {{Gap length: from the D8a rule applied to this dataset; not chosen here.}} This needs the row
+   traffic, rows are cut into 5 time blocks with a gap between blocks. {{Gap length: from the D8a rule applied to this dataset; not chosen here.}} This needs the row
    order inside each day file to be the capture order (to be checked, as for CICIoT2023: "row order assumed, not proven").
 5. **Reference arm (follows the split; not accepted yet).** Because the plan uses this dataset for comparison with earlier QML-IDS papers, and which split
    those papers use is {{to be checked paper by paper; not verified here}}, E0 also reports a random 80/20 split on the same
-   rows, labelled as a reference and never as a result of the protocol. Its twin share is reported (D8 twin keys).
-6. **What is not proposed.** No protocol C analogue (there is no second capture of the same lab). Protocol B (unseen
-   attack types) only if the team wants it for this dataset: Open question 3.
+   rows, called protocol R (the leakage reference already used on CICIoT2023), labelled as a reference and never as a result of the protocol. Its twin share is reported (D8 twin keys).
+6. **What is not proposed.** No protocol C analogue (there is no second capture of the same lab). No protocol B analogue (unseen
+   attack types): not in Phase 1 (open question 3).
 
 **Why.**
 - The plan uses CICIDS2017 for comparison with earlier QML-IDS papers (`DATASETS.md`, row 3), so the labels must be
@@ -64,13 +64,13 @@ Phase 1 (DATA-7, D10); E0 on it after the core". The DATA-7 cleaner itself is "a
   protocol A.
 
 **Open questions (not decided here).**
-1. **Infiltration - Portscan** (71,767 rows): PortScan (what the traffic is) or Other (who sends it)? Proposal: PortScan.
-   *Nouran / Kareem to decide.*
-2. **Features.** CICIDS2017 has 91 columns and none of CICIoT2023's 37 feature names are guaranteed to match. E0's top 8
-   by mutual information (DATA-6) must be re-fitted on this dataset's features, and the shortcut check done for D9
-   (a window-size feature) needs to be repeated for features that may encode the capture setup. {{Which feature set;
-   list of columns to exclude as in D9.}}
-3. **Protocol B analogue** (hold attack types out whole): wanted for this dataset or not? Several types are tiny.
+1. **Infiltration - Portscan** (71,767 rows): answered. PortScan (Nouran and Kareem): the model sees the traffic, and D16 also maps by what the attack does.
+2. **Features.** CICIDS2017 has 91 columns and none of CICIoT2023's 37 feature names are guaranteed to match. Answer
+   (Kareem): a fresh feature selection per fold on CICIDS2017, with the labels, Attempted Category, flow IDs, IP
+   addresses, ports, timestamps, day, file and row identifiers never used as inputs, and the timing columns kept
+   separately to check order and capture shortcuts. Preprocessing and the mutual-information top 8 are fitted on each
+   fold's training rows only, then applied frozen to validation and test.
+3. **Protocol B analogue** (hold attack types out whole): not in Phase 1. Most families have one to three types and several are tiny, so holding a type out leaves too little to test on; protocol A plus the random reference (protocol R) is enough for the comparison with published papers.
 4. **Order inside the files (decides part 4; checked by DATA-7):** are rows in capture order? If the improved release has a timestamp column, use it; if not,
    say row order is assumed.
 5. **Duplicates and conflicts:** the DATA-4 measurement (twins, ceiling) has not been run on CICIDS2017; the twin-share
