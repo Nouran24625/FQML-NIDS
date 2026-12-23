@@ -48,7 +48,10 @@ traffic: 8 of 8 cases agree to within 1.1e-10, and every experiment repeats the 
 
 *[finals, DATA-6]* The measurement uses two models of the same size: a 59-parameter MLP and the variational quantum
 classifier (VQC, 64 parameters). Each runs over 5 folds × 3 seeds, scored once on the test block with thresholds from
-validation. For attack types a site never held, under protocol A:
+validation. We pair runs by fold and seed. We count a score as higher or lower only if the absolute difference
+exceeds 0.01 for macro-F1 or 0.02 for recall (both family identification and detection).
+
+For attack types a site never held, under protocol A:
 
 | Model | Split | Right family: FedAvg / site alone | Detected at 1% false alarms: FedAvg / site alone |
 |---|---|---|---|
@@ -69,9 +72,9 @@ them clearly less under FedAvg than alone (0.23 against 0.41). Federation passes
 not create knowledge of attack types *no* site has seen.
 
 **The quantum model.** The VQC is not better than the MLP of its size in any way that holds across the settings:
-- Macro-F1 under FedAvg is equal on IID sites and on the sites split (within 0.02), and lower on whole-family sites
-  (−0.05 under protocol A, lower in 10 of 15 runs; −0.03 under protocol B, lower in 9).
-- It names never-held types slightly more often on the sites split (+0.03, higher in 11 of 15 runs), and less often on
+- Mean macro-F1 under FedAvg differs by less than 0.02 on IID sites and on the sites split. On whole-family sites,
+  the VQC scores lower in 11 of 15 runs under protocol A (mean difference −0.05) and 10 of 15 under B (−0.03).
+- Under protocol A, it names never-held types more often on the sites split (+0.03, higher in 11 of 15 runs) and less often on
   whole-family sites (−0.07, lower in 10 of 15).
 - **It is unstable on whole-family sites.** The share of all attacks detected at 1% false alarms is 0.44 ± 0.32 under
   protocol A and 0.26 ± 0.36 under protocol B, against 0.97 ± 0.01 and 0.90 ± 0.24 for the MLP. It falls below 0.5 in 9

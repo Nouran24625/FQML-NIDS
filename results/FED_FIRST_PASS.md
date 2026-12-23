@@ -218,7 +218,8 @@ every table and `summary_runs.csv` one row per run. The result files themselves 
 **What changed**
 - **The VQC no longer names never-held types as well as the MLP on whole-family sites:** 0.32 against 0.39 (lower in 10
   of 15 runs), where the stand-in grid had 0.49 against 0.37. On the sites split it is slightly higher (+0.03, 11 of 15).
-- Its macro-F1 on whole-family sites is also lower than the MLP's (−0.05, 10 of 15 runs).
+- On whole-family sites under FedAvg, the VQC's macro-F1 is lower than the MLP's by more than 0.01 in
+  11 of 15 paired runs under protocol A (mean difference −0.05) and 10 of 15 under B (−0.03).
 - Two things changed at once, the inputs and the VQC's learning rate (0.003 fixed, now 0.018–0.040 from E0), so this
   grid can't say which one caused it. E0 tuned on centralised training; no rate was tuned for federated training.
 
