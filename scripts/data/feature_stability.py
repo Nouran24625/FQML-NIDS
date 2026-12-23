@@ -2,8 +2,9 @@
 
 Same names do not prove the same computation (D16). For each of the 35 input features this script measures,
 on the 13 types that match by name (D16 table: Benign and 12 attack types). A pair is measured only when both
-datasets have rows of both types in the sample; a missing pair is listed under `missing_pairs` in the output (and in
-the .md file) and printed, never skipped silently:
+datasets have rows of both types in the sample. A missing pair is never skipped silently: each feature carries
+`pairs_measured` / `pairs_total`, a `missing_pairs` list and an `incomplete` flag (also a coverage column in the .md
+table), and main() exits non-zero if any pair is missing unless `--allow-missing` is given:
 
   shift     per matched type pair: KS statistic between the two datasets' values (0 = same distribution, 1 = disjoint)
             and the difference of the medians in units of the CICIoT2023 inter-quartile range
@@ -78,7 +79,8 @@ def one_feature_model(x_fit, y_fit, x_within, y_within, x_across, y_across, seed
 
 def stability_table(xa, type_a, fam_a, xb, type_b, fam_b, features, pairs=PAIRS, seed: int = 0) -> dict:
     """xa / xb: (rows, features) arrays of CICIoT2023 and CICIoMT2024 samples; type_* / fam_*: per-row type and
-    family names. Returns {feature: {"shift": {ciciomt_type: {ks, median_shift}}, "model": {...}}}."""
+    family names. Returns {feature: {"shift": {ciciomt_type: {ks, median_shift}}, "model": {...},
+    "pairs_measured": n, "pairs_total": N, "missing_pairs": [...], "incomplete": bool}}."""
     rng = np.random.default_rng(seed)
     shared_a = np.isin(fam_a, SHARED_FAMILIES)
     shared_b = np.isin(fam_b, SHARED_FAMILIES)
@@ -86,22 +88,23 @@ def stability_table(xa, type_a, fam_a, xb, type_b, fam_b, features, pairs=PAIRS,
     fit, held = shared_a & half, shared_a & ~half
     out = {}
     for j, f in enumerate(features):
-        shift = {}
+        shift, missing = {}, []
         for tb, ta in pairs.items():
             a, b = xa[type_a == ta, j], xb[type_b == tb, j]
             if len(a) and len(b):
                 shift[tb] = {"ks": ks_statistic(a, b), "median_shift_iqr": median_shift(a, b),
                              "rows_a": int(len(a)), "rows_b": int(len(b))}
             else:                                                 # missing pair: recorded, not dropped silently
-                shift.setdefault("_missing", []).append(tb)
+                missing.append(tb)
         model = one_feature_model(xa[fit, j], fam_a[fit], xa[held, j], fam_a[held], xb[shared_b, j], fam_b[shared_b], seed)
-        out[f] = {"shift": shift, "model": model}
+        out[f] = {"shift": shift, "model": model, "pairs_measured": len(shift), "pairs_total": len(pairs),
+                  "missing_pairs": missing, "incomplete": bool(missing)}
     return out
 
 
 def missing_pairs(res: dict) -> list:
     """CICIoMT2024 types whose pair had no rows in one of the two samples (the same for every feature)."""
-    return sorted({t for v in res.values() for t in v["shift"].get("_missing", [])})
+    return sorted({t for v in res.values() for t in v["missing_pairs"]})
 
 
 # ---- reading: a seeded sample per attack type, never the whole file -------------------------------------------
@@ -133,13 +136,13 @@ def _md(res: dict, meta: dict) -> str:
     lines = ["# DATA-9 draft: feature stability, CICIoT2023 -> CICIoMT2024", "",
              f"Sample: up to {meta['per_type']:,} rows per attack type, seed {meta['seed']}. DRAFT: no thresholds set; "
              "the team fixes them before the results are read.", "",
-             "| Feature | one-feature macro-F1 within | across | drop | max KS (matched types) | mean KS |",
-             "|---|---|---|---|---|---|"]
+             "| Feature | one-feature macro-F1 within | across | drop | max KS (matched types) | mean KS | coverage |",
+             "|---|---|---|---|---|---|---|"]
     for f, v in res.items():
-        ks = [s["ks"] for t, s in v["shift"].items() if t != "_missing"]
+        ks = [s["ks"] for s in v["shift"].values()]
         m = v["model"]
         mx, mean = (f"{max(ks):.3f}", f"{np.mean(ks):.3f}") if ks else ("n/a", "n/a")   # no pair at all
-        lines.append(f"| {f} | {m['within']:.3f} | {m['across']:.3f} | {m['drop']:+.3f} | {mx} | {mean} |")
+        lines.append(f"| {f} | {m['within']:.3f} | {m['across']:.3f} | {m['drop']:+.3f} | {mx} | {mean} | {v['pairs_measured']}/{v['pairs_total']}{' incomplete' if v['incomplete'] else ''} |")
     miss = missing_pairs(res)
     if miss:
         lines += ["", "Pairs not measured (no rows of this type in one of the two samples): " + ", ".join(miss) + "."]
@@ -152,6 +155,8 @@ def main():
     ap.add_argument("--ciciomt2024", type=Path, default=ROOT / "data/interim/ciciomt2024_v1/ciciomt2024_clean_v1.parquet")
     ap.add_argument("--per-type", type=int, default=20000)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--allow-missing", action="store_true",
+                    help="write the output and exit 0 even when a matched pair has no rows (flagged `incomplete`)")
     ap.add_argument("--out", type=Path, default=ROOT / "results/data/feature_stability_draft")
     a = ap.parse_args()
     r_a = json.loads((ROOT / "results/data_reports/ciciot2023_clean_v1.json").read_text())
@@ -170,6 +175,8 @@ def main():
     a.out.with_suffix(".json").write_text(json.dumps({"meta": meta, "features": res}, indent=1, allow_nan=True))
     a.out.with_suffix(".md").write_text(_md(res, meta))
     print(f"wrote {a.out.with_suffix('.json')} and .md")
+    if miss and not a.allow_missing:
+        raise SystemExit(f"incomplete comparison: {len(miss)} matched pair(s) missing; use --allow-missing to accept")
 
 
 if __name__ == "__main__":

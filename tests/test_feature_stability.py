@@ -32,6 +32,7 @@ def test_stable_feature_vs_scaled_feature():
     assert res["scaled"]["model"]["drop"] > 0.3                  # works inside, collapses across
     assert res["scaled"]["shift"]["Benign"]["ks"] == 1.0
     assert res["same"]["shift"]["Benign"]["ks"] < 0.2
+    assert res["same"]["incomplete"] is False and res["same"]["pairs_measured"] == 2
 
 
 def test_missing_pair_is_recorded_and_report_still_renders():
@@ -42,6 +43,10 @@ def test_missing_pair_is_recorded_and_report_still_renders():
     pairs = {"Benign": "BenignTraffic", "TCP_IP-DDoS-SYN": "DDoS-SYN_Flood", "ARP_Spoofing": "MITM-ArpSpoofing"}
     res = fs.stability_table(x, ta, fam, x, tb, fam, ["f"], pairs=pairs)
     assert fs.missing_pairs(res) == ["ARP_Spoofing"]
+    assert res["f"]["incomplete"] is True and res["f"]["missing_pairs"] == ["ARP_Spoofing"]
+    assert "_missing" not in res["f"]["shift"]
+    assert (res["f"]["pairs_measured"], res["f"]["pairs_total"]) == (2, 3)
+    assert "2/3 incomplete" in fs._md(res, {"per_type": 1, "seed": 0})
     assert "ARP_Spoofing" in fs._md(res, {"per_type": 1, "seed": 0})
     # no pair at all: the table must not crash
     none = fs.stability_table(x, ta, fam, x, tb, fam, ["f"], pairs={"ARP_Spoofing": "MITM-ArpSpoofing"})
