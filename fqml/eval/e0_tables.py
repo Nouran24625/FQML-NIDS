@@ -21,7 +21,8 @@ Output (`--out`):
                                   the log holds runs of that variant
     t9_per_type.csv               detection per attack type (protocol A): every model and setting, every type, mean
                                   and sd over folds of the seed means (needs the log's type:<type>:<field> columns)
-    t9_per_family.csv             report table 4: per family, F1 of vqc, mlp_p64 and the best XGBoost setting, and
+    t9_per_family.csv             report table 4: per family, F1 of vqc, mlp_p64 and the best XGBoost setting (chosen on
+                                  the validation blocks), and
                                   each family's lowest-detected type at 1% FPR (vqc and XGBoost)
     t10_twins.csv                 report table 5: macro-F1 on all test rows, rows with no twin, rows with
                                   conflict = 0 (8-class; 7-class in E0_tables.md too), core models + best XGBoost
@@ -86,6 +87,7 @@ REPORT_MODELS = ("vqc", "mlp_p64")      # report table 4, beside the best XGBoos
 LOWEST_FOR = ("vqc", "xgb")             # report table 4: lowest-detected type per family for these two
 TWIN_SUBSETS = {"all": "all test rows", "no_twin": "no twin", "no_conflict": "conflict = 0"}
 TASKS = {"c8": "8-class", "c7m": "7-class"}
+CHOOSE_BY = "val_c8_macro_f1"           # picks "XGBoost (best setting)": validation blocks, never the test block
 
 
 # ---- summaries that work on partial logs ----------------------------------------------------------------
@@ -307,13 +309,19 @@ def _not_sens(log):
     return log[~log["variant"].astype(str).str.contains(f".{SENS}", regex=False)]
 
 
-def best_variant(log, model, protocol="A", col="all_c8_macro_f1"):
-    """The setting of `model` with the highest mean `col` (over folds of the seed means); None if no runs. Used to
-    pick 'XGBoost (best setting)' for the report: a description, like table 5's best classical model."""
-    s = summarise(_not_sens(log[log["model"] == model]), [col], protocol)
-    if s.empty or f"{col}_mean" not in s or s[f"{col}_mean"].isna().all():
+def best_variant(log, model, protocol="A"):
+    """The setting of `model` with the highest mean VALIDATION 8-class macro-F1 (`CHOOSE_BY`, over folds of the
+    seed means); None if the model has no runs. Used to pick 'XGBoost (best setting)' for the report. Never picked
+    by a test score: every choice is made on validation blocks (PREREG_E0 section 1), and the best of several
+    settings on the test block would look higher than it is."""
+    runs = _not_sens(log[(log["model"] == model) & (log["protocol"] == protocol)])
+    if runs.empty:
         return None
-    return str(s.loc[s[f"{col}_mean"].idxmax(), "variant"])
+    s = summarise(runs, [CHOOSE_BY], protocol)
+    if f"{CHOOSE_BY}_mean" not in s or s[f"{CHOOSE_BY}_mean"].isna().any():
+        raise ValueError(f"cannot choose a setting of {model}: {CHOOSE_BY} is missing for some of its protocol "
+                         f"{protocol} runs (the test score is never used instead)")
+    return str(s.loc[s[f"{CHOOSE_BY}_mean"].idxmax(), "variant"])
 
 
 def _report_models(log, protocol="A"):
@@ -450,7 +458,7 @@ def t_twins(log, protocol="A"):
     models = [(m, m, MAIN) for m in CORE]
     xgb = best_variant(log, "xgb", protocol)
     if xgb is not None:
-        models.append((f"xgb ({xgb}, best 8-class)", "xgb", xgb))
+        models.append((f"xgb ({xgb}, best on validation)", "xgb", xgb))
     rows = []
     for label, model, variant in models:
         g = sub[(sub["model"] == model) & (sub["variant"] == variant)]
@@ -693,7 +701,7 @@ def build(log_path=LOG, out=OUT, preprocess_dir=PREPROCESS) -> dict:
         fam.round(5).to_csv(out / "t9_per_family.csv", index=False)
         return ("Report table 4. Per family: test F1 (mean ± sd over folds of the seed means), and the family's "
                 "attack type with the lowest detection at 1% FPR (mean over folds). XGBoost is its setting with "
-                "the highest 8-class macro-F1 (a description, as in table 5).\n\n" + _per_family_md(fam, models)
+                "the highest 8-class macro-F1 on the validation blocks.\n\n" + _per_family_md(fam, models)
                 + "\nEvery attack type, the same models (mean over folds; benign and every other model and "
                 "setting in `t9_per_type.csv`):\n\n" + _per_type_md(pt, models, _families(log)))
 
