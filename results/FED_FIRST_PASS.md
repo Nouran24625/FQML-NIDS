@@ -177,6 +177,57 @@ sites, full test block, 8-class macro-F1, mean ± sd over folds and seeds, 15 ru
 - The 30 Nov open question (a server-side optimizer such as FedAdam to recover a lost 0.07) is dropped: there is
   nothing lost to recover.
 
+## 0e. The federated finals on DATA-6 (11–16 Dec, summarised 22 Dec; `results/fed_final/summary/`)
+
+The grid of section 0d on the real inputs: `vqc` against `mlp_p64`, IID / sites / whole-family sites, protocols A and B,
+5 folds × 3 seeds (Slurm array 3230, 180 of 180 tasks, 480 result files). All files are from commit 070cc70 with a clean
+checkout, on DATA-6 inputs, with learning rates from E0's tuning (per fold under protocol A, the majority choice under
+protocol B). Thresholds come from the validation block, and the test block is scored once with EVAL-1. `summary.md` has
+every table and `summary_runs.csv` one row per run. The result files themselves (172 MB) stay on the workstation.
+
+**Attack types a site never held** (FedAvg against the site alone, paired; margin 0.02):
+
+| Model | P | Split | Right family | Detected at 1% FPR |
+|---|---|---|---|---|
+| `mlp_p64` | A | sites | 0.530 vs 0.301 (15/15 higher) | 0.597 vs 0.557 (8 higher, 1 lower) |
+| `mlp_p64` | A | whole-family | 0.391 vs 0.000 (15/15) | 0.556 vs 0.504 (10 higher, 0 lower) |
+| `mlp_p64` | B | sites | 0.378 vs 0.330 (11 higher, 1 lower) | 0.581 vs 0.547 (10 higher, 0 lower) |
+| `mlp_p64` | B | whole-family | 0.328 vs 0.270 (8 higher, 1 lower) | 0.557 vs 0.538 (12 higher, 2 lower) |
+| `vqc` | A | sites | 0.559 vs 0.333 (15/15) | 0.501 vs 0.426 (12 higher, 1 lower) |
+| `vqc` | A | whole-family | 0.324 vs 0.000 (15/15) | 0.281 vs 0.322 (7 higher, 7 lower) |
+| `vqc` | B | sites | 0.391 vs 0.335 (6 higher, 5 lower) | 0.425 vs 0.401 (10 higher, 5 lower) |
+| `vqc` | B | whole-family | 0.291 vs 0.266 (7 higher, 7 lower) | 0.212 vs 0.379 (2 higher, 12 lower) |
+
+**Whole test block**, 8-class macro-F1 and attack recall at 1% FPR, mean ± sd:
+
+| Model | P | Centralised | FedAvg, IID | FedAvg, sites | FedAvg, whole-family |
+|---|---|---|---|---|---|
+| `mlp_p64` | A | 0.397 ± 0.057; 0.974 ± 0.009 | 0.391 ± 0.054; 0.935 ± 0.142 | 0.358 ± 0.062; 0.936 ± 0.116 | 0.300 ± 0.052; 0.974 ± 0.009 |
+| `mlp_p64` | B | 0.241 ± 0.067; 0.978 ± 0.014 | 0.230 ± 0.091; 0.941 ± 0.165 | 0.232 ± 0.101; 0.982 ± 0.014 | 0.230 ± 0.119; 0.895 ± 0.239 |
+| `vqc` | A | 0.382 ± 0.025; 0.945 ± 0.089 | 0.401 ± 0.023; 0.965 ± 0.008 | 0.370 ± 0.044; 0.812 ± 0.240 | 0.252 ± 0.064; 0.443 ± 0.324 |
+| `vqc` | B | 0.249 ± 0.084; 0.814 ± 0.300 | 0.243 ± 0.083; 0.750 ± 0.357 | 0.242 ± 0.104; 0.728 ± 0.353 | 0.198 ± 0.125; 0.264 ± 0.355 |
+
+**What holds from the stand-in grid**
+- Under protocol A, federation names the family of never-held types in 15/15 runs for both models and both non-IID
+  splits. The gain in detecting them is much smaller.
+- There is no IID gap: centralised, centralised with the reset and FedAvg are within 0.03 macro-F1 for both models and
+  protocols. FedAvg minus centralised, paired, is −0.005 and −0.011 for `mlp_p64` (A, B), and +0.020 and −0.006 for `vqc`.
+- The VQC under FedAvg on whole-family sites is unstable: recall at 1% FPR is below 0.5 in 9 of 15 runs under protocol
+  A and 12 of 15 under B. For `mlp_p64` that is 0 and 1.
+
+**What changed**
+- **The VQC no longer names never-held types as well as the MLP on whole-family sites:** 0.32 against 0.39 (lower in 10
+  of 15 runs), where the stand-in grid had 0.49 against 0.37. On the sites split it is slightly higher (+0.03, 11 of 15).
+- On whole-family sites under FedAvg, the VQC's macro-F1 is lower than the MLP's by more than 0.01 in
+  11 of 15 paired runs under protocol A (mean difference −0.05) and 10 of 15 under B (−0.03).
+- Two things changed at once, the inputs and the VQC's learning rate (0.003 fixed, now 0.018–0.040 from E0), so this
+  grid can't say which one caused it. E0 tuned on centralised training; no rate was tuned for federated training.
+
+**Not the same as E0's numbers.** The centralised arm here is the federated comparison's reference: a fixed budget of
+100 rounds × 50 steps, no early stopping. Compare it with the arms in this table, not with the E0 report's scores.
+
+**Still on stand-in inputs:** the attack and defence grid (sections 0 and 0c).
+
 ## 1. FED-4 trial run: does federation help a site? (`results/fed4/trial_A_f0_r100_xNumber.json`)
 
 VQC (64 parameters) and MatchedMLP (59), 100 rounds x 50 local steps, seed 0.

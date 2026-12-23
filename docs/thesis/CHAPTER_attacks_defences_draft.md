@@ -4,10 +4,12 @@
 `docs/thesis/OUTLINE_attacks_defences.md`. Section 7 (the secure channel) is written with Sheghaf after D14 and
 PQ-1 (#61).
 - **Background and method text** is meant to stay.
-- **Numbers** come from the grid over 5 folds and 3 seeds (protocol A; validation block; stand-in features,
-  `Number` excluded; `results/FED_FIRST_PASS.md` §0, `results/fedgrid_25nov/`). They are marked *[grid, stand-in]*
-  and are replaced by the same grid on DATA-6 inputs, scored on the test block, before submission. A few numbers
-  that exist only for fold 0 are marked *[fold 0]*.
+- **Section 1's numbers** come from the final runner on DATA-6 inputs, test block, 5 folds × 3 seeds
+  (*[finals, DATA-6]*; `results/fed_final/summary/`, `results/FED_FIRST_PASS.md` §0e; 22 Dec 2026).
+- **Sections 3–4's numbers** come from the attack grid over 5 folds and 3 seeds (validation block; stand-in features,
+  `Number` excluded; `results/FED_FIRST_PASS.md` §0 and §0c, `results/fedgrid_25nov/`). They are marked
+  *[grid, stand-in]* and are replaced by the same grid on DATA-6 inputs, scored on the test block, before submission.
+  A few numbers that exist only for fold 0 are marked *[fold 0]*.
 - Section 5's numbers are final for D12's purpose: DATA-6 inputs, 5 folds × 3 seeds, protocols A and B,
   validation block (*[D12]*, #75). Section 6 is method only; its results come after Gate 1 (PREREG_MIA). Numbers
   from PR #68 (not merged yet) are marked *[PRIV-3, #68]*.
@@ -44,25 +46,45 @@ of a round at once with vectorised operations. It is checked against the one-cli
 traffic: 8 of 8 cases agree to within 1.1e-10, and every experiment repeats the check on its own data before round
 1 (Phase 0 amendment 8). Batching therefore changes the running time, never the result.
 
-*[grid, stand-in]* With the 3,000-parameter MLP, FedAvg gives a site the right family for attack types it never
-held in 53% of cases on the sites split, against 35% when the site trains alone. On whole-family sites the figures
-are 38% against 0%. FedAvg is higher in all 5 folds in both settings, and the 59-parameter MLP shows the same
-(51% against 33%; 37% against 0%). Detection of those types as *attacks* is about the same either way (55–63% at
-1% false alarms). What a site gains from the federation is the ability to **name** the attack, not to **notice** it.
+*[finals, DATA-6]* The measurement uses two models of the same size: a 59-parameter MLP and the variational quantum
+classifier (VQC, 64 parameters). Each runs over 5 folds × 3 seeds, scored once on the test block with thresholds from
+validation. We pair runs by fold and seed. We count a score as higher or lower only if the absolute difference
+exceeds 0.01 for macro-F1 or 0.02 for recall (both family identification and detection).
 
-Under protocol B, where a type is missing from *every* site, detection is again the same federated, alone or pooled
-(57–65%). The gain in naming the family mostly disappears: 45% against 39% with the 3,000-parameter model (higher
-in 4 of 5 folds), and none with the 59-parameter model. Federation passes on what *some* site has seen; it does not
-create knowledge of attack types *no* site has seen.
+For attack types a site never held, under protocol A:
 
-*[grid, stand-in; lr 0.003, not yet tuned]* The variational quantum classifier (64 parameters) behaves the same
-way under federation as the MLP of its size. On the sites split, FedAvg gives a site the right family of attack
-types it never held in 54% of cases, against 28% alone; on whole-family sites, 47% against 0% (higher in all 15
-runs each). It is not better than that MLP on any measure: macro-F1 is equal within 0.04, and detection at 1%
-false alarms is lower (centralised 59% against 66% under protocol A, 42% against 54% under protocol B). On
-whole-family sites, FedAvg of the quantum model is unstable: 5 of 15 runs fall to 23–38% detected, the others reach
-53–67%, while the MLP stays at 65% in every run. At the default learning rate (0.01) the quantum model collapsed under protocol B (12%
-detected); the learning rate must be tuned per fold (D11 part 2), and the final numbers use the tuned value.
+| Model | Split | Right family: FedAvg / site alone | Detected at 1% false alarms: FedAvg / site alone |
+|---|---|---|---|
+| MLP | Sites | 0.53 / 0.30 (higher in 15 of 15 runs) | 0.60 / 0.56 (higher in 8, lower in 1) |
+| MLP | Whole-family sites | 0.39 / 0.00 (15 of 15) | 0.56 / 0.50 (higher in 10, lower in 0) |
+| VQC | Sites | 0.56 / 0.33 (15 of 15) | 0.50 / 0.43 (higher in 12, lower in 1) |
+| VQC | Whole-family sites | 0.32 / 0.00 (15 of 15) | 0.28 / 0.32 (higher in 7, lower in 7) |
+
+What a site gains from the federation is mainly the ability to **name** the attack. The gain in **noticing** it is
+small for the MLP (+0.04 to +0.05), and on whole-family sites the VQC shows none. The federation also doesn't reach
+pooled training when sites differ: on whole-family sites, macro-F1 over the whole test block is 0.30 against 0.40
+centralised for the MLP, and 0.25 against 0.38 for the VQC. On IID sites it costs nothing (0.39 against 0.40, and 0.40
+against 0.38).
+
+Under protocol B some types are missing from *every* site. For those types the MLP's gains from FedAvg are small: on
+the sites split, family 0.41 against 0.36 alone and detection 0.63 against 0.59. On whole-family sites the VQC detects
+them clearly less under FedAvg than alone (0.23 against 0.41). Federation passes on what *some* site has seen; it does
+not create knowledge of attack types *no* site has seen.
+
+**The quantum model.** The VQC is not better than the MLP of its size in any way that holds across the settings:
+- Mean macro-F1 under FedAvg differs by less than 0.02 on IID sites and on the sites split. On whole-family sites,
+  the VQC scores lower in 11 of 15 runs under protocol A (mean difference −0.05) and 10 of 15 under B (−0.03).
+- Under protocol A, it names never-held types more often on the sites split (+0.03, higher in 11 of 15 runs) and less often on
+  whole-family sites (−0.07, lower in 10 of 15).
+- **It is unstable on whole-family sites.** The share of all attacks detected at 1% false alarms is 0.44 ± 0.32 under
+  protocol A and 0.26 ± 0.36 under protocol B, against 0.97 ± 0.01 and 0.90 ± 0.24 for the MLP. It falls below 0.5 in 9
+  and 12 of 15 runs.
+
+Learning rates come from E0's tuning (per fold under protocol A, the majority choice under protocol B), which was done
+on centralised training. They were not tuned again for federated training, so part of the VQC's instability could come
+from that choice. The earlier stand-in runs, at a fixed rate of 0.003, showed the same instability but a higher family
+score on whole-family sites (0.49). Inputs and learning rate both changed since, so the cause of that drop is not
+separated here.
 
 ## 2. Threat model
 
@@ -303,13 +325,16 @@ more than it does.
   D8, DATA-4), so a test row often has a twin in training. Twins are always judged on the input features.
   Scores are also reported on test rows with no twin in training, and membership inference draws members and
   non-members from different twin groups.
-- **Stand-in inputs and the validation block in sections 1–4.** Those numbers come from the grid on stand-in features,
-  scored on the validation block with thresholds set on the same rows. Before submission, they are replaced by the
-  final runner's numbers on DATA-6, scored once on the test block with thresholds from validation.
+- **Stand-in inputs and the validation block in sections 3–4.** The attack and defence numbers come from the grid on
+  stand-in features, scored on the validation block with thresholds set on the same rows. Before submission, they are
+  replaced by the same grid on DATA-6, scored once on the test block with thresholds from validation. Section 1 already
+  uses the final runner on DATA-6.
+- **Learning rates tuned without federation.** Section 1 uses the learning rates E0 chose for centralised training.
+  A rate tuned for federated training on non-IID sites could change the results, the VQC's most of all.
 - **No conclusion from one run.** On 30 Nov, a single run suggested that FedAvg's per-round optimizer reset, not
-  federation, cost 0.08 macro-F1 on IID sites. Over the 15 runs of the final grid there is no such gap. Centralised,
-  centralised with the reset, and FedAvg are within 0.025, and FedAvg is above centralised as often as below.
-  - The same arm moves by up to 0.27 between seeds of one fold.
+  federation, cost 0.08 macro-F1 on IID sites. Over 15 runs there is no such gap, on stand-in inputs or on DATA-6:
+  centralised, centralised with the reset, and FedAvg are within 0.03 for both models and both protocols.
+  - On the stand-in grid, the same arm moved by up to 0.27 between seeds of one fold.
   - The same seed differs by up to 0.06 between two machines.
 
   Every number here is a mean over folds and seeds with its spread, and no finding rests on a single run.
@@ -325,8 +350,8 @@ more than it does.
   clients by trust or history, such as Krum or FLTrust, are not.
 - **Privacy is example-level only** (D13), and the privacy results come after Gate 1 (section 6).
 - **No quantum advantage is claimed.** The VQC is compared with classical models of the same size and with random
-  Fourier features. Under federation it names never-held attack types as well as the same-size MLP does, but it
-  detects less at fixed false-alarm rates and is less stable on whole-family sites (section 1). The quantum circuits
+  Fourier features. Under federation it names never-held attack types about as often as the same-size MLP on the
+  sites split and less often on whole-family sites, where it is also unstable and detects far less (section 1). The quantum circuits
   are simulated exactly, with finite shots only as a test of shot noise; no result covers hardware noise.
 
 ---
