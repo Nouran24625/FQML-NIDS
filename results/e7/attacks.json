@@ -6,7 +6,7 @@
    "attack": "read the weights",
    "attacker": "records every byte between site and server",
    "outcome": "SUCCEEDS",
-   "reason": "",
+   "reason": "read the global models and the site's updates",
    "expected": "SUCCEEDS"
   },
   {
@@ -59,6 +59,14 @@
   },
   {
    "settings": "none",
+   "attack": "change an update",
+   "attacker": "flips one bit of each of the site's updates",
+   "outcome": "SUCCEEDS",
+   "reason": "",
+   "expected": "SUCCEEDS"
+  },
+  {
+   "settings": "none",
    "attack": "replay an old round",
    "attacker": "sends round 0's model again as round 2",
    "outcome": "SUCCEEDS",
@@ -69,6 +77,14 @@
    "settings": "none",
    "attack": "drop and renumber",
    "attacker": "drops an update and renumbers the rest",
+   "outcome": "SUCCEEDS",
+   "reason": "",
+   "expected": "SUCCEEDS"
+  },
+  {
+   "settings": "none",
+   "attack": "reflect",
+   "attacker": "sends the server its own models back as the site's updates",
    "outcome": "SUCCEEDS",
    "reason": "",
    "expected": "SUCCEEDS"
@@ -102,7 +118,7 @@
    "attack": "read the weights",
    "attacker": "records every byte between site and server",
    "outcome": "rejected",
-   "reason": "the weights do not appear in the recorded bytes (AES-256-GCM)",
+   "reason": "neither the global models nor the site's updates appear in the recorded bytes (AES-256-GCM)",
    "expected": "rejected"
   },
   {
@@ -155,6 +171,14 @@
   },
   {
    "settings": "classical",
+   "attack": "change an update",
+   "attacker": "flips one bit of each of the site's updates",
+   "outcome": "rejected",
+   "reason": "IntegrityError: authentication failed: message tampered with, or wrong key",
+   "expected": "rejected"
+  },
+  {
+   "settings": "classical",
    "attack": "replay an old round",
    "attacker": "sends round 0's model again as round 2",
    "outcome": "rejected",
@@ -165,6 +189,14 @@
    "settings": "classical",
    "attack": "drop and renumber",
    "attacker": "drops an update and renumbers the rest",
+   "outcome": "rejected",
+   "reason": "IntegrityError: authentication failed: message tampered with, or wrong key",
+   "expected": "rejected"
+  },
+  {
+   "settings": "classical",
+   "attack": "reflect",
+   "attacker": "sends the server its own models back as the site's updates",
    "outcome": "rejected",
    "reason": "IntegrityError: authentication failed: message tampered with, or wrong key",
    "expected": "rejected"
@@ -198,7 +230,7 @@
    "attack": "read the weights",
    "attacker": "records every byte between site and server",
    "outcome": "rejected",
-   "reason": "the weights do not appear in the recorded bytes (AES-256-GCM)",
+   "reason": "neither the global models nor the site's updates appear in the recorded bytes (AES-256-GCM)",
    "expected": "rejected"
   },
   {
@@ -251,6 +283,14 @@
   },
   {
    "settings": "default",
+   "attack": "change an update",
+   "attacker": "flips one bit of each of the site's updates",
+   "outcome": "rejected",
+   "reason": "IntegrityError: authentication failed: message tampered with, or wrong key",
+   "expected": "rejected"
+  },
+  {
+   "settings": "default",
    "attack": "replay an old round",
    "attacker": "sends round 0's model again as round 2",
    "outcome": "rejected",
@@ -261,6 +301,14 @@
    "settings": "default",
    "attack": "drop and renumber",
    "attacker": "drops an update and renumbers the rest",
+   "outcome": "rejected",
+   "reason": "IntegrityError: authentication failed: message tampered with, or wrong key",
+   "expected": "rejected"
+  },
+  {
+   "settings": "default",
+   "attack": "reflect",
+   "attacker": "sends the server its own models back as the site's updates",
    "outcome": "rejected",
    "reason": "IntegrityError: authentication failed: message tampered with, or wrong key",
    "expected": "rejected"
@@ -294,7 +342,7 @@
    "attack": "read the weights",
    "attacker": "records every byte between site and server",
    "outcome": "rejected",
-   "reason": "the weights do not appear in the recorded bytes (AES-256-GCM)",
+   "reason": "neither the global models nor the site's updates appear in the recorded bytes (AES-256-GCM)",
    "expected": "rejected"
   },
   {
@@ -347,6 +395,14 @@
   },
   {
    "settings": "cnsa2",
+   "attack": "change an update",
+   "attacker": "flips one bit of each of the site's updates",
+   "outcome": "rejected",
+   "reason": "IntegrityError: authentication failed: message tampered with, or wrong key",
+   "expected": "rejected"
+  },
+  {
+   "settings": "cnsa2",
    "attack": "replay an old round",
    "attacker": "sends round 0's model again as round 2",
    "outcome": "rejected",
@@ -357,6 +413,14 @@
    "settings": "cnsa2",
    "attack": "drop and renumber",
    "attacker": "drops an update and renumbers the rest",
+   "outcome": "rejected",
+   "reason": "IntegrityError: authentication failed: message tampered with, or wrong key",
+   "expected": "rejected"
+  },
+  {
+   "settings": "cnsa2",
+   "attack": "reflect",
+   "attacker": "sends the server its own models back as the site's updates",
    "outcome": "rejected",
    "reason": "IntegrityError: authentication failed: message tampered with, or wrong key",
    "expected": "rejected"
@@ -388,21 +452,21 @@
  ],
  "unexpected": [],
  "environment": {
-  "machine": "vm",
-  "platform": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
-  "python": "3.13.18",
+  "machine": "b675a4f86339",
+  "platform": "Linux-6.17.10+kali-amd64-x86_64-with-glibc2.41",
+  "python": "3.11.18",
   "packages": {
-   "torch": "2.16.0",
-   "numpy": "2.5.5",
-   "pandas": "3.1.2",
-   "scikit-learn": "1.10.0",
-   "xgboost": "3.5.0",
-   "pyarrow": "27.0.0",
+   "torch": "2.14.1+cpu",
+   "numpy": "2.4.6",
+   "pandas": "3.0.6",
+   "scikit-learn": "1.9.1",
+   "xgboost-cpu": "3.2.0",
+   "pyarrow": "25.0.1",
    "pennylane": "0.45.1"
   },
   "lock_sha256": "b0042d647e98ffd1f0879bc2853a4cebd128b1d22129d0933278b9fcf101cb91",
   "git": {
-   "commit": "5fe821739e3b0ad7a58764ae5b122c817b4e9c42",
+   "commit": "c3ecf1c3594c820036deffe28c4c7ac76245d1bc",
    "dirty": false,
    "changed": []
   },
@@ -410,5 +474,5 @@
   "threads": 1,
   "slurm": {}
  },
- "finished": "2026-12-24T01:11:03+0200"
+ "finished": "2026-12-24T14:41:49+0000"
 }
