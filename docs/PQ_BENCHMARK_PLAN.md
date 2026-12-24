@@ -31,11 +31,12 @@ E7 after Gate 1, and the benchmark of section 3 starts only once Gate 1 is signe
 **Done on 24 Dec (this PR), on synthetic rows, on a cloud VM:**
 1. **The channel carries a real federated run** (`experiments/e7_pq_federated.py`): a server process and 10 site
    processes that train and average over `fqml.pq.link`. In float64 the final weights equal the batched loop's within
-   1.2e-9 for four models, and so do the logits they give (tolerance 1e-7). In float32, all 36 runs with another setting or link end with exactly the
-   weights of the `none` run.
-2. **Cost numbers** for four settings and two variants (`results/e7/E7_tables.md`). The result files name commit
+   2.6e-9 for four models, and the logits they give within 2.7e-9 (tolerance 1e-7). In float32, all 36 runs with
+   another setting or link end with exactly the weights of the `none` run.
+2. **Cost numbers** for four settings and two variants (`results/e7/E7_tables.md`). These 40 result files name commit
    `5fe8217`, a local commit: this PR was uploaded through the web page, so its commits have other hashes. The code that
-   ran is the one uploaded here, except for the wording of the summary and of comments.
+   ran is the one uploaded here, except for the wording of the summary and of comments. The four float64 checks were
+   re-run on a laptop at `c20dc48`, once the check looked at the logits too.
 3. **Attacks on the link** (`experiments/e7_link_attacks.py`, `results/e7/attacks.md`).
 4. **The server no longer waits on a silent client** (`Listener.accept_sites`; before, one connection that said nothing
    held up every site behind it for up to 60 s).
