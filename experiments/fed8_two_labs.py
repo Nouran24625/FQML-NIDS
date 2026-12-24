@@ -19,8 +19,10 @@ rows (each lab calibrates its own alarms). Arms, named from the scored lab's poi
   fedavg, central, central_reset   as in experiments/fed_final.py, with the two labs as clients
   local                            the lab's own model, trained on its rows only
   other                            the other lab's model
-"no_twin" leaves out test rows identical to a row of the SAME lab's training block; twins across the two datasets
-are counted in results/data/ciciomt2024_cross_dataset_twins.md.
+"no_twin" leaves out test rows identical (35 input features) to a row of the training block of a lab the scored model
+was trained on: both labs for fedavg, central and central_reset, the lab itself for local, the other lab for other.
+The 8-class macro-F1 averages the families present in the test block: all 8 on CICIoT2023, 5 on CICIoMT2024. The two
+labs' macro-F1 are not on the same scale and are never compared with each other.
 
 PRELIMINARY until (1) DATA-9 has agreed thresholds and has been run on the real data, showing that the shared features
 mean the same in both datasets, and (2) the site split (protocol S, INTERFACES 2.8.0) is approved. Until then every
@@ -28,11 +30,13 @@ result file says so under "preliminary" and goes to results/fed8_preliminary/; t
 the runs are repeated if either changes the features or the split.
 
 Writes results/fed8_preliminary/runs/<run ID>.json, one file per arm and scored lab; the ID's dataset and protocol are the
-scored lab's: E0-ciciomt2024-mlp_p64-c8.top8.twolabs.fedavg-S-f0-s0.
+scored lab's: E0-ciciomt2024-mlp_p64-c8.top8.twolabs.fedavg-S-f0-s0. A finished file is reused only if it was made with
+the settings asked for now.
 """
 from __future__ import annotations
 
 import argparse
+import os
 import time
 from dataclasses import asdict
 from pathlib import Path
@@ -65,6 +69,44 @@ def run_id(lab: int, model: str, arm: str, seed: int) -> str:
     return make_run_id(e0.EXPERIMENT, dataset, model, f"c8.top8.twolabs.{arm}", protocol, FOLD, seed)
 
 
+def cross_twins(datas, manifests, i: int, cache_dir, log) -> np.ndarray:
+    """Bool per row of lab i's (full) test block: True if an identical row is in the OTHER lab's training block. The
+    same key as e0.twin_mask_of_fold; it can be compared across the labs because both use the same features in the
+    same order (scripts/data/cross_dataset_twins.py)."""
+    j = 1 - i
+    tag = "_".join(f"{datas[n].dataset}_{LABS[n][1]}_{datas[n].tag()}_{e0.fold_tag(manifests[n], FOLD)}" for n in (i, j))
+    path = Path(cache_dir) / f"twins_across_f{FOLD}_{tag}.npy"
+    test = fold_rows(manifests[i], FOLD, "test")
+    if path.is_file():
+        mask = np.load(path)
+        if len(mask) == len(test):
+            return mask
+    train = np.unique(np.asarray(e0.row_keys(datas[j], cache_dir, log)[fold_rows(manifests[j], FOLD, "train")]))
+    mask = np.isin(np.asarray(e0.row_keys(datas[i], cache_dir, log)[test]), train)
+    tmp = path.with_name(f".{path.stem}.{os.getpid()}.tmp.npy")
+    np.save(tmp, mask)
+    os.replace(tmp, path)
+    return mask
+
+
+def _file(identity: dict) -> dict:
+    """Which data file, without where it lies: another clone of the same file is the same data."""
+    return {k: v for k, v in identity.items() if k != "path"}
+
+
+def _check_same_run(stored: dict, asked: dict, path):
+    """The run ID does not name every setting, so a finished file is reused only if it was made with the settings asked
+    for now. SystemExit names each one that differs."""
+    have = {**{k: stored["params"].get(k) for k in ("lr", "rounds", "local_steps", "batch_size")},
+            "data": _file(stored["params"]["data"]),
+            "test_shots": (stored.get("test_shots") or {}).get("shots", 0), "limits": stored.get("limits"),
+            "inputs": stored["inputs"]["source"]}
+    differ = [f"{k} {have[k]} (asked for {v})" for k, v in asked.items() if have[k] != v]
+    if differ:
+        raise SystemExit(f"{path} is finished, but with other settings: {', '.join(differ)}. Use another --out-dir, or "
+                         "--force to replace it")
+
+
 def run(model, seed, *, datas, out_dir, e0_dir, folds_dir=e0.FOLDS_DIR, cache_dir=e0.CACHE_DIR, inputs_mode="data6",
         preprocess_dir=e0.PREPROCESS_DIR, rounds=ROUNDS, local_steps=LOCAL_STEPS, lr=None, test_shots=e0.TEST_SHOTS,
         limits=None, force=False, chunk_rows=e0.CHUNK_ROWS, log=e0.log_to_stdout) -> dict:
@@ -76,9 +118,6 @@ def run(model, seed, *, datas, out_dir, e0_dir, folds_dir=e0.FOLDS_DIR, cache_di
         raise SystemExit(f"datas must be {[name for name, _ in LABS]}")
     limits = limits or e0.Limits()
     paths = {(i, a): Path(out_dir) / "runs" / f"{run_id(i, model, a, seed)}.json" for i in (0, 1) for a in ARMS}
-    if not force and all(is_done(p) for p in paths.values()):
-        log(f"{model} s{seed}: every arm finished, skipped")
-        return {k: read_json(p) for k, p in paths.items()}
     t0 = time.perf_counter()
 
     def stamp(msg):
@@ -90,7 +129,19 @@ def run(model, seed, *, datas, out_dir, e0_dir, folds_dir=e0.FOLDS_DIR, cache_di
     manifests = [load_manifest(Path(folds_dir) / f"{d.dataset}_{p}.json") for d, (_, p) in zip(datas, LABS)]
     inputs, source = e0.load_inputs(datas[0], manifests[0], FOLD, "A", inputs_mode, cache_dir=cache_dir,
                                     preprocess_dir=preprocess_dir, log=stamp)
+    source = f"{source}, applied to both labs, not refitted"
     names = inputs.names("top8")
+    rate, lr_from = learning_rate(model, "A", FOLD, e0_dir, lr)
+    shots = test_shots if model in VQC_LAYOUT else 0
+    stored = {} if force else {key: read_json(p) for key, p in paths.items() if is_done(p)}
+    for (i, a), r in stored.items():
+        _check_same_run(r, {"lr": rate, "rounds": rounds, "local_steps": local_steps, "batch_size": BATCH,
+                            "data": _file(datas[i].identity()), "test_shots": shots,
+                            "limits": asdict(limits) if limits != e0.Limits() else None, "inputs": source},
+                        paths[(i, a)])
+    if len(stored) == len(paths):
+        log(f"{model} s{seed}: every arm finished, skipped")
+        return stored
     cap = min(e0.DEFAULT_ROWS_PER_TYPE, limits.rows_per_type or e0.DEFAULT_ROWS_PER_TYPE)
     Xs, ys = [], []
     for d, m in zip(datas, manifests):
@@ -102,7 +153,6 @@ def run(model, seed, *, datas, out_dir, e0_dir, folds_dir=e0.FOLDS_DIR, cache_di
     n0 = len(ys[0])
     parts, pooled = [np.arange(n0), np.arange(n0, len(y_np))], [np.arange(len(y_np))]
     w = sqrt_class_weights(y_np, k).float()
-    rate, lr_from = learning_rate(model, "A", FOLD, e0_dir, lr)
     stamp(f"{model}: {len(ys[0]):,} + {len(ys[1]):,} training rows, inputs {source}, lr {rate:g} ({lr_from})")
 
     def net():
@@ -132,7 +182,6 @@ def run(model, seed, *, datas, out_dir, e0_dir, folds_dir=e0.FOLDS_DIR, cache_di
     seconds["central_reset"] = round(time.perf_counter() - t, 1)
     stamp(f"trained: {seconds}")
 
-    shots = test_shots if model in VQC_LAYOUT else 0
     env, done = environment(device="cpu", threads=torch.get_num_threads()), {}
     for i, (d, m) in enumerate(zip(datas, manifests)):
         protocol = LABS[i][1]
@@ -141,12 +190,16 @@ def run(model, seed, *, datas, out_dir, e0_dir, folds_dir=e0.FOLDS_DIR, cache_di
         if limits.eval_per_type:
             val_rows = cap_per_label(val_rows, d.family_ranges, limits.eval_per_type)
             test_rows = cap_per_label(test_rows, d.family_ranges, limits.eval_per_type)
-        twins = e0.twin_mask_of_fold(d, m, FOLD, protocol, cache_dir, log=stamp)[np.searchsorted(test_full, test_rows)]
+        at = np.searchsorted(test_full, test_rows)
+        own_twins = e0.twin_mask_of_fold(d, m, FOLD, protocol, cache_dir, log=stamp)[at]
+        other_twins = cross_twins(datas, manifests, i, cache_dir, stamp)[at]
+        twins = {"local": own_twins, "other": other_twins}
+        twins = {a: twins.get(a, own_twins | other_twins) for a in ARMS}
         arm_model = {"fedavg": "fedavg", "central": "central", "central_reset": "central_reset", "local": f"lab{i}",
                      "other": f"lab{1 - i}"}
         t = time.perf_counter()
         scored = test_metrics([trained[arm_model[a]] for a in ARMS], d, m, FOLD, protocol, inputs, val_rows, test_rows,
-                              test_full, twins, families, [], shots, seed, chunk_rows, stamp)
+                              test_full, [twins[a] for a in ARMS], families, [], shots, seed, chunk_rows, stamp)
         for arm, s in zip(ARMS, scored):
             rid = run_id(i, model, arm, seed)
             own = arm in ("local", "other")
@@ -165,10 +218,10 @@ def run(model, seed, *, datas, out_dir, e0_dir, folds_dir=e0.FOLDS_DIR, cache_di
                            "partition": "twolabs" if arm == "fedavg" else None,
                            "optimizer": "Adam, a fresh one every round" if arm in ("fedavg", "central_reset")
                            else "Adam, one for the whole run"},
-                "inputs": {"source": f"{source}, applied to both labs, not refitted", "feature_set": "top8",
+                "inputs": {"source": source, "feature_set": "top8",
                            "names": names, "exclude": list(e0.EXCLUDE)},
                 "rows": {"train_per_lab": [int(len(v)) for v in ys], "val": int(len(val_rows)),
-                         "test": int(len(test_rows)), "test_twin_share": float(twins.mean()),
+                         "test": int(len(test_rows)), "test_twin_share": float(twins[arm].mean()),
                          "types_outside_families": sorted(set(d.label_ranges) - set(d.family_ranges))},
                 "equivalence": eq, "limits": asdict(limits) if limits != e0.Limits() else None, "unseen_types": [],
                 "seconds": {"train": seconds[arm_model[arm]], "score_all_arms": round(time.perf_counter() - t, 1)},

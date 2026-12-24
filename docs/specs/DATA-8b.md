@@ -201,7 +201,9 @@ Big types get the full 100 either way. **Decided (Nouran, 6 Dec): protocol A's c
 CIC split). Proposal: protocol `S` (site), file `ciciomt2024_S.json`. Run-ID parts may not contain `-`.
 **Decided (Kareem, review of #87): `S`.** INTERFACES §1.2 and §5 add `S` (fold 0 only, as for R);
 `fqml/utils/run_id.py` gains `"S"` in the DATA-8b code PR. The E0 runner and `experiments/fed_final.py`
-learn `S` with FED-8 (Kareem), not in this PR.
+learn `S` with FED-8 (Kareem), not in this PR. **Changed 24 Dec (Kareem, reviews of #113):** only
+`experiments/fed8_two_labs.py` takes `S`; its `local` arm is CICIoMT2024 alone, with the same inputs and learning rate
+as the other arms.
 
 `check_manifest` must pass for both files (with the protocol C rule from Q2).
 

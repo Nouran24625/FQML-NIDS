@@ -1,4 +1,4 @@
-"""FED-8: CICIoMT2024's one-fold site split (protocol S), the E0 runner on it, and the two-lab runner."""
+"""FED-8: CICIoMT2024's one-fold site split (protocol S) and the two-lab runner."""
 import importlib.util
 import json
 from pathlib import Path
@@ -8,7 +8,7 @@ import pytest
 
 from fqml.data.folds import build_site_split, check_manifest, fold_rows, load_manifest, save_manifest
 from fqml.exp import e0
-from fqml.exp.results import read_json
+from fqml.exp.results import flatten, read_json
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -86,41 +86,14 @@ def labs(tmp_path_factory):
             "data": e0.Data.load("ciciomt2024", path, tmp / "mt.json")}
 
 
-def test_setting_and_preprocessing_leave_mqtt_out(labs):
-    s = e0.Setting("vqc", protocol="S", dataset="ciciomt2024")
-    assert s.run_id(0, 1) == "E0-ciciomt2024-vqc-c8.top8-S-f0-s1" and s.scored == e0.Setting("vqc")
-    for bad in (dict(protocol="S"), dict(protocol="S", dataset="ciciomt2024", layers=2)):
-        with pytest.raises(ValueError):
-            e0.Setting("vqc", **bad)
-    from fqml.data.preprocess import fit_fold, fitting_rows
-    a, b = labs["data"].label_ranges["MQTT-Malformed_Data"]
-    rows = fitting_rows(labs["manifest"], 0, labs["report"])
+def test_mqtt_is_outside_the_families_and_the_e0_runner_refuses_s(labs):
+    d = labs["data"]
+    assert set(d.label_ranges) - set(d.family_ranges) == {"MQTT-Malformed_Data"}
+    a, b = d.label_ranges["MQTT-Malformed_Data"]
+    rows = d.family_rows(fold_rows(labs["manifest"], 0, "train"))
     assert len(rows) and not ((rows >= a) & (rows < b)).any()
-    pre = fit_fold(labs["path"], labs["report"], labs["manifest"], 0, max_abs_rho=1.1)
-    assert pre.protocol == "S" and set(pre.fit_rows) == {"Benign", "DDoS", "DoS", "Recon", "Spoofing"}
-
-
-def test_e0_runner_under_protocol_s(labs):
-    from fqml.data.preprocess import fit_fold, settings_path
-    from test_e0_runner import QUICK
-    pre = fit_fold(labs["path"], labs["report"], labs["manifest"], 0, max_abs_rho=1.1)
-    pre.to_json(settings_path("ciciomt2024", "S", 0, labs["tmp"] / "pre_s"))
-    out = labs["tmp"] / "e0"
-    kw = dict(out_dir=out, folds_dir=labs["world"]["folds"], models_dir=out / "models", cache_dir=labs["tmp"] / "c",
-              inputs_mode="data6", limits=QUICK, test_shots=0, chunk_rows=500, log=lambda m: None)
-    s = e0.Setting("mlp_p64", protocol="S", dataset="ciciomt2024")
-    with pytest.raises(SystemExit, match="protocol A tuning"):                      # no new tuning on the second lab
-        e0.run(s, 0, 0, data=labs["data"], preprocess_dir=labs["tmp"] / "pre_s", **kw)
-    for k in range(5):
-        p = e0.tuning_path(out, s.scored, k)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps({"chosen": 0, "trials": [{"id": 0, "val_c8_macro_f1": 0.5, "settings": {"lr": 0.01}}]}))
-    r = e0.run(s, 0, 0, data=labs["data"], preprocess_dir=labs["tmp"] / "pre_s", **kw)
-    assert r["status"] == "done" and r["run_id"] == "E0-ciciomt2024-mlp_p64-c8.top8-S-f0-s0"
-    assert r["rows"]["types_outside_families"] == ["MQTT-Malformed_Data"]
-    assert r["test"]["rows"] == r["rows"]["test"] == 5 * 40
-    assert "MQTT-Malformed_Data" not in r["test"]["per_type"]["types"]
-    assert set(r["rows"]["families_absent_from_training"]) == {"Web", "BruteForce", "Mirai"}
+    with pytest.raises(ValueError, match="protocol"):           # CICIoMT2024 alone is the two-lab run's `local` arm
+        e0.Setting("vqc", protocol="S", dataset="ciciomt2024")
 
 
 def test_two_labs(labs):
@@ -142,7 +115,34 @@ def test_two_labs(labs):
     # each lab calibrates its own alarms: the same model has two sets of thresholds
     assert res[(0, "fedavg")]["thresholds"] != fed["thresholds"]
     assert f8.run("mlp_p64", 0, **kw)[(1, "fedavg")]["finished"] == fed["finished"]
+    for other in ({"rounds": 3}, {"local_steps": 4}, {"lr": 0.5}):          # same run ID, other settings: never reused
+        with pytest.raises(SystemExit, match=f"other settings: {next(iter(other))} "):
+            f8.run("mlp_p64", 0, **{**kw, **other})
+    row = flatten(res[(1, "other")])                                        # a preliminary run says so in the log
+    assert "DATA-9" in row["preliminary"] and row["trained_on"] == "ciciot2023"
+    assert flatten(fed)["trained_on"] == "ciciot2023+ciciomt2024"
     assert read_json(out / "runs" / f"{fed['run_id']}.json")["status"] == "done"
+
+
+def test_no_twin_follows_the_rows_each_model_was_trained_on(labs, monkeypatch):
+    """The first test row of lab 1 gets a twin in lab 0's training block, the second one in its own."""
+    from experiments import fed8_two_labs as f8
+    datas = [labs["world"]["data"], labs["data"]]
+    folds = [load_manifest(labs["world"]["folds"] / f"{d.dataset}_{p}.json") for d, (_, p) in zip(datas, f8.LABS)]
+    keys = {d.dataset: np.arange(d.n_rows, dtype=np.uint64) + 10**6 * i for i, d in enumerate(datas)}
+    test = datas[1].family_rows(fold_rows(folds[1], 0, "test"))
+    keys["ciciomt2024"][test[0]] = keys["ciciot2023"][fold_rows(folds[0], 0, "train")[0]]
+    keys["ciciomt2024"][test[1]] = keys["ciciomt2024"][datas[1].family_rows(fold_rows(folds[1], 0, "train"))[0]]
+    (labs["tmp"] / "c_twins").mkdir()
+    monkeypatch.setattr(e0, "row_keys", lambda d, *a, **k: keys[d.dataset])
+    res = f8.run("mlp_p64", 0, datas=datas, out_dir=labs["tmp"] / "fed8_twins", e0_dir=labs["tmp"] / "none",
+                 folds_dir=labs["world"]["folds"], cache_dir=labs["tmp"] / "c_twins", preprocess_dir=labs["pre"],
+                 rounds=1, local_steps=1, chunk_rows=500, log=lambda m: None)
+    twins = {a: round(res[(1, a)]["rows"]["test_twin_share"] * len(test)) for a in f8.ARMS}
+    assert twins == {"fedavg": 2, "central": 2, "central_reset": 2, "local": 1, "other": 1}
+    left = {a: res[(1, a)]["test"]["no_twin"]["rows"] for a in f8.ARMS}
+    assert left == {a: len(test) - n for a, n in twins.items()}
+    assert all(res[(0, a)]["rows"]["test_twin_share"] == 0 for a in f8.ARMS)     # none was planted in lab 0's test
 
 
 def test_twin_counts():

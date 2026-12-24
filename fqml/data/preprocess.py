@@ -43,9 +43,7 @@ NEVER_INPUTS = ("row_id", "file", "file_seq", "row_index", "dup_group", "conflic
 OUT_DIR = ROOT / "results/preprocess"
 FOLDS_DIR = ROOT / "data/folds"
 DATASETS = {"ciciot2023": {"data": ROOT / "data/interim/ciciot2023_v1/ciciot2023_clean_v1.parquet",
-                           "report": ROOT / "results/data_reports/ciciot2023_clean_v1.json"},
-            "ciciomt2024": {"data": ROOT / "data/interim/ciciomt2024_v1/ciciomt2024_clean_v1.parquet",
-                            "report": ROOT / "results/data_reports/ciciomt2024_clean_v1.json"}}   # FED-8, protocol S
+                           "report": ROOT / "results/data_reports/ciciot2023_clean_v1.json"}}
 PI32 = np.float32(np.pi)
 
 
@@ -220,17 +218,11 @@ def git_commit() -> str:
 
 # ---- one fold from the cleaned file and its manifest ---------------------------------------------------------
 def fitting_rows(manifest: dict, fold: int, report: dict, per_type: int = FIT_PER_TYPE) -> np.ndarray:
-    """The fold's fitting sample: at most `per_type` TRAINING rows per native attack type, spread over time. Types
-    outside the eight families (y < 0: CICIoMT2024's MQTT) are left out: they have no class to fit on."""
+    """The fold's fitting sample: at most `per_type` TRAINING rows per native attack type, spread over time."""
     from fqml.data.clean_ciciot2023_v1 import label_ranges
     from fqml.data.folds import fold_rows
     from fqml.data.rows import cap_per_label
-    rows, ranges = fold_rows(manifest, fold, "train"), label_ranges(report)
-    outside = [lab for lab in ranges if report["per_label"][lab].get("y", 0) < 0]
-    for lab in outside:
-        a, b = ranges.pop(lab)
-        rows = rows[(rows < a) | (rows >= b)]
-    return cap_per_label(rows, ranges, per_type)
+    return cap_per_label(fold_rows(manifest, fold, "train"), label_ranges(report), per_type)
 
 
 def fit_fold(data_path, report: dict, manifest: dict, fold: int, *, exclude=DEFAULT_EXCLUDE,
@@ -252,7 +244,7 @@ def main(argv=None):
     from fqml.data.folds import load_manifest
     ap = argparse.ArgumentParser(description="DATA-6: fit and save the per-fold preprocessing settings.")
     ap.add_argument("--dataset", default="ciciot2023", choices=sorted(DATASETS))
-    ap.add_argument("--protocol", required=True, choices=["A", "B", "S"])
+    ap.add_argument("--protocol", required=True, choices=["A", "B"])
     ap.add_argument("--fold", type=int, default=None, help="one fold (default: every fold of the manifest)")
     ap.add_argument("--exclude", default=",".join(DEFAULT_EXCLUDE), help="comma-separated features to leave out")
     ap.add_argument("--data", default=None, help="cleaned parquet (default: the dataset's v1 file)")

@@ -20,7 +20,7 @@ What one run does, in order (PREREG_E0, D11 parts 1 and 2, EVAL-1):
                             scored on the FULL validation block (8-class macro-F1); the best one is kept and
                             written to <out>/tuning/<setting>-f<fold>.json. Its trained model IS the seed-0 model.
        seeds 1, 2           the setting chosen in that fold's tuning file (run seed 0 first).
-       protocol B and S     no tuning: the setting chosen most often over the five protocol A folds (ties: best
+       protocol B           no tuning: the setting chosen most often over the five protocol A folds (ties: best
                             mean validation score, then the lower trial id).
        side checks          VQC depth (--layers 2 or 4), the N = 20,000 check and the shot-trained subset
                             (--train-shots 1024) use the tuned setting of the main variant (protocol A only).
@@ -112,14 +112,12 @@ class Setting:
                              "8-class predictions")
         if self.features not in ("top8", "all"):
             raise ValueError(f"features must be top8 or all, got {self.features!r}")
-        if self.protocol not in ("A", "B", "C", "S"):
-            raise ValueError(f"protocol {self.protocol!r}: the runner does A, B, C and S (the random-split reference "
+        if self.protocol not in ("A", "B", "C"):
+            raise ValueError(f"protocol {self.protocol!r}: the runner does A, B and C (the random-split reference "
                              "R is not built yet)")
-        if (self.protocol in ("C", "S")) != (self.dataset != TRAIN_DATASET):
-            raise ValueError(f"protocol C scores {TRAIN_DATASET} models on another dataset (DATA-8b), protocol S trains "
-                             f"and tests on that dataset (FED-8); A and B run on {TRAIN_DATASET}")
-        if self.protocol == "S" and self.extra_exclude:
-            raise ValueError("protocol S runs the main settings only (no exclude set)")
+        if (self.protocol == "C") != (self.dataset != TRAIN_DATASET):
+            raise ValueError(f"protocol C scores {TRAIN_DATASET} models on another dataset (DATA-8b); "
+                             f"A and B run on {TRAIN_DATASET}")
         if self.protocol == "C" and (self.extra_exclude or self.is_side_check):
             raise ValueError("protocol C scores the main protocol A settings only (no side check, no exclude set)")
         if not (is_torch(self.model) or self.model in TREE_MODELS) or self.model == "logreg":
@@ -183,8 +181,7 @@ class Setting:
 
     @property
     def scored(self) -> "Setting":
-        """The protocol A setting on CICIoT2023: protocol C scores its saved models (DATA-8b, spec section 7.1),
-        protocol S reuses its tuning (FED-8)."""
+        """Protocol C: the protocol A setting whose saved models it scores (DATA-8b, spec section 7.1)."""
         return replace(self, protocol="A", dataset=TRAIN_DATASET)
 
     @property
@@ -464,7 +461,7 @@ def load_inputs(data: Data, manifest: dict, fold: int, protocol: str, mode: str,
     path = Path(cache_dir) / f"standin_{data.dataset}_{protocol}_f{fold}_{data.tag()}_{fold_tag(manifest, fold)}.json"
     if path.is_file():
         return StandIn.from_json(read_json(path)), "stand-in (DATA-6 pending)"
-    rows = cap_per_label(data.family_rows(fold_rows(manifest, fold, "train")), data.family_ranges, FIT_PER_TYPE)
+    rows = cap_per_label(fold_rows(manifest, fold, "train"), data.label_ranges, FIT_PER_TYPE)
     log(f"  stand-in inputs: fitting on {len(rows):,} training rows")
     df = data.read(rows, ["y", *data.input_features])
     pre = StandIn.fit(df, df["y"].to_numpy(np.int64), data.input_features,
@@ -713,8 +710,6 @@ def plan_settings(setting: Setting, fold: int, seed: int, out_dir: Path, *, forc
     if setting.protocol == "B":
         # a sensitivity run (--exclude) reuses the main protocol A tuning: no new tuning (PREREG_E0 section 7)
         return majority_choice(out_dir, setting.without_exclude)
-    if setting.protocol == "S":                 # FED-8: both labs use the settings tuned on CICIoT2023, no new tuning
-        return majority_choice(out_dir, setting.scored)
     if setting.is_side_check:
         path = tuning_path(out_dir, setting.base, fold)
         if not path.is_file():
@@ -763,15 +758,14 @@ def run(setting: Setting, fold: int, seed: int, *, data: Data, out_dir: Path, fo
     manifest = load_manifest(Path(folds_dir) / f"{setting.dataset}_{setting.protocol}.json")
     if not 0 <= fold < manifest["n_folds"]:
         raise SystemExit(f"fold {fold}: the protocol {setting.protocol} manifest has {manifest['n_folds']} folds")
-    # rows of attack types outside the eight families (protocol S: CICIoMT2024's MQTT) are neither trained nor scored
-    families, ranges, k = data.families, data.family_ranges, len(data.families)
-    pool = data.family_rows(fold_rows(manifest, fold, "train"))
-    val_rows = data.family_rows(fold_rows(manifest, fold, "val"))
+    families, ranges, k = data.families, data.label_ranges, len(data.families)
+    pool = fold_rows(manifest, fold, "train")
+    val_rows = fold_rows(manifest, fold, "val")
     test_rows_full = fold_rows(manifest, fold, "test")
-    test_rows = data.family_rows(test_rows_full)
+    test_rows = test_rows_full
     if limits.eval_per_type:
         val_rows = cap_per_label(val_rows, ranges, limits.eval_per_type)
-        test_rows = cap_per_label(test_rows, ranges, limits.eval_per_type)
+        test_rows = cap_per_label(test_rows_full, ranges, limits.eval_per_type)
     unseen_types = list(manifest["folds"][fold].get("test_types") or []) if setting.protocol == "B" else []
     plan = plan_settings(setting, fold, seed, out_dir, force=force)      # fails fast if a tuning file is missing
 
@@ -799,7 +793,7 @@ def run(setting: Setting, fold: int, seed: int, *, data: Data, out_dir: Path, fo
           f"({n_cap:,} per type at most), early-stopping sample {len(y_es):,}, validation {len(val_rows):,}, "
           f"test {len(test_rows):,}" + (f"; families absent from training: {absent}" if absent else ""))
 
-    common = dict(seed=seed, families=families, allow_absent=setting.protocol in ("B", "S"), limits=limits,
+    common = dict(seed=seed, families=families, allow_absent=setting.protocol == "B", limits=limits,
                   max_seconds=max_seconds)
 
     # settings: tune (seed 0, protocol A) or take them from a tuning file
@@ -862,7 +856,7 @@ def run(setting: Setting, fold: int, seed: int, *, data: Data, out_dir: Path, fo
     # the test block, once
     t = time.perf_counter()
     twins_full = twin_mask_of_fold(data, manifest, fold, setting.protocol, cache_dir, log=stamp)
-    twins = twins_full[np.searchsorted(test_rows_full, test_rows)]
+    twins = twins_full[np.searchsorted(test_rows_full, test_rows)] if limits.eval_per_type else twins_full
     test = score_rows([model], data, test_rows, inputs, setting.features, keep_rows=True, chunk_rows=chunk_rows,
                       log=stamp, label="test")
     metrics = evaluate(test.y, test.p[0], test.score[0], families=families, row_ids=test.row_ids,
@@ -870,7 +864,7 @@ def run(setting: Setting, fold: int, seed: int, *, data: Data, out_dir: Path, fo
                        # the twin mask is precomputed over the 35 input features (PREREG_E0 section 2):
                        # group 1 = "has a twin in training", so evaluate's no_twin subset is exactly ~twins
                        train_dup_groups=np.ones(1, np.int8), dup_group=twins.astype(np.int8),
-                       conflict=test.conflict, unseen_types=unseen_types, w=test.w, dataset=TRAIN_DATASET)
+                       conflict=test.conflict, unseen_types=unseen_types, w=test.w, dataset=data.dataset)
     secs["test"] = round(time.perf_counter() - t, 1)
     stamp(f"test: 8-class macro-F1 {metrics['all']['c8']['macro_f1']:.4f}, c7m "
           f"{metrics['all']['c7m']['macro_f1']:.4f}, attack recall at 1% FPR "
@@ -891,7 +885,7 @@ def run(setting: Setting, fold: int, seed: int, *, data: Data, out_dir: Path, fo
         shot_metrics = evaluate(ts.y, ts.p[0], ts.score[0], families=families, row_ids=test.row_ids,
                                 label_ranges=ranges, thresholds=st, train_dup_groups=np.ones(1, np.int8),
                                 dup_group=twins.astype(np.int8), conflict=test.conflict, unseen_types=unseen_types,
-                                w=ts.w, dataset=TRAIN_DATASET)
+                                w=ts.w, dataset=data.dataset)
         model.set_shots(None, 0)
         shot_block = {"shots": shots, "shot_seed": SHOT_SEED + seed,
                       "thresholds_from": "validation benign rows scored with the same shots",
@@ -922,7 +916,6 @@ def run(setting: Setting, fold: int, seed: int, *, data: Data, out_dir: Path, fo
         "rows": {"train_pool": int(len(pool)), "train": int(len(train_ids)), "train_per_family":
                  {families[i]: int(counts[i]) for i in range(k)}, "families_absent_from_training": absent,
                  "early_stopping_val": int(len(es_ids)), "val": int(len(val_rows)), "test": int(len(test_rows)),
-                 "types_outside_families": sorted(set(data.label_ranges) - set(ranges)),
                  "test_twin_share": float(twins.mean()) if len(twins) else math.nan},
         "limits": asdict(limits) if limits != Limits() else None,
         "tuning": tuning,
@@ -1164,9 +1157,8 @@ def main(argv=None):
                                                    "rff, lr, rf, xgb")
     ap.add_argument("--features", default="top8", choices=("top8", "all"))
     ap.add_argument("--task", default="c8", choices=("c8",), help="only 8-class models are trained (D11 part 2)")
-    ap.add_argument("--protocol", default="A", choices=("A", "B", "C", "S"),
-                    help="C: score the saved protocol A model of this fold and seed on --dataset ciciomt2024; "
-                         "S: train and test on ciciomt2024's site split (FED-8, fold 0)")
+    ap.add_argument("--protocol", default="A", choices=("A", "B", "C"),
+                    help="C: score the saved protocol A model of this fold and seed on --dataset ciciomt2024")
     ap.add_argument("--fold", type=int, required=True)
     ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--rows-per-type", "--size", dest="rows_per_type", type=int, default=DEFAULT_ROWS_PER_TYPE,
@@ -1196,8 +1188,8 @@ def main(argv=None):
 
     if a.exclude and a.exclude not in EXCLUDE_SETS:
         raise SystemExit(f"unknown exclude set; allowed: {', '.join(EXCLUDE_SETS)}")
-    if a.protocol in ("C", "S") and a.dataset == TRAIN_DATASET:
-        a.dataset = "ciciomt2024"                          # protocols C and S test on the independent dataset
+    if a.protocol == "C" and a.dataset == TRAIN_DATASET:
+        a.dataset = "ciciomt2024"                          # protocol C tests on the independent dataset
     try:
         setting = Setting(a.model, a.features, a.protocol, a.task, a.rows_per_type, a.layers, a.train_shots,
                           a.dataset, a.exclude)
