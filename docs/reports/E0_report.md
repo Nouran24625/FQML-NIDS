@@ -127,8 +127,8 @@ file each; every table is generated from those files by script.
 
 | Date | Change | Status |
 |---|---|---|
-| 1 Dec 2026 | The t-test's training-size term is the fold's training block, not the training sample (r ≈ 1/3, not ≈ 62); with the sample the test could never declare a result with five folds | {{approved, merged with #59 / pending}} |
-| 3 Dec 2026 | Protocol B sensitivity check: the six core models without `Tot sum` and `Rate` (section 7) | {{approved by all four / not approved}} |
+| 1 Dec 2026 | The t-test's training-size term is the fold's training block, not the training sample (r ≈ 1/3, not ≈ 62); with the sample the test could never declare a result with five folds | approved, merged with #59 |
+| 3 Dec 2026 | Protocol B sensitivity check: the six core models without `Tot sum` and `Rate` (section 7) | approved by all four in #81 |
 | 3 Dec 2026 | Protocol C runs only if CICIoMT2024 is ready by 11 Dec; otherwise it moves to Phase 2 | superseded: the date passed; see the 14 and 19 Dec rows |
 | 14 Dec 2026 | Protocol C cut-off moved to Wed 16 Dec 12:00 | superseded: the date passed with #101 open |
 | 19 Dec 2026 | **Amendment made after protocol C scoring began:** cut-off Wed 23 Dec 2026, 12:00 Cairo time (UTC+2); C is in the report if #101 is merged and all 90 C runs are finished, whatever the scores; the "C-features" fallback is not used and DATA-9 is deferred | recorded: approved by Kareem, Sheghaf and Ganna on #102 (author Nouran), merged 22 Dec |
@@ -154,7 +154,9 @@ protocol C) waits for a protocol C table in the table script.
 | – | `vqc_lin` vs `mlp_p120` (extra) | 8-class | −0.0074 [−0.0317, 0.0168] | 0.4414 (unadjusted) | – | 0.0409 [−0.0526, 0.1343] | {{t1 C}} |
 | – | `vqc_lin` vs `mlp_p120` (extra) | 7-class | −0.0046 [−0.0271, 0.0179] | 0.5987 (unadjusted) | – | 0.0368 [−0.0772, 0.1508] | {{t1 C}} |
 
-Variance term r = n_test / n_train = 0.3334 under A and 0.3977 under B (PREREG_E0 §3, rule 2).
+Variance term r = n_test / n_train = 0.3334 under A and 0.3977 under B (PREREG_E0 §3, rule 2). Under C, n_train
+is the training block of the scored protocol A run and n_test counts the CICIoMT2024 test rows of the five shared
+families only, not MQTT (PREREG_E0 §7, row of 24 Dec, made after protocol C scoring began).
 
 Figure: `c2_comparisons.png` (mean difference with 95% and Bonferroni 99.17% intervals, protocol A).
 
@@ -228,7 +230,7 @@ At the CICIoT2023 0.1% threshold (PREREG_E0 §2), recall and the false-alarm rat
 Family classification does not carry over to the second campaign: 8-class macro-F1 falls from 0.43–0.50 under A
 to 0.04–0.14 for every model. The CICIoT2023 thresholds do not carry over either: the threshold set for 1% false
 alarms on CICIoT2023 validation traffic gives 9–53% false alarms on CICIoMT2024 benign traffic, with a spread over
-folds as large as the mean, so the recall in Table 1b is not recall at 1% FPR and is read only beside the
+folds from about 0.7 to 1.7 times the mean, so the recall in Table 1b is not recall at 1% FPR and is read only beside the
 false-alarm rate it costs: the three models that catch the most attacks also raise the most false alarms
 (`vqc_noent` 0.834 at 39.77%, `mlp_p120` 0.724 at 29.36%, RFF 0.691 at 52.74%). ROC-AUC,
 which needs no threshold, falls from 0.987–0.994 under A to 0.53–0.84. The models also rank differently on the two
@@ -401,7 +403,8 @@ rows yet, so every protocol C score is on all test rows. {{Cross-dataset twin sh
   scored about 0.02 lower and kept the same order, `mlp_p64` slightly ahead at both sizes (section 3). Seven attack types have fewer than
   5,000 training records in every fold (701–3,416), so their per-type detection rests on fewer examples.
 - **Thresholds are set on validation.** The false-alarm rate reached on test differs from the 1% target: under
-  protocol A its mean over folds is 0.91–1.15% for every model and setting (sd over folds up to 0.67 points), and
+  protocol A its mean over folds is 0.91–1.15% for every main setting (sd over folds up to 0.67 points; the side
+  checks reach 0.82% for `vqc` with 4 layers and 1.54 ± 1.34% for `vqc` with 2 layers), and
   under B 0.88–1.12% for the core models, so recall at 1% FPR is comparable across models under A and B. Per run,
   the achieved rates are in `results/results_log.csv` (columns `all_fpr_reached_fpr_1pct` and
   `all_fpr_reached_fpr_0.1pct`). Under C the same thresholds miss badly (section 2).
