@@ -27,7 +27,8 @@ detected at 1% false alarms, FedAvg against the site alone.
 - **Changed:** on whole-family sites the VQC now names never-held types less often than the MLP (0.32 against 0.39,
   lower in 10 of 15 runs); the stand-in grid had 0.49 against 0.37. The inputs and the VQC's learning rate both
   changed, so the cause is not separated.
-- **Still on stand-in inputs:** the attack and defence grid (FED-2, FED-6).
+- **Attack and defence grid (FED-2, FED-6):** both MLPs are done on DATA-6 (24 Dec, internal until the Gate 1 sign-off;
+  `results/FED_FIRST_PASS.md` §0f). The stand-in numbers below are superseded there; the VQC is still running.
 
 **Status changes to section 2:** D12 is accepted (#81). For FED-8, the DATA-8b cleaner (#101) and the DATA-9 script
 (#105) are merged; the FED-8 site manifest is built and goes to `main` in its own PR; DATA-9 has no agreed thresholds.

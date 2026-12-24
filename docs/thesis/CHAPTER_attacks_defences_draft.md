@@ -6,10 +6,10 @@ PQ-1 (#61).
 - **Background and method text** is meant to stay.
 - **Section 1's numbers** come from the final runner on DATA-6 inputs, test block, 5 folds × 3 seeds
   (*[finals, DATA-6]*; `results/fed_final/summary/`, `results/FED_FIRST_PASS.md` §0e; 22 Dec 2026).
-- **Sections 3–4's numbers** come from the attack grid over 5 folds and 3 seeds (validation block; stand-in features,
-  `Number` excluded; `results/FED_FIRST_PASS.md` §0 and §0c, `results/fedgrid_25nov/`). They are marked
-  *[grid, stand-in]* and are replaced by the same grid on DATA-6 inputs, scored on the test block, before submission.
-  A few numbers that exist only for fold 0 are marked *[fold 0]*.
+- **Sections 3–4's numbers** come from the attack grid on DATA-6 inputs, scored once on the test block, 5 folds × 3
+  seeds, for the two MLPs of 3,000 and 59 parameters (*[attack grid, DATA-6]*; `results/fed_attacks/summary/`,
+  `results/FED_FIRST_PASS.md` §0f; 24 Dec 2026). The grid ran before the Gate 1 sign-off, so its numbers are internal
+  until then. The VQC is still running and is added when it finishes.
 - Section 5's numbers are final for D12's purpose: DATA-6 inputs, 5 folds × 3 seeds, protocols A and B,
   validation block (*[D12]*, #75). Section 6 is method only; its results come after Gate 1 (PREREG_MIA). Numbers
   from PR #68 (merged 10 Dec) are marked *[PRIV-3, #68]*.
@@ -124,10 +124,18 @@ among sites that hold the target family). They behave identically in every round
 clients are malicious, and the class weights are computed from the clean label counts, so the attacker cannot
 shift them.
 
-*[grid, stand-in]* Class suppression of Web under FedAvg cuts Web recall from 0.51 to 0.12 on IID sites and from
-0.44 to 0.07 on the sites split (15 runs each), while macro-F1 moves by only a few hundredths. The attack is nearly
-invisible in the headline number. This is why every result in this chapter is reported per family, never as
-macro-F1 alone.
+*[attack grid, DATA-6]* Class suppression of Web under FedAvg cuts the 3,000-parameter MLP's Web recall from 0.54 to
+0.20 on IID sites and from 0.36 to 0.06 on the sites split, in 15 of 15 runs each. The 59-parameter MLP falls from 0.35
+to 0.22 (12 of 15 runs) and from 0.19 to 0.01 (10 of 15). The mean macro-F1 of these four settings moves by about
+0.02 at most, and the larger model's attack recall at 1% false alarms does not change (0.98). The attack is nearly
+invisible in the headline numbers. This is why every result in this chapter is reported per family, never as macro-F1 alone.
+
+A frequent family is safer, but not safe. Suppressing Mirai does almost nothing on IID sites (0.99 to 0.98 for the
+larger model). On whole-family sites, where few sites hold it, the larger model's Mirai recall falls from 0.99 to 0.66:
+it is lost in 5 of 15 runs and untouched in the other 10.
+
+Label flipping is the visible attack: under FedAvg the larger model's macro-F1 falls from 0.49 to 0.38 on IID sites
+(lower in 14 of 15 runs).
 
 ## 4. Robust aggregation and its cost on non-IID sites
 
@@ -146,34 +154,38 @@ discard what only that site knows. A defence is therefore judged by two numbers,
 1. what it **costs with no attacker** (the zero-attacker control);
 2. what it **saves under attack**.
 
-*[grid, stand-in]* With no attacker, median and trimmed mean cost nothing on IID sites (lower than FedAvg in 0 of 30
-runs). On whole-family sites, median scores below FedAvg in 21 of 30 runs (mean −0.06 macro-F1 for the 59-parameter
-MLP, −0.03 for the 3,000-parameter one), and which family it loses changes from run to run. Under attack:
-- On IID sites, both robust rules stop Web suppression in every run (Web recall 0.39 with median and 0.29 with
-  trimmed mean, against 0.12 with FedAvg) and label flipping (macro-F1 change 0.00 and −0.02 against −0.07).
-- On the sites split, where each site holds different attack types, **none of the three protects Web** (0.07, 0.10
-  and 0.08; median better than FedAvg in 5 of 15 runs and worse in 4).
+*[attack grid, DATA-6]* With no attacker, median and trimmed mean cost nothing on IID sites (lower than FedAvg by more
+than 0.02 macro-F1 in 1 and 2 of 30 runs). On whole-family sites, median scores below FedAvg in 24 of 30 runs (mean −0.14
+macro-F1 for the 59-parameter MLP, −0.04 for the 3,000-parameter one) and trimmed mean in 15 of 30 (−0.04 and −0.01).
+The larger model shows why: with no attacker at all, both rules lose Mirai almost completely in 4 of 15 runs
+and partly in a fifth, and its mean recall falls from 0.99 to 0.72 and 0.71. That is about as much as the Mirai attack itself costs under FedAvg. Under attack:
+- On IID sites, both robust rules limit Web suppression (larger model: Web recall 0.46 with median and 0.42 with trimmed
+  mean, against 0.20 with FedAvg, better in 15 of 15 runs each; smaller model: 0.30 and 0.28 against 0.22, better in 12
+  of 15 each). They do not undo it: without the attack the same rules reach 0.54 and 0.53, and 0.33 and 0.33. They also
+  limit label flipping (larger model: macro-F1 change −0.02 for both, against −0.10).
+- On the sites split, where each site holds different attack types, **none of the three protects Web** (larger model:
+  0.06 with FedAvg, 0.09 with median, 0.06 with trimmed mean; smaller model: 0.01, 0.03 and 0.02).
+- On whole-family sites Web is not learned even without an attack, so its suppression cannot be judged there.
 
 The defences that work when sites look alike fail in the setting federation is meant for. The attacker's site is
 the only one that holds Web, and its poisoned update is indistinguishable from an honest site that never saw Web.
 This is the hypothesis of `docs/THREAT_MODEL.md` §3, measured.
 
-**Attack types no site trained on (protocol B).** *[grid, stand-in]* Under protocol B, the Web type scored is one
+**Attack types no site trained on (protocol B).** *[attack grid, DATA-6]* Under protocol B, the Web type scored is one
 that no site trained on (CommandInjection, SQL injection, XSS, a backdoor, or browser hijacking with file upload,
-depending on the fold). Suppressing the Web types the sites *do* hold still hides it: under FedAvg its recall falls
-from 0.56 to 0.31 on IID sites and from 0.51 to 0.20 on the sites split (15 runs each). The poisoned model learns
-that Web-like traffic is benign, not only that certain rows are. The same pattern as under protocol A follows. Median
-and trimmed mean restore it on IID sites (0.49 and 0.48; better than FedAvg in 14 and 15 of 15 runs) and fail on the
-sites split (0.22 and 0.25). A frequent family is not safe either when few sites hold it: suppressing Mirai on
-whole-family sites cuts its recall from 0.59 to 0.26, and neither robust rule restores it.
+depending on the fold). Suppressing the Web types the sites *do* hold still hides it: under FedAvg the larger model's
+recall on it falls from 0.61 to 0.30 on IID sites and from 0.58 to 0.16 on the sites split, in 15 of 15 runs each. The
+poisoned model learns that Web-like traffic is benign, not only that certain rows are. On IID sites, median and trimmed
+mean recover most of it (0.54 and 0.50; better than FedAvg in 15 of 15 runs each). On the sites split they recover
+little and not reliably (0.27 and 0.26; better in 7 and 9 of 15 runs, worse in 3 and 2). Mirai types appear in the
+protocol B test block in only 3 of the 5 folds (9 runs), which is too few to say how suppressing Mirai carries over.
 
 **A note on reproducibility.** The same run with the same seed differs by up to 0.06 macro-F1 between the laptop and
 the workstation for the 3,000-parameter MLP (0.002 for the 59-parameter one): small floating-point differences
 between processors grow over 100 rounds of training. No single run is therefore used as evidence; every number in
 this chapter is a mean over folds and seeds, with its spread.
 
-*Still to add:* the attack grid on DATA-6 inputs, scored on the test block, with the VQC at its tuned learning rate
-(section 1 already uses it).
+*Still to add:* the VQC, protocol A, at its tuned learning rate (running since 24 Dec).
 
 ---
 
@@ -326,11 +338,10 @@ more than it does.
   D8, DATA-4), so a test row often has a twin in training. Twins are always judged on the input features.
   Scores are also reported on test rows with no twin in training, and membership inference draws members and
   non-members from different twin groups.
-- **Stand-in inputs and the validation block in sections 3–4.** The attack and defence numbers come from the grid on
-  stand-in features, scored on the validation block with thresholds set on the same rows. Before submission, they are
-  replaced by the same grid on DATA-6, scored once on the test block with thresholds from validation. Section 1 already
-  uses the final runner on DATA-6.
-- **Learning rates tuned without federation.** Section 1 uses the learning rates E0 chose for centralised training.
+- **Attack results for two MLPs only, so far.** Sections 3–4 use DATA-6 inputs and the test block, like section 1, but
+  the VQC's runs are not finished. The Dirichlet α = 0.5 split named in `docs/ATTACKS.md` was not run on DATA-6;
+  whole-family sites were run instead.
+- **Learning rates tuned without federation.** Sections 1, 3 and 4 use the learning rates E0 chose for centralised training.
   A rate tuned for federated training on non-IID sites could change the results, the VQC's most of all.
 - **No conclusion from one run.** On 30 Nov, a single run suggested that FedAvg's per-round optimizer reset, not
   federation, cost 0.08 macro-F1 on IID sites. Over 15 runs there is no such gap, on stand-in inputs or on DATA-6:
