@@ -79,10 +79,12 @@ METRICS_C = {                          # protocol C: the 1% / 0.1% FPR threshold
     "all_c7m_macro_f1": "7-class macro-F1 (shared families)",
     "all_roc_auc": "ROC-AUC",
     "all_recall_fpr_1pct": "attack recall at the CICIoT2023 1% FPR threshold",
-    "all_fpr_reached_fpr_1pct": "false-alarm rate that threshold reaches on CICIoMT2024",
-    "mean_detection_fpr_1pct": "mean detection over the 13 shared attack types (same threshold)",
+    "all_fpr_reached_fpr_1pct": "false-alarm rate the 1% threshold reaches on CICIoMT2024",
+    "all_recall_fpr_0.1pct": "attack recall at the CICIoT2023 0.1% FPR threshold",
+    "all_fpr_reached_fpr_0.1pct": "false-alarm rate the 0.1% threshold reaches on CICIoMT2024",
+    "mean_detection_fpr_1pct": "mean detection over the 13 shared attack types (1% threshold)",
     "no_conflict_c8_macro_f1": "8-class macro-F1, conflict = 0",
-    "outside_detected_fpr_1pct": "MQTT rows detected (extra, binary only, same threshold)"}
+    "outside_detected_fpr_1pct": "MQTT rows detected (extra, binary only, 1% threshold)"}
 SHOT_METRICS = {"all_c8_macro_f1": "shots_c8_macro_f1", "all_c7m_macro_f1": "shots_c7m_macro_f1",
                 "all_recall_fpr_1pct": "shots_recall_fpr_1pct"}
 TREES = ("xgb", "rf")
@@ -210,14 +212,16 @@ def t_models_C(log):
 
 def t_report_table1(log):
     """Report table 1: mean difference and 95% interval of each comparison under A (with its Holm-adjusted p and
-    outcome, which decide), B and C (reported beside it). A protocol whose runs are not complete is left out."""
-    out = None
+    outcome, which decide), B and C (reported beside it). Returns (table, {protocol: why}): a protocol whose runs are
+    not complete is left out of the table and named with the reason."""
+    out, left_out = None, {}
     for protocol in ("A", "B", "C"):
         try:
             _, show = t_primary(log, protocol)
-        except (ValueError, KeyError):
+        except (ValueError, KeyError) as e:
             if protocol == "A":
                 raise
+            left_out[protocol] = str(e)
             continue
         cell = [f"{m:.4f} [{lo:.4f}, {hi:.4f}]" for m, lo, hi in zip(show["mean"], show["ci95_lo"], show["ci95_hi"])]
         part = pd.DataFrame({"comparison": show["comparison"], f"{protocol}: difference [95% CI]": cell})
@@ -226,7 +230,7 @@ def t_report_table1(log):
                                      for p, q in zip(show["p"], show["p_adjusted"])]
             part["A: outcome"] = show["outcome"]
         out = part if out is None else out.merge(part, on="comparison", how="left")
-    return out
+    return out, left_out
 
 
 def t_sizes(log):
@@ -784,14 +788,18 @@ def build(log_path=LOG, out=OUT, preprocess_dir=PREPROCESS) -> dict:
         show.round(4).to_csv(out / "t12_primary_C.csv", index=False)
         s, models_show = t_models_C(log)
         s.round(5).to_csv(out / "t12_models_C.csv", index=False)
-        table1 = t_report_table1(log)
+        table1, left_out = t_report_table1(log)
         table1.to_csv(out / "t12_report_table1.csv", index=False)
         return ("Models trained on CICIoT2023 (the protocol A runs), scored once on CICIoMT2024. In the correction "
                 "term r = n_test / n_train, n_train is the scored protocol A run's training block and n_test the "
                 "CICIoMT2024 rows of the five shared families. The alarm thresholds are the CICIoT2023 ones: read "
-                "the recall together with the false-alarm rate reached, never as recall at 1% FPR.\n\n"
+                "the recall together with the false-alarm rate reached, never as recall at 1% or 0.1% FPR. Every fold "
+                "scores the same CICIoMT2024 rows, so the correction, which assumes a fresh test block per fold, is an "
+                "approximation here: the intervals show how much the five protocol A models of each kind vary on this "
+                "one dataset, not the uncertainty from sampling its rows.\n\n"
                 + md_table(show.round(4)) + "\nEvery model:\n\n" + md_table(models_show)
-                + "\nReport table 1 (A decides; B and C beside it):\n\n" + md_table(table1))
+                + "\nReport table 1 (A decides; B and C beside it):\n\n" + md_table(table1)
+                + "".join(f"\n**Protocol {p} is left out of this table:** {why}\n" for p, why in left_out.items()))
 
     if (log["protocol"] == "C").any():                       # only when the log holds protocol C runs
         section("t12", "12. Protocol C (reported, does not decide)", protocol_c)
