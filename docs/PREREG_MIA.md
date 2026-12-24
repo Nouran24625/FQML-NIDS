@@ -1,8 +1,8 @@
 # FQML-NIDS — Membership-inference plan, pre-registered (PRIV-5)
 
 **Owner:** Kareem (attacks and defences) · **Reviewer:** Nouran · **Status:** proposed, Phase 1 (23 Nov 2026);
-amended before any run: 25 Nov (§5 canaries, §3 model names), 3 Dec (§5), 4 Dec (§3 twin share) and 10 Dec 2026
-(§3, §5 twin key); see "Amendments"
+amended before any run: 25 Nov (§5 canaries, §3 model names), 3 Dec (§5), 4 Dec (§3 twin share), 10 Dec
+(§3, §5 twin key) and 24 Dec 2026 (§2–§7, Nouran's review in #115); see "Amendments"
 **Runs:** after Gate 1 (the pilot is not part of Phase 1). Written before any membership-inference run, so the
 settings, metrics and decision rule below cannot be tuned to the result.
 **Depends on:** DP-SGD module and checks (PRIV-2, PRIV-3, Nouran), δ and the privacy unit (D13, Nouran), shot
@@ -16,7 +16,8 @@ accuracy**, so that a model is not called "more private" only because it learned
 
 ## 2. Attackers (from the threat model)
 - **Outsider with the final model:** black-box; queries the released global model and reads its class scores.
-- **Curious server:** sees each client's model after local training (white-box on the client update). This is the
+- **Curious server:** sees what a client sends it. Audited on the client's **next update**: one more round of local
+  training from the final global model (`experiments/priv5_fed_audit.py`). White-box on the client update; this is the
   stronger attacker and the main one for a federated detector.
 
 ## 3. Setting chosen to favour the attacker
@@ -25,6 +26,15 @@ is measured next.
 - Protocol A, fold 0, 3 seeds (0, 1, 2). Top-8 features from DATA-6, IAT never used (D9).
 - **Small clients, many local epochs:** 10 clients of 500 rows, 20 local epochs per round, 20 rounds; plus the
   realistic reference (the FED-4 setting: 50 clients, 50 local steps).
+- **Row sets, all from the training block of fold 0** (never the validation or test blocks: they are later in time, so
+  an attack could tell the periods apart instead of membership), disjoint, with no twin group (below) in two sets:
+  1. **members**, 5,000 rows: the rows of the 10 clients;
+  2. **non-members**, 10,000 rows in no client's data, two per member of the same attack type;
+  3. **reference rows**, 10,000 rows, two per member of the same attack type, used only to train §4's reference models.
+  If an attack type has too few twin groups for this 1 : 2 : 2 split, all three sets shrink for that type in the same
+  ratio and the other types fill the totals in proportion. The counts per type are reported. In the realistic
+  reference (50 clients) the non-members and reference rows keep these sizes, and their shares per attack type follow
+  its members.
 - **Twins handled:** two rows are twins when the model **cannot tell them apart**, i.e. they are equal on the 35
   input features (no `IAT`, no `Number`; D9). On those features 73.9% of cleaned rows have at least one exact copy
   (DATA-4 §2, `no_iat`; dropping `Number` merges no further rows, D9), against 61.1% on all 37 columns. A
@@ -36,17 +46,27 @@ is measured next.
   reports how many candidate rows this removes.
 - **Models:** `vqc` and `mlp_p64` (MatchedMLP, same parameter count); `vqc_noent` as the entanglement control.
   All built with `fqml.models.classical.build` (CLS-1), the factory E0 uses.
-- **Arms per model:** exact; finite shots at 1,024 (and 128 if E5 keeps shot training); DP-SGD at ε ∈ {8, 4, 1}
-  with δ and the privacy unit from D13.
+- **Arms per model:**
+
+  | Arm | Trained | Attackers | Why there |
+  |---|---|---|---|
+  | exact, small clients and realistic reference | federated (`run_fedavg`) | outsider, curious server | the setting the question is about |
+  | exact | centrally (`dp_fit`, ε = ∞), on the same 5,000 members | outsider | the baseline of the next two arms |
+  | finite shots, 1,024 (E5; `vqc` and `vqc_noent` only) | centrally | outsider | the batched FedAvg loop has no finite-shot mode |
+  | DP-SGD at ε ∈ {8, 4, 1}, δ and privacy unit from D13 | centrally (`dp_fit`) | outsider | the guarantee is per row; federated DP needs client-level DP, which is not built |
+
+  Central arms are compared with central arms and federated with federated, never across.
 
 ## 4. Attacks
 1. **Loss threshold** (Yeom et al., 2018): a record is called a member when the model's loss on it is low.
    Cheap, no reference models; the baseline every other attack must beat.
-2. **Offline likelihood-ratio attack** (LiRA, Carlini et al., 2022) with 8 reference models trained on non-member
-   data only: the target's loss on a record is compared with the reference models' loss distribution for that
-   record. Stronger at low false-positive rates, which is where a leak matters.
-3. **Curious server:** the same two attacks applied to each client's model after its local training, on that
-   client's members.
+2. **Offline likelihood-ratio attack** (LiRA, Carlini et al., 2022) with 8 reference models, each trained like the
+   target on a random 5,000 of the 10,000 reference rows (§3), so none has seen an evaluated member, non-member or a
+   twin of one. The target's logit-scaled confidence on a record is compared with the reference models' mean for that
+   record, with **one variance shared by all records** (the global-variance version Carlini et al. use when there are
+   few reference models). Stronger at low false-positive rates, which is where a leak matters.
+3. **Curious server:** the same two attacks applied to a client's next update (§2), on that client's members. The
+   reference models get the same extra round of local training, on reference rows.
 
 ## 5. Canary audit: empirical ε
 - m = 1,000 canaries, each included in training independently with probability 1/2, k = m / 10 guesses on each
@@ -64,26 +84,41 @@ is measured next.
   out of the ordinary training data.
 - **Federated arms:** `run_audit` trains centrally (`dp_fit`). For the federated arms the canaries are placed on
   one client and the model is trained with `fqml.fl.batched.run_fedavg`; the guessing and the bound
-  (`guess_and_count`, `epsilon_lower_bound`) are reused unchanged. That wrapper is Kareem's (FED side) and is
-  written with the pilot.
+  (`guess_and_count`, `epsilon_lower_bound`) are reused unchanged. That wrapper is `experiments/priv5_fed_audit.py`
+  (Kareem, #48).
+- **The canary client's size:** 500 ordinary rows plus the included canaries, about 500, so about half of its 1,000 or so
+  rows are canaries. This is kept on purpose: it favours the attacker, like the rest of §3. The exact count is
+  reported (`client_rows`).
+- **The audit's ceiling:** with 200 guesses and 95% confidence the bound cannot exceed **4.19**, reached when all 200 are
+  right. An arm at the ceiling is reported as "at least 4.19", and two arms at the ceiling as "no difference shown". For
+  scale, PRIV-3's run at ε = ∞ gave 2.00.
 - **One-run audit** (Steinke, Nasr and Jagielski, 2023): the attacker scores every canary, guesses "in" for the
   top k and "out" for the bottom k; the number of correct guesses gives a lower bound on ε at 95% confidence. One
   training run per arm, so the quantum arms stay affordable.
 - For the DP arms the empirical ε must stay **below the accountant's ε** (a check of the DP module, as in PRIV-3);
+  at ε = 8 this check cannot fail, because the ceiling is 4.19, so only ε = 4 and ε = 1 test anything;
   for the exact and finite-shot arms it is the only privacy number there is.
 
 ## 6. Metrics
 - **AUC** of each attack on members against non-members, with a 95% bootstrap interval over records.
 - **True-positive rate at 1% and 0.1% false-positive rate** (Carlini et al., 2022: average-case AUC hides leaks of
-  a few records).
+  a few records). With 10,000 non-members the 0.1% rate rests on 10 false positives.
 - **Empirical ε** from the canary audit (§5), with its confidence level.
 - **Validation accuracy** (8-class macro-F1 and attack recall at 1% FPR) of every arm, so that arms are compared at
   equal accuracy: privacy is read off the curve of empirical ε against macro-F1, not from single points.
 
 ## 7. Decision rule (fixed now)
-- **A leak** = the AUC interval of the best attack excludes 0.5 for that arm and seed in at least 2 of 3 seeds.
-- **"Leaks less"** between two arms = at matched validation macro-F1 (within 0.01), the empirical ε of one arm is
-  lower in every seed. Otherwise the result is reported as "no difference shown".
+- **A leak** = the AUC of **LiRA** is above 0.5, one-sided: the 5th percentile of its bootstrap distribution over
+  records is above 0.5, in at least 2 of 3 seeds. Decided separately for each arm and attacker. The loss attack is
+  reported beside it and does not decide.
+- **"Leaks less"** between two arms = at matched validation macro-F1, the empirical ε of one arm is lower in every seed.
+  Otherwise the result is reported as "no difference shown". Matching, in this order:
+  1. the two arms' macro-F1, each averaged over the 3 seeds, differ by at most 0.01 (one seed's gap is noisier than that:
+     SD 0.040 at ε = 8, D13);
+  2. if not, and both models have the central DP arms: each model's ε is read at the same macro-F1 from its own curve
+     (exact and the three DP points, joined by straight lines, per seed), at the middle of the macro-F1 range that the
+     curves of all three seeds and both models cover;
+  3. if there is no such range, or the arms are federated: "not matched", and no comparison is made.
 - **Finite shots as a privacy mechanism** is supported only if the finite-shot VQC sits below the exact VQC on the
   ε-against-accuracy curve. Q-1 already shows shot noise at 1,024 shots is under 10% of DP noise at σ = 1, C = 1,
   so the expected result is no measurable privacy from shots alone; it is tested, not assumed.
@@ -112,6 +147,13 @@ organisation took part), which needs client-level DP and is stated as such in D1
   input-identical twin could otherwise be drawn as a non-member, the bias §3 exists to prevent. Found while
   reviewing IAT-DOC (#80). The keys are E0's (`fqml.exp.e0.row_keys`), so E0's no-twin scores and this plan use
   one definition of a twin. No membership-inference run exists, and no setting, metric or decision rule changes.
+- **24 Dec 2026 (§2–§7), before any run.** Nouran's review (#115), before this plan is accepted. No membership-inference
+  run exists. Added or fixed: where non-members come from, and a third, disjoint set of rows for the reference models;
+  the global-variance version of LiRA; which arms are federated and which central; the canary client's size; the
+  audit's ceiling of 4.19; the curious server's update as the code computes it; the numbers of members and
+  non-members. **The decision rule changes in two places:** LiRA alone decides whether an arm leaks, with a one-sided
+  test (it was the best attack, picked after seeing the results, with a two-sided interval), and macro-F1 is matched
+  on the mean over seeds or on the curve (it was per seed). The 128-shot arm is dropped: E5 trains with 1,024 shots only.
 
 ## References
 - S. Yeom, I. Giacomelli, M. Fredrikson, S. Jha. Privacy risk in machine learning: analyzing the connection to
