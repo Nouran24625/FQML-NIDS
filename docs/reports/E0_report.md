@@ -77,8 +77,9 @@ that earlier detection came from the recording setting, not the traffic. The rem
 [0, π] and a top 8 is chosen per fold, using that fold's training rows only (DATA-6).
 
 **Splits.** *Protocol A* (decides): inside every attack type and the benign capture, records are split in time
-into 5 blocks with a 100-row gap between blocks (D8a), so a model is always tested on later traffic of the types
-it learned. A random split instead lets exact copies of test rows into training and inflated 8-class macro-F1
+into 5 blocks with a 100-row gap between blocks (D8a). Each fold holds out one block per type for testing, uses the
+next block cyclically for validation and trains on the remaining three, with gaps at the boundaries.
+A random split instead lets exact copies of test rows into training and inflated 8-class macro-F1
 by about 5 points in Checkpoint 1 (XGBoost: 0.628 random vs 0.575 time-blocked). *Protocol B* (reported): each of 5
 folds holds 4–9 attack types out of training whole, up to 3 from one family (some families have none held out in
 a given fold), to test types a model has never seen. *Protocol C*
@@ -99,7 +100,8 @@ scored with 1,024 measurement shots at test time (E5).
 records per attack type (D11; 7 small types have fewer, 701–3,416), with class weights proportional to
 1/√(family size). Each model gets the same budget: 12 pre-committed settings per fold, the best chosen on that
 fold's validation block, with early stopping on a fixed validation sample. Each final model scores its test
-block once. Every setting runs on 5 folds × 3 seeds.
+block once. Every main setting runs on 5 folds × 3 seeds; the six side checks (section 3) ran on 5 folds with
+seed 0 only.
 
 **Deciding metric and test.** 8-class macro-F1 and 7-class macro-F1 (DDoS and DoS merged, from the same
 predictions) decide; everything else is reported. For each comparison, seed scores are averaged within a fold
@@ -208,21 +210,27 @@ finished by Wed 23 Dec 2026, 12:00 Cairo time (UTC+2). All 90 runs finished on 1
 no agreed thresholds, and choosing features after the C scores were seen would not be a pre-specified choice), so C
 uses each fold's protocol A top 8 as stored.
 
-**Table 1b.** Protocol C, mean ± sd over folds. Macro-F1 over the five shared families.
+**Table 1b.** Protocol C, mean ± sd over folds. Macro-F1 over the five shared families. Recall and false-alarm rate
+are at the threshold set for 1% false alarms on CICIoT2023 validation benign rows, applied unchanged.
 
-| Model | 8-class macro-F1 | ROC-AUC | False-alarm rate reached at the CICIoT2023 "1%" threshold |
-|---|---|---|---|
-| `vqc` | 0.051 ± 0.039 | 0.720 ± 0.082 | 12.98% ± 21.92 |
-| `vqc_lin` | 0.041 ± 0.015 | 0.670 ± 0.197 | 10.84% ± 10.73 |
-| `vqc_noent` | 0.074 ± 0.027 | 0.811 ± 0.156 | 39.77% ± 48.56 |
-| `mlp_p64` | 0.089 ± 0.041 | 0.840 ± 0.126 | 9.30% ± 12.69 |
-| `mlp_p120` | 0.101 ± 0.051 | 0.832 ± 0.124 | 29.36% ± 26.25 |
-| RFF | 0.137 ± 0.034 | 0.529 ± 0.253 | 52.74% ± 38.81 |
+| Model | 8-class macro-F1 | ROC-AUC | Attack recall at the CICIoT2023 "1%" threshold | False-alarm rate reached at that threshold |
+|---|---|---|---|---|
+| `vqc` | 0.051 ± 0.039 | 0.720 ± 0.082 | 0.305 ± 0.175 | 12.98% ± 21.92 |
+| `vqc_lin` | 0.041 ± 0.015 | 0.670 ± 0.197 | 0.384 ± 0.266 | 10.84% ± 10.73 |
+| `vqc_noent` | 0.074 ± 0.027 | 0.811 ± 0.156 | 0.834 ± 0.088 | 39.77% ± 48.56 |
+| `mlp_p64` | 0.089 ± 0.041 | 0.840 ± 0.126 | 0.520 ± 0.101 | 9.30% ± 12.69 |
+| `mlp_p120` | 0.101 ± 0.051 | 0.832 ± 0.124 | 0.724 ± 0.159 | 29.36% ± 26.25 |
+| RFF | 0.137 ± 0.034 | 0.529 ± 0.253 | 0.691 ± 0.187 | 52.74% ± 38.81 |
+
+At the CICIoT2023 0.1% threshold (PREREG_E0 §2), recall and the false-alarm rate reached on CICIoMT2024 are
+{{t12_models_C: recall and false-alarm rate reached at the 0.1% threshold, per model, from #110}}.
 
 Family classification does not carry over to the second campaign: 8-class macro-F1 falls from 0.43–0.50 under A
 to 0.04–0.14 for every model. The CICIoT2023 thresholds do not carry over either: the threshold set for 1% false
 alarms on CICIoT2023 validation traffic gives 9–53% false alarms on CICIoMT2024 benign traffic, with a spread over
-folds as large as the mean, so attack recall at that threshold is not recall at 1% FPR and is not reported. ROC-AUC,
+folds as large as the mean, so the recall in Table 1b is not recall at 1% FPR and is read only beside the
+false-alarm rate it costs: the three models that catch the most attacks also raise the most false alarms
+(`vqc_noent` 0.834 at 39.77%, `mlp_p120` 0.724 at 29.36%, RFF 0.691 at 52.74%). ROC-AUC,
 which needs no threshold, falls from 0.987–0.994 under A to 0.53–0.84. The models also rank differently on the two
 measures (RFF has the highest macro-F1 and the lowest ROC-AUC), so C supports no ordering of the models. `vqc` and
 `vqc_lin` have the two lowest macro-F1 scores, but nothing in C was tested.
@@ -294,8 +302,9 @@ about 0.12 above the VQC; adding all 35 features and ten times more rows lifts t
 other reference models, logistic regression on the top 8 (0.436 ± 0.025) scores like `mlp_p64`, and the large MLP
 (2 × 256) reaches 0.520 ± 0.018 on the top 8 and 0.606 ± 0.027 on all 35 features at 50k. As an alarm, every model
 ranks attacks above benign traffic well (ROC-AUC 0.987–0.997), and the VQC catches 0.950 of attack rows at the 1%
-threshold against 0.976–0.985 for the classical models in Table 3; it is the lowest of all protocol A models on
-both.
+threshold against 0.976–0.985 for the classical models in Table 3; it is the lowest of the protocol A main settings
+on both. Three `vqc` side checks (seed 0) are lower still: 2 layers (ROC-AUC 0.942, recall 0.626), 4 layers
+(0.976, 0.795) and N = 20,000 (0.984, 0.931).
 
 Under B (unseen attack types; only the six core models were run, so there is no XGBoost row): unseen types
 detected at 1% FPR, `vqc` 0.701 ± 0.397 and `mlp_p64` 0.981 ± 0.016 (section 2); right family (8-class) 0.679 ±
