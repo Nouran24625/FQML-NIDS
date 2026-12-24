@@ -1,6 +1,6 @@
 # FQML-NIDS — Frozen interfaces
 
-**Version:** 2.6.0 (see change log) · **First frozen:** 2 Nov 2026 (Gate 0) · **Amended:** 14 Dec 2026
+**Version:** 2.8.0 (see change log) · **First frozen:** 2 Nov 2026 (Gate 0) · **Amended:** 24 Dec 2026
 (per-fold preprocessing, DATA-6, section 1.3; finite-shot mode of `TorchVQC`, Q-1; federated section 3, FED-1 / FED-3 / FED-6 / FED-7; earlier amendments in the change log and `docs/DECISIONS.md`)
 
 Every track codes against what is written here. **Any change to an item in this file needs a pull request
@@ -80,7 +80,11 @@ else is implemented and tested on `main`.
     it, with fold k's CICIoT2023 DATA-6 settings (no refit) and the thresholds of the protocol A run (fold k's
     CICIoT2023 validation block). PREREG_E0 scores count the five shared families; MQTT is binary only.
   - `R`, the old random row split, exists only to measure leakage (Checkpoint 1). Never a reported result.
-  - `S`, a one-fold site split of CICIoMT2024 (FED-8; DATA-8b §7.2). Built with FED-8, not yet.
+  - `S`, a one-fold site split of CICIoMT2024 (FED-8; DATA-8b §7.2). Manifest `data/folds/ciciomt2024_S.json`:
+    inside every attack type, test = the CIC test rows, validation = the last 25% of the CIC train rows, train = the
+    CIC train rows before them; both gaps (protocol A's rule) are cut from train only. The E0 runner trains and tests
+    on it with `--protocol S` (fold 0): no new tuning (the protocol A majority setting on CICIoT2023, as for B), and
+    attack types with `y` < 0 (MQTT) are neither trained nor scored.
 - **Fold manifest:** `data/folds/<dataset>_<protocol>.json` (committed), format `fqml-folds/1`
   (`fqml/data/folds.py`). For every fold it lists the train, validation and test rows as `row_id` ranges
   `[start, stop)`; it also records the gap used for every attack type and the cleaning report it was built
@@ -88,10 +92,12 @@ else is implemented and tested on `main`.
 - **Every manifest must pass `check_manifest`:** no row has two roles in a fold; rows of different roles
   inside an attack type are at least the gap apart; no row is a test row in two folds; for protocol A every
   row is a test row exactly once; for protocol C there is one fold, `train_from` is set, train and validation
-  are empty and the test set is every row.
+  are empty and the test set is every row; for protocol S there is one fold and every attack type's range is exactly
+  [test][gap][train][gap][validation].
 - Protocol A is built with `python -m fqml.data.folds build-a --report <cleaning report> --gap <rows>`.
   Protocol B: `build-b` (DATA-3). Protocol C: `python -m fqml.data.folds build-c --report <cleaning report>
-  --dataset ciciomt2024 --train-from data/folds/ciciot2023_A.json` (DATA-8b).
+  --dataset ciciomt2024 --train-from data/folds/ciciot2023_A.json` (DATA-8b). Protocol S: `build-s --report <cleaning
+  report> --dataset ciciomt2024 --gap 100` (FED-8).
 - Order is fixed: **split first, then balance or sub-sample the training side only.** Test blocks keep the
   class mix of the cleaned file.
 - **Twins.** A test row whose `dup_group` also occurs in that fold's training rows is a twin
@@ -337,3 +343,4 @@ run_fedavg(model, X, y, parts, *, rounds, clients_per_round, local_steps=50, bat
 | 2.5.0 | 2 Dec 2026 | Section 1.3 (Ganna): per-fold preprocessing implemented as specified in DATA-6 (`fqml.data.preprocess`: `fit`, `Preprocessor`, settings files `results/preprocess/<dataset>_<protocol>_f<fold>.json`, format `fqml-preprocess/1`); `IAT` and `Number` excluded by default (35 features); `all` and `top8` feature sets | Ganna, Kareem, Sheghaf, Nouran (recorded in the approvals PR, Dec 2026) |
 | 2.5.1 | 5 Dec 2026 | Section 1.3 (Ganna), additive: `settings_path(dataset, protocol, fold, out_dir, suffix="")` and `python -m fqml.data.preprocess ... --suffix <s>` write settings files `results/preprocess/<dataset>_<protocol>_f<fold><suffix>.json` (E0 protocol B sensitivity check, PREREG_E0 §7: suffix `.noTotRate`, fitted with `--exclude "IAT,Number,Tot sum,Rate"`). Existing calls and files unchanged | Pending (this PR) |
 | 2.6.0 | 14 Dec 2026 | DATA-8b (spec #100). **1.1:** CICIoMT2024 cleaned file (`is_attack`, `cic_split`; MQTT `y` = −1; `evaluate()` skips `y` < 0 in the 8- and 7-class scores, counts them as attacks in the binary score). **1.2:** protocol C manifest (one fold, `train_from`, empty train and validation; `check_manifest` rule; `build-c`), protocol `S` named. **5:** protocol `S`; protocol C fold = the protocol A fold of the scored model (5 × 3 runs). Existing files, manifests and run IDs unchanged | Pending (this PR; needs all four, section 5 Sheghaf) |
+| 2.8.0 | 24 Dec 2026 | FED-8 (Kareem), additive; 2.7.0 is #111. **1.2:** protocol `S` built (`build-s`, `check_manifest` rule, `data/folds/ciciomt2024_S.json`). **1.3:** `fqml.data.preprocess` takes `--dataset ciciomt2024 --protocol S`; attack types with `y` < 0 are left out of the fitting sample. **5:** the E0 runner accepts `--protocol S`. Existing files, manifests, calls and run IDs unchanged | Pending (this PR; needs all four) |

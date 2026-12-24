@@ -145,7 +145,7 @@ def test_metrics(models, data, manifest, fold, protocol, inputs, val_rows, test_
                          label="test")
     common = dict(families=families, row_ids=test.row_ids, label_ranges=data.label_ranges,
                   train_dup_groups=np.ones(1, np.int8), dup_group=twins.astype(np.int8), conflict=test.conflict,
-                  unseen_types=unseen, w=test.w, dataset=data.dataset)
+                  unseen_types=unseen, w=test.w, dataset=e0.TRAIN_DATASET)      # the eight families of both labs
     out = [{"thresholds": thr[i], "validation": {"c8_macro_f1": val_mc[i]["macro_f1"]},
             "test": evaluate(test.y, test.p[i], test.score[i], thresholds=thr[i], **common)}
            for i in range(len(models))]
