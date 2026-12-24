@@ -2,37 +2,62 @@
 # Run a command inside the FQML-NIDS image (same image as docker/compose.yml "dev").
 # Usage: fqml python -m pytest -q     |   fqml   (shell inside the image)
 #
-# Speed: /pool reads at ~14 MB/s (the 1.5 GB cleaned parquet takes ~110 s), local disk at ~3 GB/s (1.4 s).
-# So the first run on each node copies the data folder to that node's local disk (/var/tmp/$USER/data,
-# checked against data/checksums.json), and every later run on that node reads the local copy.
-# The code still sees the usual path /workspace/data/interim/ciciot2023_v1/.  FQML_NO_STAGE=1 turns this off.
+# Speed: /pool reads at 15-35 MB/s, a node's own NVMe disk at 1 GB/s or more. So the first run on each node copies the
+# cleaned datasets and the image to that node's fast folder, /local/$USER/fqml (workstation guide, section 10), and
+# every later run on that node reads the local copies. Without a writable /local/$USER it uses /var/tmp/$USER/fqml.
+#  - Each dataset copy is checked against data/checksums.json, the image copy against the bytes read from /pool.
+#  - /local deletes files not used for 21 days, so every run checks that the copy itself is still there with the
+#    right size, not only its marker, and copies it again if not.
+#  - If a copy fails (disk full, 50 GB limit), the run reads from /pool as before. FQML_NO_STAGE=1 turns copying off.
+#  - Results are never written there: /local has no backup. The code still sees /workspace/data/interim/...
 #
 # FQML_REPO must name the clone whose code runs (e.g. export FQML_REPO=$HOME/FQML-NIDS-ganna). There is no default:
 # a silent fallback to ~/FQML-NIDS once ran a whole array in another member's checkout (3 Dec).
-SIF=/pool/scratch/$USER/images/fqml-nids-dev.sif
+SIF=${FQML_SIF:-/pool/scratch/$USER/images/fqml-nids-dev.sif}
 if [ -z "${FQML_REPO:-}" ]; then
   echo "set FQML_REPO to the clone you mean" >&2
   exit 1
 fi
 REPO=$FQML_REPO
-SRC=$REPO/data/interim/ciciot2023_v1
-LOCAL=/var/tmp/$USER/data/ciciot2023_v1
-WANT=$(grep -o '"interim/ciciot2023_v1/ciciot2023_clean_v1.parquet": "[0-9a-f]*"' "$REPO/data/checksums.json" | grep -o '[0-9a-f]\{64\}')
 BINDS=(--bind "$REPO":/workspace)
 
-if [ -z "$FQML_NO_STAGE" ] && [ -f "$SRC/ciciot2023_clean_v1.parquet" ] && [ -n "$WANT" ]; then
-  mkdir -p "$LOCAL" && chmod 700 "/var/tmp/$USER" 2>/dev/null
+# stage SOURCE DEST KEY [SHA256]: make DEST a checked copy of SOURCE; status 0 only when DEST is usable. KEY names the
+# version wanted (kept in DEST.key). Without SHA256 the copy is compared with the bytes read from SOURCE.
+stage() {
+  local src=$1 dest=$2 key=$3 want=${4:-} size got
+  size=$(stat -L -c %s "$src") || return 1
+  mkdir -p "${dest%/*}" || return 1
   (
-    flock 9                                   # one copy per node, even with many array tasks starting at once
-    if [ "$(cat "$LOCAL/.sha256" 2>/dev/null)" != "$WANT" ]; then
-      echo "fqml: copying the dataset to local disk on $(hostname) (first run here, ~2 min)" >&2
-      cp "$SRC/ciciot2023_clean_v1.parquet" "$LOCAL/.part" &&
-      [ "$(sha256sum "$LOCAL/.part" | cut -c1-64)" = "$WANT" ] &&
-      mv "$LOCAL/.part" "$LOCAL/ciciot2023_clean_v1.parquet" && echo "$WANT" > "$LOCAL/.sha256" ||
-      { rm -f "$LOCAL/.part"; echo "fqml: local copy failed, reading from /pool instead" >&2; }
+    flock 9 || exit 1                       # one copy per node, even with many array tasks starting at once
+    [ "$(cat "$dest.key" 2>/dev/null)" = "$key" ] && [ "$(stat -c %s "$dest" 2>/dev/null)" = "$size" ] && exit 0
+    echo "fqml: copying ${src##*/} to local disk on $(hostname) (first run here, 1-2 min)" >&2
+    rm -f "$dest.key"
+    if got=$(set -o pipefail; tee "$dest.part" < "$src" | sha256sum | cut -c1-64) &&
+       [ "$got" = "${want:-$got}" ] && [ "$(sha256sum "$dest.part" | cut -c1-64)" = "$got" ] &&
+       mv -f "$dest.part" "$dest" && echo "$key" > "$dest.key"; then
+      exit 0
     fi
-  ) 9>"$LOCAL/.lock"
-  [ "$(cat "$LOCAL/.sha256" 2>/dev/null)" = "$WANT" ] && BINDS+=(--bind "$LOCAL":/workspace/data/interim/ciciot2023_v1)
+    rm -f "$dest.part"
+    echo "fqml: local copy of ${src##*/} failed, reading from /pool instead" >&2
+    exit 1
+  ) 9>"$dest.lock"
+}
+
+if [ -z "${FQML_NO_STAGE:-}" ]; then
+  LOCAL=${FQML_LOCAL:-/local/$USER}
+  { [ -d "$LOCAL" ] && [ -w "$LOCAL" ]; } || LOCAL=/var/tmp/$USER
+  mkdir -p "$LOCAL/fqml" && chmod 700 "$LOCAL" 2>/dev/null
+  for d in ciciot2023 ciciomt2024; do
+    f=${d}_clean_v1.parquet
+    src=$REPO/data/interim/${d}_v1/$f
+    want=$(grep -o "\"interim/${d}_v1/$f\": \"[0-9a-f]*\"" "$REPO/data/checksums.json" | grep -o '[0-9a-f]\{64\}')
+    if [ -f "$src" ] && [ -n "$want" ] && stage "$src" "$LOCAL/fqml/${d}_v1/$f" "$want" "$want"; then
+      BINDS+=(--bind "$LOCAL/fqml/${d}_v1/$f:/workspace/data/interim/${d}_v1/$f")
+    fi
+  done
+  if [ -f "$SIF" ] && stage "$SIF" "$LOCAL/fqml/images/${SIF##*/}" "$(stat -L -c '%s %Y' "$SIF")"; then
+    SIF=$LOCAL/fqml/images/${SIF##*/}
+  fi
 fi
 # Slurm ids for the result files (D14): --cleanenv drops every host variable, so these are passed on by name.
 ENVS=(--env MLFLOW_TRACKING_URI=sqlite:////workspace/mlruns/mlflow.db)
