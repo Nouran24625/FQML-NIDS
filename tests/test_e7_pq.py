@@ -39,6 +39,7 @@ def test_processes_equal_the_batched_loop_and_settings_do_not_change_the_weights
     protected = "default" if PQ else "classical"
     loop = e7.run("mlp_p64", protected, check_loop=True, out=tmp_path, **QUICK)
     assert loop["against_batched_loop"]["passed"], loop["against_batched_loop"]
+    assert 0 <= loop["against_batched_loop"]["max_logit_diff"] <= 1e-7
     none = e7.run("mlp_p64", "none", out=tmp_path, **QUICK)
     safe = e7.run("mlp_p64", protected, out=tmp_path, **QUICK)
     slow = e7.run("mlp_p64", protected, "slow", out=tmp_path, **QUICK)
@@ -65,6 +66,25 @@ def test_processes_equal_the_batched_loop_and_settings_do_not_change_the_weights
     path.write_text(json.dumps(bad))
     with pytest.raises(SystemExit, match="fail a weight check"):
         e7.summary(tmp_path)
+
+
+def test_the_loop_check_looks_at_the_logits_too():
+    """Weights within the tolerance are not enough: inputs of 1e6 turn a shift of 5e-8 into a visible change of the
+    logits (equivalence.compare_modes fails such a pair as well)."""
+    import torch
+    from fqml.fl.batched import run_fedavg
+    rng = np.random.default_rng(0)
+    X, y = rng.uniform(0, 1e6, (60, 8)), rng.integers(0, 8, 60)
+    parts, w = np.array_split(np.arange(60), 3), torch.ones(8, dtype=torch.float64)
+    job = {"model": "logreg", "n_in": 8, "n_classes": 8, "seed": 0, "dtype": "float64", "sites_per_round": 3,
+           "rounds": 1, "local_steps": 2, "batch": 8, "lr": 0.01}
+    ref = run_fedavg(e7._build(job), X, y, parts, rounds=1, clients_per_round=3, local_steps=2, batch_size=8, lr=0.01,
+                     class_weights=w, seed=0, dtype=torch.float64)
+    same = {n: p.numpy().copy() for n, p in ref.params.items()}
+    good = e7.against_batched_loop(job, X, y, parts, w, same)
+    assert good["equal"] and good["weights_moved"] and good["max_logit_diff"] == 0
+    off = e7.against_batched_loop(job, X, y, parts, w, {n: v + 5e-8 for n, v in same.items()})
+    assert off["max_weight_diff"] <= 1e-7 < off["max_logit_diff"] and not off["equal"]
 
 
 def test_the_committed_runs_are_reused_only_with_their_own_settings():

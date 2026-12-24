@@ -20,15 +20,18 @@ everywhere, and plan the benchmark that comes after Gate 1 (E7, D15). Nothing he
 
 **Smoke test:** `python -m fqml.pq.smoke` runs in the team image in CI on every pull request and on every merge to
 `main`; it passed on `main` at 72dab3b (10 Dec: ML-KEM-768 key 1,184 B, ciphertext 1,088 B; ML-DSA-65 signature
-3,309 B; "PQ SMOKE TEST: PASS"), and on the laptops in H-3 (25 Nov). Still to check: on the workstation image,
-on the login node, `FQML_NO_STAGE=1 FQML_REPO=$HOME/FQML-NIDS fqml python -m fqml.pq.smoke` (`FQML_NO_STAGE=1`: the
-smoke test reads no data, so the wrapper need not copy the parquet there), and again after every rebuild of the
-image.
+3,309 B; "PQ SMOKE TEST: PASS"), and on the laptops in H-3 (25 Nov). It also passed on the workstation image
+on 24 Dec (login node, liboqs 0.16.0, the same sizes). To repeat after every rebuild of the image:
+`FQML_NO_STAGE=1 FQML_REPO=<your clone> fqml python -m fqml.pq.smoke` (`FQML_NO_STAGE=1`: the smoke test reads no data,
+so the wrapper need not copy the parquet there).
+
+**The E7 runs below are trial runs made before Gate 1.** They are not part of Phase 1 and are not reported: SCOPE puts
+E7 after Gate 1, and the benchmark of section 3 starts only once Gate 1 is signed off.
 
 **Done on 24 Dec (this PR), on synthetic rows, on a cloud VM:**
 1. **The channel carries a real federated run** (`experiments/e7_pq_federated.py`): a server process and 10 site
    processes that train and average over `fqml.pq.link`. In float64 the final weights equal the batched loop's within
-   1.2e-9 for four models (tolerance 1e-7). In float32, all 36 runs with another setting or link end with exactly the
+   1.2e-9 for four models, and so do the logits they give (tolerance 1e-7). In float32, all 36 runs with another setting or link end with exactly the
    weights of the `none` run.
 2. **Cost numbers** for four settings and two variants (`results/e7/E7_tables.md`). The result files name commit
    `5fe8217`, a local commit: this PR was uploaded through the web page, so its commits have other hashes. The code that
@@ -42,7 +45,8 @@ image.
    `python -m experiments.e7_pq_federated grid --data ciciot2023 --local-steps 50 --out results/e7_ciciot2023`. Bytes
    will not change; times will. Until then nothing here is a reported result, and the project still does not say
    "post-quantum secured federation" (SCOPE).
-2. **S6 on a laptop (Docker) and on the workstation**, `results/spikes/S6_pq_overhead.json` committed (section 2).
+2. **S6 on `main`.** The runs are done, three on a laptop (Docker) and three on the workstation, with the same byte
+   counts on both; the files are on the branch `pq/s6-workstation-results`, in a PR of their own (section 2).
 3. **Packet loss.** `wan` and `slow` are emulated by a relay (delay and rate). The 1% loss profile needs `tc netem`,
    which the VM's kernel does not have.
 4. **A small device** (Raspberry Pi 5 if funded, else one slow core).
@@ -53,8 +57,8 @@ image.
 
 | What | Command | Output |
 |---|---|---|
-| Smoke test on the workstation image | `FQML_NO_STAGE=1 FQML_REPO=$HOME/FQML-NIDS fqml python -m fqml.pq.smoke` | pass/fail noted in CONTEXT §3 |
-| S6 on a laptop (Docker) and on the workstation | `python -m spikes.s6_pq_overhead` | `results/spikes/S6_pq_overhead.json` committed, with the machine in the file |
+| Smoke test on the workstation image | `FQML_NO_STAGE=1 FQML_REPO=<your clone> fqml python -m fqml.pq.smoke` | done 24 Dec: PASS |
+| S6 on a laptop (Docker) and on the workstation | `python -m spikes.s6_pq_overhead` | done 24 Dec: `results/spikes/S6_pq_overhead_{laptop,workstation}_run{1,2,3}.json`, own PR |
 
 ## 3. The benchmark (E7, after Gate 1)
 

@@ -18,8 +18,8 @@ exist only so that the run can be compared with the batched loop; a real deploym
 message of their own, and their bytes are counted apart (`harness_bytes`), never in the cost of the channel.
 
 Two checks (plan, section 3):
-  1. processes against the batched loop: `--check-loop` runs both in float64; the final weights must agree within
-     fqml.fl.equivalence.TOLERANCE;
+  1. processes against the batched loop: `--check-loop` runs both in float64; the final weights, and the logits
+     they give on every row, must agree within fqml.fl.equivalence.TOLERANCE;
   2. channel against no channel: runs that differ only in the PQ settings or the link must end with exactly the same
      weights as the `none` run (compared by SHA-256 in `summary`).
 
@@ -348,7 +348,7 @@ def run(model="vqc", settings="default", link="lan", *, dataset="synthetic", spl
         seed=0, sites=10, sites_per_round=None, rounds=20, local_steps=50, batch=64, lr=None, rows_per_type=None,
         dtype="float32", check_loop=False, out=OUT, force=False, log=print) -> dict:
     from fqml.exp.results import environment, now, read_json, write_json
-    from fqml.fl.equivalence import TOLERANCE, sqrt_class_weights
+    from fqml.fl.equivalence import sqrt_class_weights
     if settings not in SETTINGS or link not in LINKS:
         raise SystemExit(f"settings: {', '.join(SETTINGS)}; links: {', '.join(LINKS)}")
     if check_loop:
@@ -426,7 +426,7 @@ def run(model="vqc", settings="default", link="lan", *, dataset="synthetic", spl
     loop = None
     if check_loop:
         loop = against_batched_loop(job, X, y, parts, w, final)
-        loop["passed"] = loop["max_weight_diff"] <= TOLERANCE and loop["weights_moved"]
+        loop["passed"] = loop["equal"] and loop["weights_moved"]
     result = {
         "format": FORMAT, "status": "done", "run_id": rid, "experiment": 7,
         "setting": {"model": model, "pq": settings, "describe": cfg.describe(),
@@ -454,19 +454,31 @@ def run(model="vqc", settings="default", link="lan", *, dataset="synthetic", spl
     log(f"{rid}: {per_round[0]:,} B per round ({result['bytes']['ratio_to_raw']:.2f} x the bare weights), round "
         f"{result['seconds']['round_median'] * 1e3:.0f} ms"
         + (f", batched loop: max weight difference {loop['max_weight_diff']:.1e}, "
-           f"{'PASS' if loop['passed'] else 'FAIL'}" if loop else ""))
+           f"max logit difference {loop['max_logit_diff']:.1e}, {'PASS' if loop['passed'] else 'FAIL'}" if loop else ""))
     return result
 
 
 def against_batched_loop(job, X, y, parts, w, final) -> dict:
+    """The final weights against run_fedavg's, and the outputs both give on all the rows, by the same rule as
+    fqml.fl.equivalence.compare_modes."""
     import torch
+    from torch.func import functional_call
     from fqml.fl.batched import run_fedavg
-    start = {n: p.detach().clone() for n, p in _build(job).named_parameters()}
+    from fqml.fl.equivalence import TOLERANCE
+    model = _build(job)
+    start = {n: p.detach().clone() for n, p in model.named_parameters()}
     ref = run_fedavg(_build(job), X, y, parts, rounds=job["rounds"], clients_per_round=job["sites_per_round"],
                      local_steps=job["local_steps"], batch_size=job["batch"], lr=job["lr"], class_weights=w,
                      seed=job["seed"], dtype=getattr(torch, job["dtype"]))
-    return {"max_weight_diff": max(float(np.abs(ref.params[n].numpy() - final[n]).max()) for n in final),
-            "weights_moved": any(not np.allclose(final[n], start[n].numpy()) for n in final)}
+    got = {n: torch.from_numpy(final[n]) for n in final}
+    rows = torch.as_tensor(np.asarray(X), dtype=getattr(torch, job["dtype"]))
+    with torch.no_grad():
+        logit_diff = float((functional_call(model, ref.params, (rows,))
+                            - functional_call(model, got, (rows,))).abs().max())
+    weight_diff = max(float(np.abs(ref.params[n].numpy() - final[n]).max()) for n in final)
+    return {"max_weight_diff": weight_diff, "max_logit_diff": logit_diff,
+            "weights_moved": any(not np.allclose(final[n], start[n].numpy()) for n in final),
+            "equal": weight_diff <= TOLERANCE and logit_diff <= TOLERANCE}
 
 
 # ---- tables ------------------------------------------------------------------------------------------------------
@@ -496,8 +508,10 @@ def summary(out=OUT) -> dict:
                      "server CPU s": round(t["server_cpu"], 2), "site CPU s": round(t["site_cpu_median"], 2),
                      "server peak MB": round(r["memory_mb"]["server_peak"]),
                      "site peak MB": round(r["memory_mb"]["site_peak_median"]),
+                     "machine": r["environment"]["machine"],
                      "weights equal to none": exact,
                      "batched loop max diff": (r["against_batched_loop"] or {}).get("max_weight_diff"),
+                     "batched loop max logit diff": (r["against_batched_loop"] or {}).get("max_logit_diff"),
                      "batched loop check": {None: None, True: "PASS", False: "FAIL"}[
                          (r["against_batched_loop"] or {}).get("passed")]})
     order = {n: i for i, n in enumerate(SETTINGS)}
@@ -506,13 +520,18 @@ def summary(out=OUT) -> dict:
     df.to_csv(out / "e7_cost.csv", index=False)
     cost = df[df["batched loop check"].isna()]
     from fqml.eval.e0_tables import md_table
-    env = runs[0]["environment"]
     p = runs[0]["params"]
+
+    def where(group):
+        on = sorted({f"{r['environment']['machine']} ({r['environment']['platform']})" for r in group})
+        return f"{len(group)} runs on {', '.join(on)}"
+    checks = [r for r in runs if r["against_batched_loop"]]
+    costs = [r for r in runs if not r["against_batched_loop"]]
     parts = ["# E7: cost of the post-quantum channel on real federated messages\n\nGenerated by `python -m "
              "experiments.e7_pq_federated summary`. Do not edit: re-run it.\n\n"
-             f"{len(runs)} runs on {', '.join(sorted({r['environment']['machine'] for r in runs}))} "
-             f"({env['platform']}), data: {', '.join(sorted(df['data'].unique()))}. "
-             "Bytes are exact and the same on every machine; times are for this machine only, and with more "
+             f"Cost tables: {where(costs)}. " + (f"Batched-loop checks: {where(checks)}. " if checks else "")
+             + f"Data: {', '.join(sorted(df['data'].unique()))}. "
+             "Bytes are exact and the same on every machine; times are for the machine named here only, and with more "
              f"processes than cores the round time is mostly local training ({p['local_steps']} steps) and waiting: "
              "read the crypto column for the channel's own cost.\n"]
     if (df["data"] == "synthetic").any():
@@ -523,7 +542,8 @@ def summary(out=OUT) -> dict:
                  f"{int(cost['weights equal to none'].notna().sum())} other runs.\n")
     for _, r in df[df["batched loop check"].notna()].iterrows():
         parts.append(f"- Processes against the batched loop (`{r['model']}`, `{r['settings']}`, float64): largest "
-                     f"weight difference {r['batched loop max diff']:.1e}, {r['batched loop check']}.\n")
+                     f"weight difference {r['batched loop max diff']:.1e}, largest logit difference "
+                     f"{r['batched loop max logit diff']:.1e}, {r['batched loop check']}.\n")
     cols = ["model", "parameters", "settings", "bytes per round", "x bare weights", "handshake bytes per site",
             "total bytes", "round ms", "handshake ms (site)", "server crypto ms per round", "server CPU s",
             "site CPU s", "server peak MB", "site peak MB"]

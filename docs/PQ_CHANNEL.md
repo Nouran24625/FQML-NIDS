@@ -133,7 +133,7 @@ site, and forcing a weaker mode. Every rejection raises a `SecurityError` and cl
 
 - `python -m experiments.e7_pq_federated run --model vqc --settings default`: a real federated run, one process for the
   server and one per site; `grid` runs every setting, `summary` writes `results/e7/E7_tables.md`. `--check-loop`
-  compares the final weights with the batched loop.
+  compares the final weights, and the logits they give, with the batched loop.
 - `python -m experiments.e7_link_attacks`: fourteen attacks by a man in the middle → `results/e7/attacks.md`.
 - `python -m spikes.s6_pq_overhead` (about a minute): handshake time and bytes, bytes per model message,
   send/receive time for 64, 10k and 1M parameters, per setting → `results/spikes/S6_pq_overhead.json`.
