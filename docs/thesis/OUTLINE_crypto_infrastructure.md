@@ -56,7 +56,7 @@ federated messages (E7), and the machinery that makes every result in the thesis
 
 ### 6. Attacks on the live link (first run 24 Dec)
 - An attacker node in the lab: handshake editing relay, replay, downgrade, impostor keys; each rejected with its
-  reason. Twelve attacks against four settings: `results/e7/attacks.md`. In the lab network with an attacker node: to
+  reason. Fourteen attacks against four settings: `results/e7/attacks.md`. In the lab network with an attacker node: to
   do.
 
 ## Part II — Infrastructure for repeatable, leakage-free results

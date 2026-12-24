@@ -120,8 +120,8 @@ reading the models, changing them, replaying or reordering messages, pretending 
 site, and forcing a weaker mode. Every rejection raises a `SecurityError` and closes the connection.
 
 **Not** protected (other parts of the project, or out of scope):
-- being kept busy: `accept_sites` survives silent clients, but an attacker who opens more than 32 connections at once
-  can still crowd out honest sites, and one who cuts the line stops the training;
+- being kept busy: `accept_sites` survives up to 31 silent clients, but an attacker who opens 32 or more connections at
+  once can still crowd out honest sites (`connect()` does not retry), and one who cuts the line stops the training;
 - a real site that sends a poisoned update with a valid signature: that is the job of the robust
   aggregators and attack experiments (Phase 1–3); the signatures do tell you *which* site sent it;
 - message sizes and timing, which stay visible on the network;
@@ -134,7 +134,7 @@ site, and forcing a weaker mode. Every rejection raises a `SecurityError` and cl
 - `python -m experiments.e7_pq_federated run --model vqc --settings default`: a real federated run, one process for the
   server and one per site; `grid` runs every setting, `summary` writes `results/e7/E7_tables.md`. `--check-loop`
   compares the final weights with the batched loop.
-- `python -m experiments.e7_link_attacks`: twelve attacks by a man in the middle → `results/e7/attacks.md`.
+- `python -m experiments.e7_link_attacks`: fourteen attacks by a man in the middle → `results/e7/attacks.md`.
 - `python -m spikes.s6_pq_overhead` (about a minute): handshake time and bytes, bytes per model message,
   send/receive time for 64, 10k and 1M parameters, per setting → `results/spikes/S6_pq_overhead.json`.
 - `tests/test_pq_channel.py`: every mode; tampering, replay, reordering, unknown/impostor keys,

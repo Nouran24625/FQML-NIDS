@@ -317,23 +317,26 @@ traffic (section 6), so they may need to stay private for years.
 - **Messages** are encrypted and authenticated with AES-256-GCM and numbered, one key per direction.
 - **Models** are also signed by themselves, with their round, purpose and sender, so a stored model can be checked later.
 
-**What was tried against it.** *[E7, synthetic rows]* A man in the middle that knows the protocol ran twelve attacks
+**What was tried against it.** *[E7, synthetic rows]* A man in the middle that knows the protocol ran fourteen attacks
 on TCP connections between a site and the server, on one machine (`results/e7/attacks.md`): reading the weights,
 changing each field of the handshake, posing as the server or as a site, an unknown site, pushing one side to weaker
-settings, changing weights, replaying an old round, dropping and renumbering updates, replaying a whole session,
-forging a stored model, and opening connections that say nothing.
-- Without protection, ten of the twelve succeed. Of the other two, a downgrade does not apply, because nothing is
-  weaker, and silent connections hold up nobody.
-- With the channel, the first eleven fail. The recorded bytes do not show the weights, and each of the other ten ends in
-  a named error that closes the connection or refuses the model. Silent connections again have no effect.
-- The classical setting (X25519, Ed25519) stops the same eleven. This is expected: no attacker in the lab has a quantum
+settings, changing the global model, changing a site's update, replaying an old round, dropping and renumbering updates,
+sending the server its own models back as updates, replaying a whole session, forging a stored model, and opening eight
+connections that say nothing.
+- Without protection, twelve of the fourteen succeed. Of the other two, a downgrade does not apply, because nothing is
+  weaker, and eight silent connections hold up nobody.
+- With the channel, the first thirteen fail. The recorded bytes show neither the global models nor the site's updates,
+  and each of the other twelve ends in a named error that closes the connection or refuses the model. Eight silent
+  connections again have no effect.
+- The classical setting (X25519, Ed25519) stops the same thirteen. This is expected: no attacker in the lab has a quantum
   computer. The difference between the two settings is what a recording is worth later. That rests on the standards and
   cannot be shown by an experiment.
 
 **What it does not cover.** The channel proves *who* sent an update, not that the update is honest. A site with a valid
 key that suppresses an attack family passes every check above, and section 4 shows that on sites with different attack
 types the robust rules do not stop it either. The signature does say which site to investigate. Message sizes and
-timing stay visible, and an attacker who cuts the line stops the training.
+timing stay visible, and an attacker who cuts the line stops the training. So can one who opens many connections: the
+server handles 32 unfinished handshakes at once, so 32 or more silent connections can still keep honest sites out.
 
 ## 8. Limits
 

@@ -291,9 +291,10 @@ run_fedavg(model, X, y, parts, *, rounds, clients_per_round, local_steps=50, bat
     numpy arrays come back (`fqml.pq.serialize.to_torch` converts). `Link.stats`: handshake time and bytes
     on the wire, for E7.
     `Listener.accept_sites(n, timeout=120) -> {site: Link}` waits for `n` different sites with the handshakes side by
-    side, so a client that connects and stays silent holds up nobody; refused connections are listed in
-    `Listener.refused`. A handshake must finish within `Listener(handshake_timeout=10)` seconds in total, and no
-    handshake frame may be over 64 KB. A server for more than one site uses `accept_sites`.
+    side, so a client that connects and stays silent holds up nobody (up to 31 of them: at 32 unfinished handshakes
+    new connections are dropped); refused connections are listed in `Listener.refused`. A handshake must finish within
+    `Listener(handshake_timeout=10)` seconds in total, and no handshake frame may be over 64 KB; both limits hold for
+    `accept()` too. A server for more than one site uses `accept_sites`.
   - **E7 runs** (`experiments/e7_pq_federated.py`) sign the run's token into every model's `meta["run"]` and refuse a
     model signed for another run; the envelope itself carries only the round, the purpose and the signer.
   - **Errors:** every failed check raises a `fqml.pq.primitives.SecurityError` (`HandshakeError`,
@@ -343,4 +344,4 @@ run_fedavg(model, X, y, parts, *, rounds, clients_per_round, local_steps=50, bat
 | 2.5.0 | 2 Dec 2026 | Section 1.3 (Ganna): per-fold preprocessing implemented as specified in DATA-6 (`fqml.data.preprocess`: `fit`, `Preprocessor`, settings files `results/preprocess/<dataset>_<protocol>_f<fold>.json`, format `fqml-preprocess/1`); `IAT` and `Number` excluded by default (35 features); `all` and `top8` feature sets | Ganna, Kareem, Sheghaf, Nouran (recorded in the approvals PR, Dec 2026) |
 | 2.5.1 | 5 Dec 2026 | Section 1.3 (Ganna), additive: `settings_path(dataset, protocol, fold, out_dir, suffix="")` and `python -m fqml.data.preprocess ... --suffix <s>` write settings files `results/preprocess/<dataset>_<protocol>_f<fold><suffix>.json` (E0 protocol B sensitivity check, PREREG_E0 §7: suffix `.noTotRate`, fitted with `--exclude "IAT,Number,Tot sum,Rate"`). Existing calls and files unchanged | Pending (this PR) |
 | 2.6.0 | 14 Dec 2026 | DATA-8b (spec #100). **1.1:** CICIoMT2024 cleaned file (`is_attack`, `cic_split`; MQTT `y` = −1; `evaluate()` skips `y` < 0 in the 8- and 7-class scores, counts them as attacks in the binary score). **1.2:** protocol C manifest (one fold, `train_from`, empty train and validation; `check_manifest` rule; `build-c`), protocol `S` named. **5:** protocol `S`; protocol C fold = the protocol A fold of the scored model (5 × 3 runs). Existing files, manifests and run IDs unchanged | Pending (this PR; needs all four, section 5 Sheghaf) |
-| 2.7.0 | 24 Dec 2026 | Section 4 (Sheghaf), additive: `Listener.accept_sites(n)` (handshakes side by side), `Listener(handshake_timeout=10)` as a limit on the whole handshake, `Listener.refused`, handshake frames of at most 64 KB. `accept()`, `connect()`, `Link` and the bytes on the wire are unchanged | Pending (this PR) |
+| 2.7.0 | 24 Dec 2026 | Section 4 (Sheghaf), additive: `Listener.accept_sites(n)` (handshakes side by side), `Listener(handshake_timeout=10)` as a limit on the whole handshake, `Listener.refused`, handshake frames of at most 64 KB. The signature of `accept()` is unchanged, but it now has the same two limits: 10 s for the whole handshake (`handshake_timeout`) and 64 KB per handshake frame. `connect()` has the 64 KB limit too. `Link` and the bytes on the wire are unchanged | Pending (this PR) |
