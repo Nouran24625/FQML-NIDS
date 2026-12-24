@@ -234,6 +234,7 @@ def protocol_c_rows(shift=-0.4):
                       "dataset": "ciciomt2024", "protocol": "C", "scored_run": r["run_id"], "train_rows": None,
                       "train_pool_rows": None, "test_rows": 9_000_000, "all_rows": 8_000_000, "test_twin_share": None,
                       "no_twin_c8_macro_f1": None, "no_twin_c7m_macro_f1": None, "all_fpr_reached_fpr_1pct": 0.3,
+                      "all_fpr_reached_fpr_0.1pct": 0.12,
                       "outside_rows": 1_000_000, "outside_detected_fpr_1pct": 0.4})
             rows.append(r)
     return rows
@@ -253,12 +254,41 @@ def test_protocol_c_uses_the_scored_runs_training_block(tmp_path):
     assert all(v == "ok" for v in status.values()) and "t12" in status, status
     models = pd.read_csv(tmp_path / "out" / "t12_models_C.csv")
     assert set(models["model"]) == set(e0_tables.CORE) and (models["runs"] == 15).all()
+    assert models["all_fpr_reached_fpr_1pct_mean"].eq(0.3).all()
+    assert models["all_fpr_reached_fpr_0.1pct_mean"].eq(0.12).all()
+    vqc = models.set_index("model").loc["vqc"]                             # recall at each threshold, not mixed up
+    for col in ("all_recall_fpr_1pct", "all_recall_fpr_0.1pct"):
+        want = c[c["model"] == "vqc"].groupby("fold")[col].mean().mean()
+        assert vqc[f"{col}_mean"] == pytest.approx(want, abs=1e-5)
+    text = (tmp_path / "out" / "E0_tables.md").read_text()
+    assert "false-alarm rate the 0.1% threshold reaches on CICIoMT2024" in text
+    assert "Every fold scores the same CICIoMT2024 rows" in text and "is left out of this table" not in text
     t1 = pd.read_csv(tmp_path / "out" / "t12_report_table1.csv")
     assert len(t1) == 8 and {f"{p}: difference [95% CI]" for p in "ABC"} <= set(t1.columns)
     a = pd.read_csv(tmp_path / "out" / "t1_primary_A.csv")                 # adding C changes nothing under A
     pd.testing.assert_frame_equal(a, e0_tables.t_primary(full_log(), "A")[1].round(4), check_dtype=False)
     with pytest.raises(ValueError, match="missing"):                       # C runs without their protocol A runs
         stats.e0_primary(log[log["protocol"] == "C"], "C")
+
+
+def test_report_table1_names_a_protocol_it_leaves_out(tmp_path):
+    """An unfinished protocol must not look like a finished table: section 12 names it and says what is missing."""
+    log = pd.concat([full_log(), pd.DataFrame(protocol_c_rows())], ignore_index=True)
+    b_part = log[~((log["protocol"] == "B") & (log["model"] == "rff") & (log["fold"] == 4))]
+    table, left_out = e0_tables.t_report_table1(b_part)
+    assert list(left_out) == ["B"] and "rff" in left_out["B"]
+    assert not any(c.startswith("B:") for c in table) and any(c.startswith("C:") for c in table)
+    path = tmp_path / "log.csv"
+    b_part.to_csv(path, index=False)
+    assert e0_tables.build(path, tmp_path / "out")["t12"] == "ok"
+    text = (tmp_path / "out" / "E0_tables.md").read_text()
+    assert f"**Protocol B is left out of this table:** {left_out['B']}" in text
+    c_part = log[~((log["protocol"] == "C") & (log["model"] == "rff") & (log["fold"] == 4))]
+    table, left_out = e0_tables.t_report_table1(c_part)
+    assert list(left_out) == ["C"] and not any(c.startswith("C:") for c in table)
+    c_part.to_csv(path, index=False)                                       # C itself unfinished: no section 12 tables
+    assert "rff" in e0_tables.build(path, tmp_path / "out2")["t12"]
+    assert "Not available yet" in (tmp_path / "out2" / "E0_tables.md").read_text().split("## 12.")[1]
 
 
 def test_protocol_c_result_in_the_log():
