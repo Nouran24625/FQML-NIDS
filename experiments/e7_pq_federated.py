@@ -329,6 +329,21 @@ def run_id(model, settings, link, dataset, split, protocol, fold, seed, rounds, 
     return make_run_id(7, dataset, model, v, protocol, fold, seed)
 
 
+def _check_same_run(stored, asked, path):
+    """The run ID does not name every setting, so a finished file is reused only if it was made with the settings asked
+    for now. SystemExit names each one that differs."""
+    s, p = stored["setting"], stored["params"]
+    have = {k: p[k] for k in asked if k != "rows_per_type"}
+    have["rows_per_type"] = s.get("rows_per_type")
+    if have["rows_per_type"] is None and s["dataset"] == "synthetic":     # files of 24 Dec: every type has equally many
+        from fqml.data.label_maps import load_label_map
+        have["rows_per_type"] = p["rows"] // len(load_label_map("ciciot2023")[1])
+    differ = [f"{k} {have[k]} (asked for {v})" for k, v in asked.items() if have[k] != v]
+    if differ:
+        raise SystemExit(f"{path} is finished, but with other settings: {', '.join(differ)}. Use another --out, or "
+                         "--force to replace it")
+
+
 def run(model="vqc", settings="default", link="lan", *, dataset="synthetic", split="sites", protocol="A", fold=0,
         seed=0, sites=10, sites_per_round=None, rounds=20, local_steps=50, batch=64, lr=None, rows_per_type=None,
         dtype="float32", check_loop=False, out=OUT, force=False, log=print) -> dict:
@@ -340,17 +355,22 @@ def run(model="vqc", settings="default", link="lan", *, dataset="synthetic", spl
         dtype = "float64"
     rid = run_id(model, settings, link, dataset, split, protocol, fold, seed, rounds, sites, dtype)
     path = Path(out) / "runs" / f"{rid}.json"
-    if _finished(path) and not force:
-        log(f"{rid}: already finished, skipped")
-        return read_json(path)
-    X, y, native, k = (synthetic_rows(rows_per_type or 200, seed) if dataset == "synthetic" else
-                       real_rows(dataset, protocol, fold, rows_per_type or 5000, log))
-    parts = make_parts(split, native, sites, seed)
+    rows_per_type = rows_per_type or (200 if dataset == "synthetic" else 5000)
+    sites_per_round = sites_per_round or sites
     lr = lr or LR.get(model, 0.01)
+    if _finished(path) and not force:
+        stored = read_json(path)
+        _check_same_run(stored, {"local_steps": local_steps, "batch": batch, "lr": lr, "rows_per_type": rows_per_type,
+                                 "sites_per_round": sites_per_round}, path)
+        log(f"{rid}: already finished, skipped")
+        return stored
+    X, y, native, k = (synthetic_rows(rows_per_type, seed) if dataset == "synthetic" else
+                       real_rows(dataset, protocol, fold, rows_per_type, log))
+    parts = make_parts(split, native, sites, seed)
     w = sqrt_class_weights(y, k)
     cfg = SETTINGS[settings]()
     job = {"model": model, "settings": settings, "n_in": X.shape[1], "n_classes": k, "seed": seed, "dtype": dtype,
-           "sizes": [len(p) for p in parts], "sites_per_round": sites_per_round or sites, "rounds": rounds,
+           "sizes": [len(p) for p in parts], "sites_per_round": sites_per_round, "rounds": rounds,
            "local_steps": local_steps, "batch": batch, "lr": lr, "class_weights": w.tolist(),
            "run_token": f"{rid}/{secrets.token_hex(8)}"}
     tmp = Path(tempfile.mkdtemp(prefix="e7-"))
@@ -412,7 +432,7 @@ def run(model="vqc", settings="default", link="lan", *, dataset="synthetic", spl
         "setting": {"model": model, "pq": settings, "describe": cfg.describe(),
                     "updates_signed": cfg.encrypted and settings not in UNSIGNED_UPDATES, "link": link,
                     "link_profile": LINKS[link], "split": split, "dataset": dataset, "protocol": protocol,
-                    "fold": fold, "seed": seed, "dtype": dtype},
+                    "fold": fold, "seed": seed, "dtype": dtype, "rows_per_type": rows_per_type},
         "params": {k_: job[k_] for k_ in ("sites_per_round", "rounds", "local_steps", "batch", "lr", "sizes")}
         | {"sites": sites, "n_params": n_params, "rows": int(len(y))},
         "bytes": {"per_round": med(per_round), "per_round_min": min(per_round), "per_round_max": max(per_round),

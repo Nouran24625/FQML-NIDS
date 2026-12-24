@@ -49,6 +49,11 @@ def test_processes_equal_the_batched_loop_and_settings_do_not_change_the_weights
     assert slow["seconds"]["round_median"] > 0.2                       # one 200 ms round trip at least
     assert e7.run("mlp_p64", "none", out=tmp_path, **QUICK)["finished"] == none["finished"]       # skipped
 
+    for other in ({"local_steps": 3}, {"batch": 9}, {"lr": 0.5}, {"rows_per_type": 11}, {"sites_per_round": 3}):
+        name = next(iter(other))                                       # same run ID, other settings: never reused
+        with pytest.raises(SystemExit, match=f"other settings: {name} "):
+            e7.run("mlp_p64", "none", out=tmp_path, **{**QUICK, **other})
+
     t = e7.summary(tmp_path)["table"]
     assert t["weights equal to none"].dropna().all() and (t["batched loop check"].dropna() == "PASS").all()
     text = (tmp_path / "E7_tables.md").read_text()
@@ -60,6 +65,17 @@ def test_processes_equal_the_batched_loop_and_settings_do_not_change_the_weights
     path.write_text(json.dumps(bad))
     with pytest.raises(SystemExit, match="fail a weight check"):
         e7.summary(tmp_path)
+
+
+def test_the_committed_runs_are_reused_only_with_their_own_settings():
+    """The files of 24 Dec do not store rows_per_type; they used 5 local steps, and the default is 50."""
+    said = []
+    r = e7.run("mlp_p64", "none", local_steps=5, log=said.append)
+    assert "already finished" in said[0] and "rows_per_type" not in r["setting"]
+    with pytest.raises(SystemExit, match=r"local_steps 5 \(asked for 50\)"):
+        e7.run("mlp_p64", "none", log=said.append)
+    with pytest.raises(SystemExit, match=r"rows_per_type 200 \(asked for 100\)"):
+        e7.run("mlp_p64", "none", local_steps=5, rows_per_type=100, log=said.append)
 
 
 def test_a_model_signed_for_another_run_is_refused():
@@ -80,3 +96,5 @@ def test_attacks_on_the_link(name):
     res = attacks.run_all([name], log=lambda m: None)
     assert res["unexpected"] == [] and len(res["results"]) == len(attacks.ATTACKS)
     assert "| read the weights |" in attacks.to_markdown(res, [name])
+    if name == "none":                                       # the check can see both directions when nothing is sealed
+        assert res["results"][0]["reason"] == "read the global models and the site's updates"

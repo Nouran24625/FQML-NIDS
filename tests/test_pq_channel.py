@@ -21,7 +21,7 @@ from fqml.pq.channel import (ClientHandshake, HandshakeError, IntegrityError, Se
                              open_model, sign_model)
 from fqml.pq.config import CONFIG_DIR, ConfigError, PQConfig, load_config
 from fqml.pq.keys import Identity, KeyFileError, TrustStore, generate_identity, load_identity, save_identity
-from fqml.pq.link import Link, LinkStats, Listener, connect, load_server, load_site
+from fqml.pq.link import MAX_PENDING, Link, LinkStats, Listener, connect, load_server, load_site
 from fqml.pq.serialize import FormatError, dumps_weights, loads_weights, pack, unpack
 
 HAVE_OQS = importlib.util.find_spec("oqs") is not None
@@ -554,6 +554,25 @@ def test_a_silent_client_does_not_hold_up_accept_sites():
             assert out[name].recv() == name.encode()
             assert link.sock.gettimeout() == 30
             link.close()
+        for c in silent:
+            c.close()
+
+
+@pytest.mark.parametrize("n_silent, linked", [(MAX_PENDING - 1, True), (MAX_PENDING, False)])
+def test_how_many_silent_clients_accept_sites_survives(n_silent, linked):
+    """The documented limit (docs/PQ_CHANNEL.md section 5): MAX_PENDING silent clients at once keep an honest site out."""
+    cfg = SETTINGS["none"]
+    out = {}
+    with Listener(cfg, "server", None, port=0, timeout=5, handshake_timeout=5) as lst:
+        silent = [socket.create_connection(lst.address) for _ in range(n_silent)]
+        t = _site_thread(cfg, "site-01", "server", lst.address[1], out)
+        if linked:
+            lst.accept_sites(1, timeout=3)["site-01"].close()
+        else:
+            with pytest.raises(TimeoutError, match="0 of 1 sites"):
+                lst.accept_sites(1, timeout=1.5)
+            assert any("unfinished handshakes" in r for r in lst.refused)
+        t.join(timeout=10)
         for c in silent:
             c.close()
 

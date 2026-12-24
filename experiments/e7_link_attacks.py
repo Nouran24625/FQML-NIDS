@@ -26,7 +26,7 @@ import numpy as np
 from fqml.pq.channel import open_model, sign_model
 from fqml.pq.config import load_config
 from fqml.pq.keys import TrustStore, generate_identity
-from fqml.pq.link import DATA, HANDSHAKE, LinkClosed, Listener, _recv_frame, _send_frame, connect
+from fqml.pq.link import DATA, HANDSHAKE, MAX_PENDING, LinkClosed, Listener, _recv_frame, _send_frame, connect
 from fqml.pq.primitives import SecurityError
 from fqml.pq.serialize import dumps_weights, loads_weights, pack, unpack
 
@@ -154,10 +154,14 @@ def eavesdrop(w):
     out = w.session()
     if out["site_error"] or out["server_error"] or len(out["server"]) != 3:
         raise RuntimeError(f"the honest session failed: {reason(out['site_error'], out['server_error'])}")
-    wire = b"".join(b for _, _, b in out["seen"])
-    if model(0)["bias"].tobytes() in wire:
-        return "SUCCEEDS", ""
-    return "rejected", "the weights do not appear in the recorded bytes (AES-256-GCM)"
+    read = []                                                # the updates matter most: they come from a site's traffic
+    for what, d, first in (("the global models", TO_SITE, 0), ("the site's updates", TO_SERVER, 10)):
+        wire = b"".join(b for direction, _, b in out["seen"] if direction == d)
+        if any(v.tobytes() in wire for r in range(3) for v in model(first + r).values()):
+            read.append(what)
+    if read:
+        return "SUCCEEDS", f"read {' and '.join(read)}"
+    return "rejected", "neither the global models nor the site's updates appear in the recorded bytes (AES-256-GCM)"
 
 
 def flip(value):
@@ -233,13 +237,22 @@ def downgrade(w):
     return verdict(bool(bad), (bad or outs)[0])
 
 
-def tamper_weights(w):
+def _flip_weight_bit(direction):
     def hook(d, i, kind, body):
-        if d == TO_SITE and kind == DATA:                    # the last bytes of `none`'s envelope are the weights
+        if d == direction and kind == DATA:                  # the last bytes of `none`'s envelope are the weights
             body = body[:-2] + bytes([body[-2] ^ 0x40]) + body[-1:]
         return [(kind, body)]
-    out = w.session(hook)
+    return hook
+
+
+def tamper_weights(w):
+    out = w.session(_flip_weight_bit(TO_SITE))
     return verdict(any(not same(m, r) for r, m in enumerate(out["site"])), out)
+
+
+def tamper_update(w):
+    out = w.session(_flip_weight_bit(TO_SERVER))
+    return verdict(any(not same(m, 10 + r) for r, m in enumerate(out["server"])), out)
 
 
 def _renumber(body, seq):
@@ -284,6 +297,29 @@ def drop_and_renumber(w):
         return [(kind, body)]
     out = w.session(hook)
     return verdict(bool(out["server"]) and same(out["server"][0], 11), out)
+
+
+def reflect(w):
+    """The server gets its own global models back in place of the site's updates, relabelled where they can be. The
+    sequence numbers and rounds already fit: both sides count from 0."""
+    sent = []
+
+    def hook(d, i, kind, body):
+        if kind != DATA:
+            return [(kind, body)]
+        if d == TO_SITE:
+            sent.append(body)
+            return [(kind, body)]
+        body = sent[int.from_bytes(body[:SEQ], "big")]       # the site answers only after it has all three models
+        try:
+            f = unpack(body[SEQ:])
+            f.update(purpose="update", signer="site-01")
+            body = body[:SEQ] + pack(f)
+        except ValueError:                                   # sealed: the attacker cannot open it
+            pass
+        return [(kind, body)]
+    out = w.session(hook)
+    return verdict(bool(out["server"]) and same(out["server"][0], 0), out)
 
 
 def replay_session(w):
@@ -352,8 +388,10 @@ ATTACKS = {
     "unknown site": (unknown_site, "connects as site-99", S, R),
     "downgrade": (downgrade, "pushes one side to weaker settings, and hides it from the other", "not applicable", R),
     "change the weights": (tamper_weights, "flips one bit of each global model", S, R),
+    "change an update": (tamper_update, "flips one bit of each of the site's updates", S, R),
     "replay an old round": (replay_old_round, "sends round 0's model again as round 2", S, R),
     "drop and renumber": (drop_and_renumber, "drops an update and renumbers the rest", S, R),
+    "reflect": (reflect, "sends the server its own models back as the site's updates", S, R),
     "replay a whole session": (replay_session, "resends everything a site sent before", S, R),
     "forge a stored model": (forged_stored_model, "changes the weights, round and purpose of a saved model", S, R),
     "silent clients": (silent_clients, "opens 8 connections and says nothing", "no effect", "no effect"),
@@ -393,9 +431,10 @@ def to_markdown(res, settings=SETTINGS) -> str:
                  "computer. "
                  "The difference is what a recording made today is worth later: a quantum computer could recover "
                  "`classical`'s X25519 keys from it and read the weights, which ML-KEM is there to prevent. That "
-                 "cannot be tested here; it rests on FIPS 203.\n\nNot covered here: a real site that sends a poisoned "
-                 "update with its own key, "
-                 "message sizes and timing, and cutting the line.")
+                 "cannot be tested here; it rests on FIPS 203.\n\nThe silent clients are 8 on purpose: `accept_sites` "
+                 f"handles {MAX_PENDING} unfinished handshakes at once and drops what comes on top, so {MAX_PENDING} or "
+                 "more silent connections can still keep an honest site out.\n\nNot covered here: a real site that sends a "
+                 "poisoned update with its own key, message sizes and timing, and cutting the line.")
     return "\n".join(lines) + "\n"
 
 
