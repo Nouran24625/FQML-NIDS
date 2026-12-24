@@ -224,6 +224,9 @@ def test_results_log(world, tmp_path):
     r = read_json(out / "runs" / "E0-ciciot2023-lr-c8.top8-A-f0-s0.json")
     assert flatten(r)["all_c8_macro_f1"] == r["test"]["all"]["c8"]["macro_f1"]
     assert flatten(r)["train_rows"] == r["rows"]["train"] and flatten(r)["train_pool_rows"] == r["rows"]["train_pool"]
+    types = r["test"]["per_type"]["types"]                     # per-type columns (report table 4, EVAL-4 t9)
+    assert types and all(flatten(r)[f"type:{t}:rows"] == types[t]["rows"] for t in types)
+    assert all(f"type:{t}:detection_fpr_1pct" in csv.columns for t in types)
     dup = tmp_path / "copy" / "runs"
     dup.mkdir(parents=True)
     shutil.copy(out / "runs" / "E0-ciciot2023-lr-c8.top8-A-f0-s0.json", dup / "x.json")
