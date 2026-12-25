@@ -1,6 +1,6 @@
 # DATA-8b spec: CICIoMT2024 cleaner, label map, quality report, protocol C and FED-8 manifests
 
-**Status:** final; Q1–Q7 decided (Q1–Q3, Q5 by Nouran, 6 Dec; Q4 and Q5 confirmed by Kareem in his review of #87; Nouran's four review points of #87 applied, 14 Dec). Approved by Ganna (#100, 18 Dec); the interface change still needs Kareem and Sheghaf (section 5). Built in #101: deliverables 1–4, 6 and 8 (protocol C part); not built yet: 5 (Ganna, cross-dataset twins in #104), 7 (Kareem, FED-8) · **Owner:** Ganna · **Reviewers:** Nouran (protocol C), Kareem (FED-8)
+**Status:** final; Q1–Q7 decided (Q1–Q3, Q5 by Nouran, 6 Dec; Q4 and Q5 confirmed by Kareem in his review of #87; Nouran's four review points of #87 applied, 14 Dec). Approved by Ganna (#100, 18 Dec); the interface change still needs Kareem and Sheghaf (section 5). Built in #101: deliverables 1–4, 6 and 8 (protocol C part); 5 (Ganna, cross-dataset twins) in #104; 7 (Kareem, FED-8 manifest) built 24 Dec, INTERFACES 2.8.0 · **Owner:** Ganna · **Reviewers:** Nouran (protocol C), Kareem (FED-8)
 **Interface change:** INTERFACES 2.5.1 → 2.6.0 (after #82; sections 1.1, 1.2 and 5; `evaluate()` skips y < 0 in the
 multiclass scores). Needs approval from all four; section 5 is Sheghaf's.
 **Date:** 4 Dec 2026 · **Depends on:** DATA-8a and D16 (#70, merged) · **Needed by:** DATA-9, protocol C runs, FED-8
@@ -181,6 +181,10 @@ Per attack type, in the row order of section 3 (`[CIC test][CIC train parts]`):
 
 Resulting shares ≈ 61 / 20 / 18 (train / val / test), close to protocol A's 60 / 20 / 20.
 
+**Built (24 Dec):** `python -m fqml.data.folds build-s`; 5,367,084 train, 1,790,203 validation and 1,614,182 test rows.
+Exact twins of a training row on the 35 input features: 13.3% of the test rows and 12.5% of the validation rows, nearly
+all in the ICMP, TCP and SYN floods (`results/data/ciciomt2024_S_twins.md`), so scores are also reported without them.
+
 **Q5: which gap cap.** Protocol A's code uses `gap = min(100, max_gap_frac × smallest block of that type)`
 with `max_gap_frac = 0.1`. Kareem's numbers use 10% of the type's train rows. For Recon-Ping_Sweep
 (740 CIC train rows):
@@ -197,7 +201,9 @@ Big types get the full 100 either way. **Decided (Nouran, 6 Dec): protocol A's c
 CIC split). Proposal: protocol `S` (site), file `ciciomt2024_S.json`. Run-ID parts may not contain `-`.
 **Decided (Kareem, review of #87): `S`.** INTERFACES §1.2 and §5 add `S` (fold 0 only, as for R);
 `fqml/utils/run_id.py` gains `"S"` in the DATA-8b code PR. The E0 runner and `experiments/fed_final.py`
-learn `S` with FED-8 (Kareem), not in this PR.
+learn `S` with FED-8 (Kareem), not in this PR. **Changed 24 Dec (Kareem, reviews of #113):** only
+`experiments/fed8_two_labs.py` takes `S`; its `local` arm is CICIoMT2024 alone, with the same inputs and learning rate
+as the other arms.
 
 `check_manifest` must pass for both files (with the protocol C rule from Q2).
 

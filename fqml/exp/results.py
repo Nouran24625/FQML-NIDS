@@ -180,6 +180,7 @@ def flatten(r: dict) -> dict:
     s = r.get("setting", {})
     tuning = r.get("tuning", {})
     row = {"run_id": r["run_id"], **rid.asdict(),
+           "preliminary": r.get("preliminary"), "trained_on": "+".join(s.get("trained_on") or []) or None,
            "task": s.get("task"), "features": s.get("features"), "rows_per_type": s.get("rows_per_type"),
            "layers": s.get("layers"), "train_shots": s.get("train_shots"),
            "inputs": _get(r, "inputs", "source"), "n_params": _get(r, "params", "n_params"),

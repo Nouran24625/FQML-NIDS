@@ -266,6 +266,18 @@ class Data:
         part.insert(0, "row_id", rows)
         return part
 
+    @property
+    def family_ranges(self) -> dict[str, tuple[int, int]]:
+        """label_ranges of the attack types inside the eight families (without CICIoMT2024's MQTT, y = -1)."""
+        return {lab: r for lab, r in self.label_ranges.items()
+                if self.report["per_label"][lab].get("y", 0) >= 0}
+
+    def family_rows(self, rows) -> np.ndarray:
+        """`rows` without the attack types outside the eight families: no 8-class model can train on them."""
+        if len(self.family_ranges) == len(self.label_ranges):
+            return rows
+        return rows_in_types(rows, self.label_ranges, self.family_ranges)
+
     def source(self):
         """Column batches over the whole file, in row order (fqml.data.quality sources)."""
         from fqml.data.quality import FrameSource, ParquetSource
@@ -464,9 +476,12 @@ def row_keys(data: Data, cache_dir: Path, log=log_to_stdout) -> np.ndarray:
     path = Path(cache_dir) / f"keys_{data.dataset}_{data.tag()}.npy"
     if path.is_file():
         return np.load(path, mmap_mode="r")
-    from fqml.data.quality import Layout, feature_set_keys
+    from types import SimpleNamespace
+
+    from fqml.data.quality import feature_set_keys
     log(f"  twin keys: hashing {data.n_rows:,} rows over {len(data.input_features)} features (once per dataset)")
-    keys = feature_set_keys(data.source(), Layout(data.report, data.dataset), data.input_features,
+    # only the row count is needed; quality.Layout knows the eight families only, not CICIoMT2024's MQTT
+    keys = feature_set_keys(data.source(), SimpleNamespace(n=data.n_rows), data.input_features,
                             lambda *a, **k: None)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.stem}.{os.getpid()}.tmp.npy")
