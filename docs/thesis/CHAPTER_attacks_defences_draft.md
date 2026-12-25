@@ -12,7 +12,7 @@ PQ-1 (#61).
   A few numbers that exist only for fold 0 are marked *[fold 0]*.
 - Section 5's numbers are final for D12's purpose: DATA-6 inputs, 5 folds × 3 seeds, protocols A and B,
   validation block (*[D12]*, #75). Section 6 is method only; its results come after Gate 1 (PREREG_MIA). Numbers
-  from PR #68 (not merged yet) are marked *[PRIV-3, #68]*.
+  from PR #68 (merged 10 Dec) are marked *[PRIV-3, #68]*.
 
 ---
 
@@ -172,7 +172,8 @@ the workstation for the 3,000-parameter MLP (0.002 for the 59-parameter one): sm
 between processors grow over 100 rounds of training. No single run is therefore used as evidence; every number in
 this chapter is a mean over folds and seeds, with its spread.
 
-*Still to add:* the VQC at the tuned learning rate (section 1 has it at lr 0.003).
+*Still to add:* the attack grid on DATA-6 inputs, scored on the test block, with the VQC at its tuned learning rate
+(section 1 already uses it).
 
 ---
 
@@ -312,9 +313,9 @@ more than it does.
   stragglers, sites joining or leaving, or real organisations with different hardware and traffic.
 - **One measurement campaign.** All results are on CICIoT2023, one lab's capture. The sites are slices of the same
   campaign, so they share devices, tools and recording settings; real sites would differ far more. The two-lab run
-  with CICIoMT2024 (FED-8) is a dry run on one split. It waits for its cleaner (DATA-8b) and for the check that shared
-  features mean the same in both datasets (DATA-9). It uses CIC's own train/test split as published, so its scores
-  are also reported without exact twins.
+  with CICIoMT2024 (FED-8) is a dry run on one split. Its cleaner is ready (DATA-8b); it still needs its site
+  manifest and the check that shared features mean the same in both datasets (DATA-9). It uses CIC's own train/test
+  split as published, so its scores are also reported without exact twins.
 - **Shortcuts in the features.** `Number` turned out to be the packet-window size the data was recorded with, not a
   property of the traffic. With it, protocol B caught 98% of unseen attacks at 1% false alarms; without it, 52%. It is
   excluded everywhere (D9). Two features still carry part of the window size and are kept as a named limitation (D9

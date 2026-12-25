@@ -138,6 +138,7 @@ FQML-NIDS is an E-JUST graduation project (Sep 2026 – Jun 2027): a **leakage-a
 | Thu 17 Dec | Gate 1 dry run | All |
 | Fri 18 Dec | WRITE: data chapter outline: done (#98, merged) | Ganna |
 | Fri 18 Dec (not signed off) | **Gate 1; E0 report** (Nouran; data parts Ganna): report draft in #73, open on 22 Dec | All |
+| after Gate 1 | Federated, next (24 Dec; finals on DATA-6 merged in #108): the attack and defence grid on DATA-6 inputs, scored on the test block (runs started 24 Dec; chapter sections 3–4 stay on stand-in inputs until they finish); the FED-8 site manifest `ciciomt2024_S.json` and the two-lab run (PR with INTERFACES 2.8.0; the DATA-9 script is merged in #105, with no agreed thresholds yet) | Kareem |
 | after Gate 1 | DATA-7 + D10 (CICIDS2017), moved by agreement with Nouran (6 Dec); D10 proposal drafted in #107 (not accepted) | Ganna |
 
 **Gate 1 must-pass (status 29 Nov):** 1 fold manifests — accepted, on `data/checkpoint1` · 2 quality report — done (DATA-4) · 3 Checkpoint 1 — done, D9 and D17 accepted (`Number` addition accepted in #81) · 4 CICIoMT2024 — open · 5 E0 protocol A — open (needs runner) · 6 E0 protocol B — open · 7 metrics module and runner — done (#52, #54, #55; tests to be run in H-3); statistics and tables by script — done (#62), report tables in #93 · 8 DP-SGD checks — code and tests done (check 2 in CI); real-data run 3 Dec: False (check 1 F1 at ε = 8: gap 0.052 > 0.05; 25-seed follow-up mean +0.003, 95% CI [−0.014, +0.020]).
