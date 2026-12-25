@@ -3,6 +3,7 @@
   server:  me, trust = load_server(cfg, "keys/default")
            with Listener(cfg, me, trust, host="0.0.0.0", port=9443) as lst:
                link = lst.accept()                                  # one site; handshake inside
+               links = lst.accept_sites(10)                         # or: 10 sites at once, {name: Link}
   site:    me, server = load_site(cfg, "keys/default", "site-01")
            link = connect(cfg, me, server, "10.0.0.5", 9443)          # handshake inside
   both:    link.send_model(weights, round=r, purpose="global")       # encode -> sign -> encrypt -> send
@@ -12,8 +13,10 @@
 
 Frames on the wire: 4-byte length, 1-byte kind (H handshake, D data, A alert, C close), then the bytes.
 A failed handshake sends a short alert saying why before closing, so a wrong setting or a missing key
-gives a clear error on BOTH sides. After any failed check the connection is closed: a stream that
-carried a rejected message cannot be trusted. One Link is used by one thread at a time.
+gives a clear error on BOTH sides. Until a site has proved who it is, it gets little: its handshake must finish
+within `handshake_timeout` seconds in total (however slowly it sends) and its frames may not be over 64 KB.
+After any failed check the connection is closed: a stream that carried a rejected message cannot be trusted. One Link
+is used by one thread at a time.
 
 Demo, two terminals (keys first: python -m fqml.pq.keys gen server site-01 --config default, which
 writes keys/default/, the folder the demo reads for --config default):
@@ -23,6 +26,7 @@ writes keys/default/, the folder the demo reads for --config default):
 from __future__ import annotations
 
 import argparse
+import queue
 import socket
 import threading
 import time
@@ -38,6 +42,9 @@ from fqml.pq.primitives import HandshakeError, IntegrityError, SecurityError
 from fqml.pq.serialize import dumps_weights, loads_weights
 
 MAX_FRAME = 64 * 1024 * 1024             # refuse bigger frames (memory guard); our models are far smaller
+MAX_HANDSHAKE_FRAME = 64 * 1024          # before the peer is authenticated (the largest real one is about 7 KB)
+HANDSHAKE_TIMEOUT = 10.0                 # seconds for a whole handshake, however slowly the other side sends
+MAX_PENDING = 32                         # unauthenticated connections handled at once by accept_sites
 FRAME_HEADER = 5                         # u32 length + 1-byte kind
 HANDSHAKE, DATA, ALERT, CLOSE = b"H", b"D", b"A", b"C"
 
@@ -74,10 +81,17 @@ class ModelMessage:
 
 
 # ---- frames
-def _read_exact(sock: socket.socket, n: int) -> bytes:
+def _read_exact(sock: socket.socket, n: int, deadline: float | None = None) -> bytes:
+    """Exactly n bytes. With a `deadline` (time.monotonic) the whole read must end by then: the socket's own timeout
+    restarts at every byte received, so a peer that trickles bytes would otherwise never time out."""
     buf = bytearray(n)
     view, got = memoryview(buf), 0
     while got < n:
+        if deadline is not None:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise TimeoutError("the handshake took too long")
+            sock.settimeout(left)
         k = sock.recv_into(view[got:], n - got)
         if k == 0:
             raise LinkClosed("connection closed by the other side")
@@ -90,12 +104,12 @@ def _send_frame(sock: socket.socket, kind: bytes, body: bytes) -> int:
     return FRAME_HEADER + len(body)
 
 
-def _recv_frame(sock: socket.socket, max_frame: int) -> tuple[bytes, bytes]:
-    head = _read_exact(sock, FRAME_HEADER)
+def _recv_frame(sock: socket.socket, max_frame: int, deadline: float | None = None) -> tuple[bytes, bytes]:
+    head = _read_exact(sock, FRAME_HEADER, deadline)
     n, kind = int.from_bytes(head[:4], "big"), head[4:5]
     if n > max_frame:
         raise IntegrityError(f"frame of {n:,} bytes is over the {max_frame:,}-byte limit")
-    return kind, _read_exact(sock, n)
+    return kind, _read_exact(sock, n, deadline)
 
 
 def _send_alert(sock: socket.socket, error: Exception) -> None:
@@ -105,8 +119,8 @@ def _send_alert(sock: socket.socket, error: Exception) -> None:
         pass
 
 
-def _expect_handshake(sock: socket.socket, max_frame: int) -> bytes:
-    kind, body = _recv_frame(sock, max_frame)
+def _expect_handshake(sock: socket.socket, max_frame: int, deadline: float | None = None) -> bytes:
+    kind, body = _recv_frame(sock, min(max_frame, MAX_HANDSHAKE_FRAME), deadline)
     if kind == ALERT:
         raise HandshakeError(f"the other side refused the handshake: {body.decode(errors='replace')}")
     if kind != HANDSHAKE:
@@ -231,13 +245,19 @@ def connect(cfg: PQConfig, me: Identity | str, server: Identity | str | None, ho
 
 class Listener:
     """Server side: accept() waits for one site, runs the handshake and returns its Link.
-    A failed handshake raises HandshakeError for that connection only; keep calling accept()."""
+    A failed handshake raises HandshakeError for that connection only; keep calling accept().
+    accept() handles one connection at a time, so a client that connects and stays silent holds up everyone behind it
+    for up to `handshake_timeout` seconds. accept_sites() runs the handshakes side by side, so it holds up nobody:
+    use it for a federation."""
 
     def __init__(self, cfg: PQConfig, me: Identity | str, trust: TrustStore | None, host: str = "127.0.0.1",
-                 port: int = 9443, *, timeout: float | None = 60.0, max_frame: int = MAX_FRAME, backlog: int = 64):
+                 port: int = 9443, *, timeout: float | None = 60.0, max_frame: int = MAX_FRAME, backlog: int = 64,
+                 handshake_timeout: float = HANDSHAKE_TIMEOUT):
         ServerHandshake(cfg, me, trust)                     # checks the keys now, not at the first site
         self.cfg, self.me, self.trust = cfg, me, trust
         self.timeout, self.max_frame = timeout, max_frame
+        self.handshake_timeout = handshake_timeout
+        self.refused: list[str] = []                        # accept_sites: why each refused connection was refused
         self._sock = socket.create_server((host, port), backlog=backlog)
 
     @property
@@ -247,12 +267,101 @@ class Listener:
 
     def accept(self) -> Link:
         conn, _ = self._sock.accept()
+        return self._handshake(conn)
+
+    def accept_sites(self, n: int, *, timeout: float | None = 120.0) -> dict[str, Link]:
+        """Wait until `n` different sites have finished their handshakes; returns {site name: Link}. Every handshake
+        runs in its own thread, at most MAX_PENDING at once (a connection over that is dropped). A refused connection
+        is noted in `self.refused` and does not stop the others; a second connection under a name that is already
+        linked is refused and the first one is kept. TimeoutError if the sites are not all there after `timeout`
+        seconds."""
+        if n < 1:
+            raise ValueError("n must be at least 1")
+        done: queue.Queue = queue.Queue()
+        slots = threading.BoundedSemaphore(MAX_PENDING)
+        links: dict[str, Link] = {}
+        open_conns: set[socket.socket] = set()
+        lock = threading.Lock()
+        over = threading.Event()
+
+        def work(conn):
+            try:
+                item = self._handshake(conn)
+            except Exception as e:                           # any failure ends this connection only
+                item = e
+            with lock:
+                open_conns.discard(conn)
+                late = over.is_set()
+                if not late:
+                    done.put(item)
+            slots.release()
+            if late and isinstance(item, Link):
+                item.close()
+
+        def note(item):
+            if not isinstance(item, Link):
+                self.refused.append(f"{type(item).__name__}: {item}")
+            elif item.peer in links:
+                self.refused.append(f"{item.peer} is already connected: second connection refused")
+                item.close()
+            else:
+                links[item.peer] = item
+
+        end = None if timeout is None else time.monotonic() + timeout
+        before = self._sock.gettimeout()
+        try:
+            self._sock.settimeout(0.05)                     # so finished handshakes are collected between arrivals
+            while len(links) < n:
+                if end is not None and time.monotonic() > end:
+                    raise TimeoutError(f"{len(links)} of {n} sites connected within {timeout:g} s; refused: "
+                                       f"{self.refused or 'none'}")
+                try:
+                    conn, _ = self._sock.accept()
+                except TimeoutError:
+                    conn = None
+                if conn is not None:
+                    if slots.acquire(blocking=False):
+                        with lock:
+                            open_conns.add(conn)
+                        threading.Thread(target=work, args=(conn,), daemon=True).start()
+                    else:
+                        conn.close()
+                        self.refused.append(f"dropped: more than {MAX_PENDING} unfinished handshakes at once")
+                while len(links) < n:
+                    try:
+                        note(done.get_nowait())
+                    except queue.Empty:
+                        break
+            return links
+        except BaseException:
+            for link in links.values():
+                link.close()
+            raise
+        finally:
+            with lock:                                       # whatever is still in a handshake is not wanted any more
+                over.set()
+                pending = list(open_conns)
+            for conn in pending:
+                try:
+                    conn.shutdown(socket.SHUT_RDWR)          # wakes the thread waiting on it; the thread closes it
+                except OSError:
+                    pass
+            while not done.empty():                          # finished just now, after the last site needed
+                item = done.get_nowait()
+                if isinstance(item, Link):
+                    item.close()
+                else:
+                    note(item)
+            self._sock.settimeout(before)
+
+    def _handshake(self, conn: socket.socket) -> Link:
         stats = LinkStats()
         t0 = time.perf_counter()
+        deadline = time.monotonic() + self.handshake_timeout
         try:
             _tune(conn, self.timeout)
             hs = ServerHandshake(self.cfg, self.me, self.trust)
-            hello = _expect_handshake(conn, self.max_frame)
+            hello = _expect_handshake(conn, self.max_frame, deadline)
             stats.handshake_bytes_received += FRAME_HEADER + len(hello)
             try:
                 reply = hs.respond(hello)
@@ -260,13 +369,14 @@ class Listener:
                 _send_alert(conn, e)
                 raise
             stats.handshake_bytes_sent += _send_frame(conn, HANDSHAKE, reply)
-            finish = _expect_handshake(conn, self.max_frame)
+            finish = _expect_handshake(conn, self.max_frame, deadline)
             stats.handshake_bytes_received += FRAME_HEADER + len(finish)
             try:
                 session = hs.complete(finish)
             except HandshakeError as e:
                 _send_alert(conn, e)
                 raise
+            conn.settimeout(self.timeout)                    # the handshake deadline is over: back to the link's own
         except BaseException:
             conn.close()
             raise

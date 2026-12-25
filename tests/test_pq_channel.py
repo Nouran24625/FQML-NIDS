@@ -11,6 +11,7 @@ import os
 import socket
 import sys
 import threading
+import time
 
 import numpy as np
 import pytest
@@ -20,7 +21,7 @@ from fqml.pq.channel import (ClientHandshake, HandshakeError, IntegrityError, Se
                              open_model, sign_model)
 from fqml.pq.config import CONFIG_DIR, ConfigError, PQConfig, load_config
 from fqml.pq.keys import Identity, KeyFileError, TrustStore, generate_identity, load_identity, save_identity
-from fqml.pq.link import Link, LinkStats, Listener, connect, load_server, load_site
+from fqml.pq.link import MAX_PENDING, Link, LinkStats, Listener, connect, load_server, load_site
 from fqml.pq.serialize import FormatError, dumps_weights, loads_weights, pack, unpack
 
 HAVE_OQS = importlib.util.find_spec("oqs") is not None
@@ -514,6 +515,131 @@ def test_server_refusal_after_the_handshake_reaches_the_site():
             link.recv()
         t.join(timeout=10)
     assert errors and "signature" in errors[0]
+
+
+def _site_thread(cfg, me, server_pub, port, out):
+    def go():
+        try:
+            out[getattr(me, "name", me)] = connect(cfg, me, server_pub, port=port, timeout=10)
+        except (HandshakeError, OSError) as e:
+            out[getattr(me, "name", me)] = e
+    t = threading.Thread(target=go, daemon=True)
+    t.start()
+    return t
+
+
+def test_a_silent_client_does_not_hold_up_accept_sites():
+    """Clients that connect and say nothing, or send a byte now and then, delay nobody; an unknown site is refused
+    and noted; the honest sites all get their link."""
+    cfg = SETTINGS["classical"]
+    server, _, server_pub, _ = parties(cfg)
+    sites = [generate_identity(f"site-{i:02d}", cfg) for i in range(1, 5)]
+    stranger = generate_identity("site-99", cfg)
+    out = {}
+    with Listener(cfg, server, TrustStore(sites), port=0, timeout=30, handshake_timeout=5) as lst:
+        silent = [socket.create_connection(lst.address) for _ in range(3)]
+        silent[0].sendall(b"\x00")
+        time.sleep(0.1)
+        t0 = time.monotonic()
+        threads = [_site_thread(cfg, me, server_pub, lst.address[1], out) for me in (stranger, *sites)]
+        links = lst.accept_sites(4, timeout=20)
+        waited = time.monotonic() - t0
+        for t in threads:
+            t.join(timeout=10)
+        assert sorted(links) == [s.name for s in sites] and waited < 3
+        assert any("unknown site 'site-99'" in r for r in lst.refused)
+        assert isinstance(out["site-99"], HandshakeError)
+        for name, link in links.items():                    # the links work after the handshake deadline machinery
+            link.send(name.encode())
+            assert out[name].recv() == name.encode()
+            assert link.sock.gettimeout() == 30
+            link.close()
+        for c in silent:
+            c.close()
+
+
+@pytest.mark.parametrize("n_silent, linked", [(MAX_PENDING - 1, True), (MAX_PENDING, False)])
+def test_how_many_silent_clients_accept_sites_survives(n_silent, linked):
+    """The documented limit (docs/PQ_CHANNEL.md section 5): MAX_PENDING silent clients at once keep an honest site out."""
+    cfg = SETTINGS["none"]
+    out = {}
+    with Listener(cfg, "server", None, port=0, timeout=5, handshake_timeout=5) as lst:
+        silent = [socket.create_connection(lst.address) for _ in range(n_silent)]
+        t = _site_thread(cfg, "site-01", "server", lst.address[1], out)
+        if linked:
+            lst.accept_sites(1, timeout=3)["site-01"].close()
+        else:
+            with pytest.raises(TimeoutError, match="0 of 1 sites"):
+                lst.accept_sites(1, timeout=1.5)
+            assert any("unfinished handshakes" in r for r in lst.refused)
+        t.join(timeout=10)
+        for c in silent:
+            c.close()
+
+
+def test_handshake_deadline_covers_the_whole_handshake():
+    """A byte every 0.2 s keeps resetting an ordinary socket timeout; the deadline still ends it."""
+    cfg = SETTINGS["classical"]
+    server, _, _, trust = parties(cfg)
+    stop = threading.Event()
+    with Listener(cfg, server, trust, port=0, timeout=30, handshake_timeout=1.0) as lst:
+        c = socket.create_connection(lst.address)
+
+        def trickle():
+            try:
+                c.sendall((1000).to_bytes(4, "big") + b"H")
+                while not stop.wait(0.2):
+                    c.sendall(b"x")
+            except OSError:
+                pass
+        threading.Thread(target=trickle, daemon=True).start()
+        t0 = time.monotonic()
+        with pytest.raises(TimeoutError):
+            lst.accept()
+        assert 0.8 < time.monotonic() - t0 < 3
+        stop.set()
+        c.close()
+
+
+def test_unauthenticated_frames_are_small():
+    """Before the handshake is done a peer cannot make the server reserve more than 64 KB."""
+    cfg = SETTINGS["classical"]
+    server, _, _, trust = parties(cfg)
+    with Listener(cfg, server, trust, port=0, timeout=5) as lst:
+        c = socket.create_connection(lst.address)
+        c.sendall((1024 * 1024).to_bytes(4, "big") + b"H")
+        with pytest.raises(IntegrityError, match="limit"):
+            lst.accept()
+        c.close()
+
+
+def test_second_connection_under_the_same_name_is_refused():
+    cfg = SETTINGS["classical"]
+    server, _, server_pub, _ = parties(cfg)
+    a, b = generate_identity("site-01", cfg), generate_identity("site-02", cfg)
+    first, second, other = {}, {}, {}
+    with Listener(cfg, server, TrustStore([a, b]), port=0, timeout=10) as lst:
+        def later():
+            _site_thread(cfg, a, server_pub, lst.address[1], first).join()
+            _site_thread(cfg, a, server_pub, lst.address[1], second).join()
+            time.sleep(0.3)
+            _site_thread(cfg, b, server_pub, lst.address[1], other)
+        threading.Thread(target=later, daemon=True).start()
+        links = lst.accept_sites(2, timeout=10)
+        assert sorted(links) == ["site-01", "site-02"]
+        assert any("already connected" in r for r in lst.refused)
+        links["site-01"].send(b"still the first one")
+        assert first["site-01"].recv() == b"still the first one"
+        for link in links.values():
+            link.close()
+
+
+def test_accept_sites_says_who_is_missing():
+    cfg = SETTINGS["none"]
+    with Listener(cfg, "server", None, port=0, timeout=5) as lst:
+        with pytest.raises(TimeoutError, match="0 of 2 sites"):
+            lst.accept_sites(2, timeout=0.3)
+        assert lst._sock.gettimeout() is None                # accept() blocks as before
 
 
 def test_load_helpers(tmp_path):
