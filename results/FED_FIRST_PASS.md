@@ -228,6 +228,52 @@ every table and `summary_runs.csv` one row per run. The result files themselves 
 
 **Still on stand-in inputs:** the attack and defence grid (sections 0 and 0c).
 
+## 0f. Attacks and robust aggregators on DATA-6 (24 Dec; `results/fed_attacks/summary/`)
+
+Sections 0 and 0c on the real inputs, scored on the test block: `mlp_p3000` and `mlp_p64`, IID / sites / whole-family
+sites, protocols A and B, 5 folds × 3 seeds, attacks none / `lf20` / `cs20web` / `cs20mirai`, FedAvg / median / trimmed
+mean (β = 0.2). 180 of 180 tasks, 2,160 result files, one version of the code (`experiments/fed_attacks_final.py`; its
+SHA-256 and those of the files it builds on are in every result file). Learning rates, rows and thresholds are section
+0e's. **Run before the Gate 1 sign-off: internal until then.** The result files stay on the workstation; `summary.md`
+has every table and `summary_runs.csv` one row per run. The `vqc` (protocol A) is still running. "Better", "worse" and
+"lower" mean by more than 0.02.
+
+**Check:** the 90 `mlp_p64` runs with no attack and FedAvg give the same test scores as section 0e's FedAvg runs.
+
+**Web recall under Web suppression** (mean over 15 runs; under protocol B the Web type scored is one no site trained on):
+
+| Model, protocol | Split | No attack, FedAvg | Attacked: FedAvg / median / trimmed mean | Robust rule against FedAvg: median, trimmed mean |
+|---|---|---|---|---|
+| `mlp_p3000`, A | IID | 0.54 | 0.20 / 0.46 / 0.42 | better 15/15, 15/15 |
+| `mlp_p3000`, A | Sites | 0.36 | 0.06 / 0.09 / 0.06 | better 5/15, 4/15; worse 1/15, 2/15 |
+| `mlp_p64`, A | IID | 0.35 | 0.22 / 0.30 / 0.28 | better 12/15, 12/15; worse 1/15, 1/15 |
+| `mlp_p64`, A | Sites | 0.19 | 0.01 / 0.03 / 0.02 | better 2/15, 2/15; worse 2/15, 1/15 |
+| `mlp_p3000`, B | IID | 0.61 | 0.30 / 0.54 / 0.50 | better 15/15, 15/15 |
+| `mlp_p3000`, B | Sites | 0.58 | 0.16 / 0.27 / 0.26 | better 7/15, 9/15; worse 3/15, 2/15 |
+| `mlp_p64`, B | IID | 0.58 | 0.36 / 0.60 / 0.61 | better 12/15, 12/15; worse 1/15, 1/15 |
+| `mlp_p64`, B | Sites | 0.64 | 0.14 / 0.15 / 0.19 | better 4/15, 4/15; worse 4/15, 3/15 |
+
+**Macro-F1 of a robust rule against FedAvg with no attacker, protocol A:**
+
+| Split | `mlp_p64`: median / trimmed mean | `mlp_p3000`: median / trimmed mean |
+|---|---|---|
+| IID | 0.00 / 0.00 (lower in 1/15, 1/15) | 0.00 / 0.00 (lower in 0/15, 1/15) |
+| Sites | −0.02 / 0.00 (lower in 9/15, 5/15) | 0.00 / 0.00 (lower in 3/15, 2/15) |
+| Whole-family sites | **−0.14** / −0.04 (lower in **15/15**, 9/15) | **−0.04** / −0.01 (lower in **9/15**, 6/15) |
+
+1. **Holds:** robust aggregation limits Web suppression on IID sites and fails on the sites split, for both model sizes
+   and on Web types no site trained on.
+2. **Holds, and costs more than the stand-in grid said:** median hurts whole-family sites with no attacker (lower in
+   24/30 runs, before 21/30; mean −0.14 for `mlp_p64`, before −0.06). For `mlp_p3000` both robust rules lose Mirai
+   almost completely in 4/15 runs, and partly in a fifth, with nobody attacking (recall 0.99 → 0.72 and 0.71).
+3. **Changed:** section 0c's Mirai finding under protocol B (0.59 → 0.26 on whole-family sites) does not hold up. Mirai
+   types are in the test block in 3 of 5 folds, and `mlp_p3000` is lower in only 1 of those 9 runs. Under protocol A the
+   effect is there: 0.99 → 0.66 under FedAvg, lower in 5/15 runs.
+4. **Changed:** label flipping hurts IID sites more than before for `mlp_p3000` under FedAvg (−0.10 macro-F1, before
+   −0.07); median and trimmed mean hold it to −0.02.
+5. **Changed:** on IID sites the robust rules limit the attack but do not undo it (`mlp_p3000`: 0.46 and 0.42 under
+   attack, 0.54 and 0.53 without).
+
 ## 1. FED-4 trial run: does federation help a site? (`results/fed4/trial_A_f0_r100_xNumber.json`)
 
 VQC (64 parameters) and MatchedMLP (59), 100 rounds x 50 local steps, seed 0.
