@@ -220,20 +220,24 @@ def per_type(row_ids, y, p, attack_score, label_ranges, thresholds, *, families=
     for lab, m in _type_masks(row_ids, label_ranges):
         covered |= m
         yt, pt, st, wt = y[m], p[m], s[m], w[m]
-        fam = int(np.bincount(yt).argmax())               # every row of one type has the same family
         total = wt.sum()
-        right = pt == yt
-        wrong = np.bincount(pt[~right], weights=wt[~right], minlength=k)
-        entry = {"rows": int(m.sum()), "family": name(fam), "is_attack": fam != 0,
-                 "family_recall": _ratio(wt[right].sum(), total),
-                 "most_confused_with": name(int(wrong.argmax())) if (~right).any() else None,
-                 "share_to_it": _ratio(wrong.max(), total) if (~right).any() else 0.0}
+        if (yt < 0).any():                                # a type outside the families (y < 0, DATA-8b Q1):
+            entry = {"rows": int(m.sum()), "family": None, "is_attack": True,     # an attack with no family
+                     "family_recall": NAN, "most_confused_with": None, "share_to_it": NAN}
+        else:
+            fam = int(np.bincount(yt).argmax())           # every row of one type has the same family
+            right = pt == yt
+            wrong = np.bincount(pt[~right], weights=wt[~right], minlength=k)
+            entry = {"rows": int(m.sum()), "family": name(fam), "is_attack": fam != 0,
+                     "family_recall": _ratio(wt[right].sum(), total),
+                     "most_confused_with": name(int(wrong.argmax())) if (~right).any() else None,
+                     "share_to_it": _ratio(wrong.max(), total) if (~right).any() else 0.0}
         for tname, t in thresholds.items():
             entry[f"detection_{tname}"] = NAN if math.isnan(float(t)) else _ratio(wt[st > float(t)].sum(), total)
         types[lab] = entry
     attack = [e for e in types.values() if e["is_attack"]]
     out = {"types": types, "attack_types": len(attack), "rows_without_type": int((~covered).sum()),
-           "mean_family_recall": _mean([e["family_recall"] for e in attack])}
+           "mean_family_recall": _mean([e["family_recall"] for e in attack if e["family"] is not None])}
     for tname in thresholds:
         out[f"mean_detection_{tname}"] = _mean([e[f"detection_{tname}"] for e in attack])
     return out
@@ -280,11 +284,16 @@ def unseen(row_ids, y, p, attack_score, label_ranges, unseen_types, thresholds, 
 
 # ---- 2.6 the one call the runner makes ------------------------------------------------------------
 def _subset_scores(y, p, s, w, families, m7, fam7, thresholds) -> dict:
-    c8 = multiclass(y, p, families, w)
+    # rows with y < 0 belong to no family (CICIoMT2024 MQTT, DATA-8b Q1): left out of the 8- and 7-class scores,
+    # counted as attacks in the binary score (binary takes y != 0 as attack)
+    lab = y >= 0
+    c8 = multiclass(y[lab], p[lab], families, w[lab])
     out = {"rows": int(len(y)),
            "c8": c8,
-           "c7m": multiclass(m7[y], m7[p], fam7, w),
+           "c7m": multiclass(m7[y[lab]], m7[p[lab]], fam7, w[lab]),
            "binary": binary(y, s, thresholds, w, p=p)}
+    if not lab.all():
+        out["rows_without_family"] = int((~lab).sum())
     if "DDoS" in families and "DoS" in families:          # the confusion D17 is about
         i_ddos, i_dos = families.index("DDoS"), families.index("DoS")
         cm = np.asarray(c8["confusion"], dtype=float)

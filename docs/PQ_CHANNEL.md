@@ -81,7 +81,7 @@ cfg = load_config("default")
 # server
 me, trust = load_server(cfg, "keys/default")
 with Listener(cfg, me, trust, host="0.0.0.0", port=9443) as lst:
-    links = [lst.accept() for _ in range(n_sites)]          # one handshake per site
+    links = lst.accept_sites(n_sites).values()              # one handshake per site, side by side
     for r in range(rounds):
         for link in links:
             link.send_model(global_params, round=r, purpose="global")
@@ -105,6 +105,11 @@ with connect(cfg, me, server, "10.0.0.5", 9443) as link:
 NDArrays); numpy comes back, `fqml.pq.serialize.to_torch` converts. For Flower, the same `Link` can carry
 the bytes of each Flower message; that adapter is an open E7 design question (D15).
 
+Use `accept_sites(n)` for a federation, not `accept()` in a loop: `accept()` handles one connection at a time, so a
+client that connects and says nothing holds up every site behind it for `handshake_timeout` (10 s). A model envelope
+names its round, purpose and signer but not its run: put a run token in `meta` and check it, as
+`experiments/e7_pq_federated.py` does, if stored models of several runs could be mixed up.
+
 Without sockets (tests, custom transports): `channel.ClientHandshake` / `ServerHandshake` give a `Session`
 with `seal()` / `open()`; `channel.sign_model` / `open_model` handle model envelopes.
 
@@ -115,6 +120,8 @@ reading the models, changing them, replaying or reordering messages, pretending 
 site, and forcing a weaker mode. Every rejection raises a `SecurityError` and closes the connection.
 
 **Not** protected (other parts of the project, or out of scope):
+- being kept busy: `accept_sites` survives up to 31 silent clients, but an attacker who opens 32 or more connections at
+  once can still crowd out honest sites (`connect()` does not retry), and one who cuts the line stops the training;
 - a real site that sends a poisoned update with a valid signature: that is the job of the robust
   aggregators and attack experiments (Phase 1–3); the signatures do tell you *which* site sent it;
 - message sizes and timing, which stay visible on the network;
@@ -124,6 +131,10 @@ site, and forcing a weaker mode. Every rejection raises a `SecurityError` and cl
 
 ## 6. Measuring and testing
 
+- `python -m experiments.e7_pq_federated run --model vqc --settings default`: a real federated run, one process for the
+  server and one per site; `grid` runs every setting, `summary` writes `results/e7/E7_tables.md`. `--check-loop`
+  compares the final weights, and the logits they give, with the batched loop.
+- `python -m experiments.e7_link_attacks`: fourteen attacks by a man in the middle → `results/e7/attacks.md`.
 - `python -m spikes.s6_pq_overhead` (about a minute): handshake time and bytes, bytes per model message,
   send/receive time for 64, 10k and 1M parameters, per setting → `results/spikes/S6_pq_overhead.json`.
 - `tests/test_pq_channel.py`: every mode; tampering, replay, reordering, unknown/impostor keys,
