@@ -6,6 +6,32 @@
 judged on E0 (Nouran's report). The federated work is shown as tools that are built and tested, plus first evidence
 that tells E1 what to run. Every number below is marked with its status. **None is a reported result.**
 
+## Update after Gate 1 (24 Dec 2026)
+
+Sections 1–5 below are the notes as written for Gate 1 and keep the stand-in numbers. Since then, the federated finals
+finished on DATA-6 (180 of 180 tasks, #108) and replace the FED-4 numbers in sections 1, 3 and 4. Source:
+`results/FED_FIRST_PASS.md` §0e and `results/fed_final/summary/`.
+
+**FED-4 on DATA-6, test block, protocol A, 5 folds × 3 seeds,** on attack types a site never held: right family /
+detected at 1% false alarms, FedAvg against the site alone.
+
+| Model | Sites, 8 attack types each | Whole-family sites |
+|---|---|---|
+| `mlp_p64` | family 0.53 vs 0.30; detected 0.60 vs 0.56 | family 0.39 vs 0.00; detected 0.56 vs 0.50 |
+| `vqc` | family 0.56 vs 0.33; detected 0.50 vs 0.43 | family 0.32 vs 0.00; detected 0.28 vs 0.32 |
+
+- **Holds:** FedAvg names never-held types better than the site alone in 15 of 15 runs for each model and split, and
+  detecting them changes much less. There is no IID gap (within 0.03 macro-F1).
+- **Holds:** the VQC under FedAvg is unstable on whole-family sites, at 0.44 ± 0.32 attack recall at 1% false alarms
+  against 0.97 ± 0.01 for the MLP.
+- **Changed:** on whole-family sites the VQC now names never-held types less often than the MLP (0.32 against 0.39,
+  lower in 10 of 15 runs); the stand-in grid had 0.49 against 0.37. The inputs and the VQC's learning rate both
+  changed, so the cause is not separated.
+- **Still on stand-in inputs:** the attack and defence grid (FED-2, FED-6).
+
+**Status changes to section 2:** D12 is accepted (#81). For FED-8, the DATA-8b cleaner (#101) and the DATA-9 script
+(#105) are merged; the FED-8 site manifest is built and goes to `main` in its own PR; DATA-9 has no agreed thresholds.
+
 ## 1. Talking points (3 minutes)
 
 1. **What is built** (all on `main`, all tested):

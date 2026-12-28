@@ -1,0 +1,275 @@
+{
+  "machine": "Linux-7.0.0-44-generic-x86_64-with-glibc2.41",
+  "python": "3.11.18",
+  "liboqs": "0.16.0",
+  "cryptography": "50.0.2",
+  "args": {
+    "reps": 200,
+    "tcp_reps": 20,
+    "out": "results/spikes/S6_pq_overhead_workstation_run2.json"
+  },
+  "rows": [
+    {
+      "settings": "none",
+      "describe": "NONE: no encryption, no signatures (baseline only)",
+      "handshake_ms": 0.07968209683895111,
+      "client_hello_bytes": 152,
+      "server_hello_bytes": 131,
+      "client_finish_bytes": 25,
+      "handshake_bytes": 308,
+      "message_overhead_bytes": 13,
+      "vqc-64": {
+        "parameters": 64,
+        "raw_bytes": 256,
+        "envelope_bytes": 394,
+        "wire_bytes": 407,
+        "overhead_bytes_vs_raw": 151,
+        "send_ms": 0.014413031749427319,
+        "receive_ms": 0.026865513063967228
+      },
+      "mlp-10k": {
+        "parameters": 10000,
+        "raw_bytes": 40000,
+        "envelope_bytes": 40141,
+        "wire_bytes": 40154,
+        "overhead_bytes_vs_raw": 154,
+        "send_ms": 0.04177947994321585,
+        "receive_ms": 0.03166648093611002
+      },
+      "model-1M": {
+        "parameters": 1000000,
+        "raw_bytes": 4000000,
+        "envelope_bytes": 4000143,
+        "wire_bytes": 4000156,
+        "overhead_bytes_vs_raw": 156,
+        "send_ms": 3.53133596945554,
+        "receive_ms": 1.18392298463732
+      },
+      "tcp": {
+        "connect_ms": 0.3303728299215436,
+        "round_ms": 0.20683789625763893,
+        "handshake_wire_bytes": 323
+      }
+    },
+    {
+      "settings": "classical",
+      "describe": "classical: X25519 -> HKDF-SHA-256 -> AES-256-GCM; signatures Ed25519",
+      "handshake_ms": 0.9439035784453154,
+      "client_hello_bytes": 199,
+      "server_hello_bytes": 296,
+      "client_finish_bytes": 143,
+      "handshake_bytes": 638,
+      "message_overhead_bytes": 41,
+      "identity_public_key_bytes": 32,
+      "signature_bytes": 64,
+      "vqc-64": {
+        "parameters": 64,
+        "raw_bytes": 256,
+        "envelope_bytes": 483,
+        "wire_bytes": 524,
+        "overhead_bytes_vs_raw": 268,
+        "send_ms": 0.11361355427652597,
+        "receive_ms": 0.19271951168775558
+      },
+      "mlp-10k": {
+        "parameters": 10000,
+        "raw_bytes": 40000,
+        "envelope_bytes": 40230,
+        "wire_bytes": 40271,
+        "overhead_bytes_vs_raw": 271,
+        "send_ms": 0.29270187951624393,
+        "receive_ms": 0.26222248561680317
+      },
+      "model-1M": {
+        "parameters": 1000000,
+        "raw_bytes": 4000000,
+        "envelope_bytes": 4000232,
+        "wire_bytes": 4000273,
+        "overhead_bytes_vs_raw": 273,
+        "send_ms": 18.972788006067276,
+        "receive_ms": 10.180315468460321
+      },
+      "tcp": {
+        "connect_ms": 1.127225928939879,
+        "round_ms": 0.7675261003896594,
+        "handshake_wire_bytes": 653
+      }
+    },
+    {
+      "settings": "pq-512",
+      "describe": "post-quantum: ML-KEM-512 -> HKDF-SHA-256 -> AES-256-GCM; signatures ML-DSA-44",
+      "handshake_ms": 0.7354980334639549,
+      "client_hello_bytes": 964,
+      "server_hello_bytes": 3385,
+      "client_finish_bytes": 2499,
+      "handshake_bytes": 6848,
+      "message_overhead_bytes": 41,
+      "identity_public_key_bytes": 1312,
+      "signature_bytes": 2420,
+      "vqc-64": {
+        "parameters": 64,
+        "raw_bytes": 256,
+        "envelope_bytes": 2841,
+        "wire_bytes": 2882,
+        "overhead_bytes_vs_raw": 2626,
+        "send_ms": 0.14476501382887363,
+        "receive_ms": 0.09997095912694931
+      },
+      "mlp-10k": {
+        "parameters": 10000,
+        "raw_bytes": 40000,
+        "envelope_bytes": 42588,
+        "wire_bytes": 42629,
+        "overhead_bytes_vs_raw": 2629,
+        "send_ms": 0.3097294829785824,
+        "receive_ms": 0.26540050748735666
+      },
+      "model-1M": {
+        "parameters": 1000000,
+        "raw_bytes": 4000000,
+        "envelope_bytes": 4002590,
+        "wire_bytes": 4002631,
+        "overhead_bytes_vs_raw": 2631,
+        "send_ms": 16.326861921697855,
+        "receive_ms": 13.660972006618977
+      },
+      "tcp": {
+        "connect_ms": 1.1004444677382708,
+        "round_ms": 0.765350996516645,
+        "handshake_wire_bytes": 6863
+      }
+    },
+    {
+      "settings": "pq-768",
+      "describe": "post-quantum: ML-KEM-768 -> HKDF-SHA-256 -> AES-256-GCM; signatures ML-DSA-65",
+      "handshake_ms": 0.8830089354887605,
+      "client_hello_bytes": 1348,
+      "server_hello_bytes": 4594,
+      "client_finish_bytes": 3388,
+      "handshake_bytes": 9330,
+      "message_overhead_bytes": 41,
+      "identity_public_key_bytes": 1952,
+      "signature_bytes": 3309,
+      "vqc-64": {
+        "parameters": 64,
+        "raw_bytes": 256,
+        "envelope_bytes": 3730,
+        "wire_bytes": 3771,
+        "overhead_bytes_vs_raw": 3515,
+        "send_ms": 0.18244993407279253,
+        "receive_ms": 0.11533789802342653
+      },
+      "mlp-10k": {
+        "parameters": 10000,
+        "raw_bytes": 40000,
+        "envelope_bytes": 43477,
+        "wire_bytes": 43518,
+        "overhead_bytes_vs_raw": 3518,
+        "send_ms": 0.36413141060620546,
+        "receive_ms": 0.24656683672219515
+      },
+      "model-1M": {
+        "parameters": 1000000,
+        "raw_bytes": 4000000,
+        "envelope_bytes": 4003479,
+        "wire_bytes": 4003520,
+        "overhead_bytes_vs_raw": 3520,
+        "send_ms": 16.051004990004003,
+        "receive_ms": 13.7065484886989
+      },
+      "tcp": {
+        "connect_ms": 1.2138085439801216,
+        "round_ms": 0.8271094411611557,
+        "handshake_wire_bytes": 9345
+      }
+    },
+    {
+      "settings": "default",
+      "describe": "post-quantum: ML-KEM-768 + X25519 (hybrid) -> HKDF-SHA-256 -> AES-256-GCM; signatures ML-DSA-65",
+      "handshake_ms": 1.2595084263011813,
+      "client_hello_bytes": 1395,
+      "server_hello_bytes": 4641,
+      "client_finish_bytes": 3388,
+      "handshake_bytes": 9424,
+      "message_overhead_bytes": 41,
+      "identity_public_key_bytes": 1952,
+      "signature_bytes": 3309,
+      "vqc-64": {
+        "parameters": 64,
+        "raw_bytes": 256,
+        "envelope_bytes": 3730,
+        "wire_bytes": 3771,
+        "overhead_bytes_vs_raw": 3515,
+        "send_ms": 0.18578139133751392,
+        "receive_ms": 0.11614745017141104
+      },
+      "mlp-10k": {
+        "parameters": 10000,
+        "raw_bytes": 40000,
+        "envelope_bytes": 43477,
+        "wire_bytes": 43518,
+        "overhead_bytes_vs_raw": 3518,
+        "send_ms": 0.3935064887627959,
+        "receive_ms": 0.28314103838056326
+      },
+      "model-1M": {
+        "parameters": 1000000,
+        "raw_bytes": 4000000,
+        "envelope_bytes": 4003479,
+        "wire_bytes": 4003520,
+        "overhead_bytes_vs_raw": 3520,
+        "send_ms": 17.992113484069705,
+        "receive_ms": 15.159126953221858
+      },
+      "tcp": {
+        "connect_ms": 1.6323409508913755,
+        "round_ms": 0.8740189950913191,
+        "handshake_wire_bytes": 9439
+      }
+    },
+    {
+      "settings": "cnsa2",
+      "describe": "post-quantum: ML-KEM-1024 -> HKDF-SHA-384 -> AES-256-GCM; signatures ML-DSA-87",
+      "handshake_ms": 0.9629455162212253,
+      "client_hello_bytes": 1732,
+      "server_hello_bytes": 6408,
+      "client_finish_bytes": 4722,
+      "handshake_bytes": 12862,
+      "message_overhead_bytes": 41,
+      "identity_public_key_bytes": 2592,
+      "signature_bytes": 4627,
+      "vqc-64": {
+        "parameters": 64,
+        "raw_bytes": 256,
+        "envelope_bytes": 5048,
+        "wire_bytes": 5089,
+        "overhead_bytes_vs_raw": 4833,
+        "send_ms": 0.20167953334748745,
+        "receive_ms": 0.14831603039056063
+      },
+      "mlp-10k": {
+        "parameters": 10000,
+        "raw_bytes": 40000,
+        "envelope_bytes": 44795,
+        "wire_bytes": 44836,
+        "overhead_bytes_vs_raw": 4836,
+        "send_ms": 0.38069149013608694,
+        "receive_ms": 0.292983022518456
+      },
+      "model-1M": {
+        "parameters": 1000000,
+        "raw_bytes": 4000000,
+        "envelope_bytes": 4004797,
+        "wire_bytes": 4004838,
+        "overhead_bytes_vs_raw": 4838,
+        "send_ms": 16.324420575983822,
+        "receive_ms": 13.4340759832412
+      },
+      "tcp": {
+        "connect_ms": 1.3091135770082474,
+        "round_ms": 1.0174080962315202,
+        "handshake_wire_bytes": 12877
+      }
+    }
+  ]
+}

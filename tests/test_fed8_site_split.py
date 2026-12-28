@@ -125,13 +125,13 @@ def test_two_labs(labs):
 
 
 def test_no_twin_follows_the_rows_each_model_was_trained_on(labs, monkeypatch):
-    """The first test row of lab 1 gets a twin in lab 0's training block, the second one in its own."""
+    """Two test rows of lab 1 get a twin in lab 0's training block and one in its own, so swapped masks would show."""
     from experiments import fed8_two_labs as f8
     datas = [labs["world"]["data"], labs["data"]]
     folds = [load_manifest(labs["world"]["folds"] / f"{d.dataset}_{p}.json") for d, (_, p) in zip(datas, f8.LABS)]
     keys = {d.dataset: np.arange(d.n_rows, dtype=np.uint64) + 10**6 * i for i, d in enumerate(datas)}
     test = datas[1].family_rows(fold_rows(folds[1], 0, "test"))
-    keys["ciciomt2024"][test[0]] = keys["ciciot2023"][fold_rows(folds[0], 0, "train")[0]]
+    keys["ciciomt2024"][test[[0, 2]]] = keys["ciciot2023"][fold_rows(folds[0], 0, "train")[0]]
     keys["ciciomt2024"][test[1]] = keys["ciciomt2024"][datas[1].family_rows(fold_rows(folds[1], 0, "train"))[0]]
     (labs["tmp"] / "c_twins").mkdir()
     monkeypatch.setattr(e0, "row_keys", lambda d, *a, **k: keys[d.dataset])
@@ -139,7 +139,7 @@ def test_no_twin_follows_the_rows_each_model_was_trained_on(labs, monkeypatch):
                  folds_dir=labs["world"]["folds"], cache_dir=labs["tmp"] / "c_twins", preprocess_dir=labs["pre"],
                  rounds=1, local_steps=1, chunk_rows=500, log=lambda m: None)
     twins = {a: round(res[(1, a)]["rows"]["test_twin_share"] * len(test)) for a in f8.ARMS}
-    assert twins == {"fedavg": 2, "central": 2, "central_reset": 2, "local": 1, "other": 1}
+    assert twins == {"fedavg": 3, "central": 3, "central_reset": 3, "local": 1, "other": 2}
     left = {a: res[(1, a)]["test"]["no_twin"]["rows"] for a in f8.ARMS}
     assert left == {a: len(test) - n for a, n in twins.items()}
     assert all(res[(0, a)]["rows"]["test_twin_share"] == 0 for a in f8.ARMS)     # none was planted in lab 0's test

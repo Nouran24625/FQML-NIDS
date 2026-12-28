@@ -1,8 +1,8 @@
 # Attacks and defences in federated intrusion detection — draft (Kareem)
 
-**Status:** draft of sections 1–4 (25 Nov 2026), 5, 6 and 8 (4 Dec 2026). It follows
-`docs/thesis/OUTLINE_attacks_defences.md`. Section 7 (the secure channel) is written with Sheghaf after D14 and
-PQ-1 (#61).
+**Status:** draft of sections 1–4 (25 Nov 2026), 5, 6 and 8 (4 Dec 2026), 7 (Sheghaf, 24 Dec 2026). It follows
+`docs/thesis/OUTLINE_attacks_defences.md`. Section 7 (the secure channel) is Sheghaf's draft and waits for
+Kareem's review.
 - **Background and method text** is meant to stay.
 - **Section 1's numbers** come from the final runner on DATA-6 inputs, test block, 5 folds × 3 seeds
   (*[finals, DATA-6]*; `results/fed_final/summary/`, `results/FED_FIRST_PASS.md` §0e; 22 Dec 2026).
@@ -12,7 +12,7 @@ PQ-1 (#61).
   A few numbers that exist only for fold 0 are marked *[fold 0]*.
 - Section 5's numbers are final for D12's purpose: DATA-6 inputs, 5 folds × 3 seeds, protocols A and B,
   validation block (*[D12]*, #75). Section 6 is method only; its results come after Gate 1 (PREREG_MIA). Numbers
-  from PR #68 (not merged yet) are marked *[PRIV-3, #68]*.
+  from PR #68 (merged 10 Dec) are marked *[PRIV-3, #68]*.
 
 ---
 
@@ -172,7 +172,8 @@ the workstation for the 3,000-parameter MLP (0.002 for the 59-parameter one): sm
 between processors grow over 100 rounds of training. No single run is therefore used as evidence; every number in
 this chapter is a mean over folds and seeds, with its spread.
 
-*Still to add:* the VQC at the tuned learning rate (section 1 has it at lr 0.003).
+*Still to add:* the attack grid on DATA-6 inputs, scored on the test block, with the VQC at its tuned learning rate
+(section 1 already uses it).
 
 ---
 
@@ -299,8 +300,44 @@ PRIV-5 run.
 
 ## 7. The secure channel (with Sheghaf)
 
-*To write with Sheghaf after D14 and PQ-1 (#61).* It covers what the post-quantum channel protects in this threat
-model (D15, `docs/PQ_CHANNEL.md`). Its measured cost (E7) belongs to Sheghaf's chapter and is only referenced here.
+*Draft by Sheghaf, 24 Dec 2026, for Kareem's review. Its measured cost (E7) belongs to Sheghaf's chapter and is only
+referenced here.*
+
+The defences of sections 4 and 6 act inside the federation: robust aggregation on a site that misbehaves, DP-SGD on
+what the weights reveal. Neither helps against the outsider on the link between a site and the server (section 2).
+That attacker can read, change, drop or replay messages, and can record them today to decrypt them later. The last
+case is the reason for post-quantum cryptography here: a large quantum computer would break the X25519 key exchange
+that protects most links today, and a recording does not expire. Model updates carry information about a site's
+traffic (section 6), so they may need to stay private for years.
+
+**What the channel does** (D15, `docs/PQ_CHANNEL.md`).
+- **Session keys** come from ML-KEM-768 (FIPS 203) combined with X25519, new for every connection. An attacker has to
+  break both to read a recording.
+- **Identities:** the server and every site sign the handshake with an ML-DSA-65 key (FIPS 204). The other side has that
+  key pinned in advance, so there is no certificate authority to attack.
+- **Messages** are encrypted and authenticated with AES-256-GCM and numbered, one key per direction.
+- **Models** are also signed by themselves, with their round, purpose and sender, so a stored model can be checked later.
+
+**What was tried against it.** *[E7, synthetic rows]* A man in the middle that knows the protocol ran fourteen attacks
+on TCP connections between a site and the server, on one machine (`results/e7/attacks.md`): reading the weights,
+changing each field of the handshake, posing as the server or as a site, an unknown site, pushing one side to weaker
+settings, changing the global model, changing a site's update, replaying an old round, dropping and renumbering updates,
+sending the server its own models back as updates, replaying a whole session, forging a stored model, and opening eight
+connections that say nothing.
+- Without protection, twelve of the fourteen succeed. Of the other two, a downgrade does not apply, because nothing is
+  weaker, and eight silent connections hold up nobody.
+- With the channel, the first thirteen fail. The recorded bytes show neither the global models nor the site's updates,
+  and each of the other twelve ends in a named error that closes the connection or refuses the model. Eight silent
+  connections again have no effect.
+- The classical setting (X25519, Ed25519) stops the same thirteen. This is expected: no attacker in the lab has a quantum
+  computer. The difference between the two settings is what a recording is worth later. That rests on the standards and
+  cannot be shown by an experiment.
+
+**What it does not cover.** The channel proves *who* sent an update, not that the update is honest. A site with a valid
+key that suppresses an attack family passes every check above, and section 4 shows that on sites with different attack
+types the robust rules do not stop it either. The signature does say which site to investigate. Message sizes and
+timing stay visible, and an attacker who cuts the line stops the training. So can one who opens many connections: the
+server handles 32 unfinished handshakes at once, so 32 or more silent connections can still keep honest sites out.
 
 ## 8. Limits
 
@@ -312,9 +349,9 @@ more than it does.
   stragglers, sites joining or leaving, or real organisations with different hardware and traffic.
 - **One measurement campaign.** All results are on CICIoT2023, one lab's capture. The sites are slices of the same
   campaign, so they share devices, tools and recording settings; real sites would differ far more. The two-lab run
-  with CICIoMT2024 (FED-8) is a dry run on one split. It waits for its cleaner (DATA-8b) and for the check that shared
-  features mean the same in both datasets (DATA-9). It uses CIC's own train/test split as published, so its scores
-  are also reported without exact twins.
+  with CICIoMT2024 (FED-8) is a dry run on one split. Its cleaner is ready (DATA-8b); it still needs its site
+  manifest and the check that shared features mean the same in both datasets (DATA-9). It uses CIC's own train/test
+  split as published, so its scores are also reported without exact twins.
 - **Shortcuts in the features.** `Number` turned out to be the packet-window size the data was recorded with, not a
   property of the traffic. With it, protocol B caught 98% of unseen attacks at 1% false alarms; without it, 52%. It is
   excluded everywhere (D9). Two features still carry part of the window size and are kept as a named limitation (D9
