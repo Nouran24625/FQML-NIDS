@@ -4,7 +4,7 @@
 # whole-family sites (vqc_lin and vqc_noent: FedAvg only). A task whose result files are finished is left out.
 #
 #   bash scripts/workstation/make_fed_lr_tasks.sh                      # 180 tasks, 270 runs
-#   RATES=phase1 MODELS=vqc FOLDS=0 SEEDS=0 OUT=results/fed_lr_check.txt bash scripts/workstation/make_fed_lr_tasks.sh
+#   RATES=phase1 MODELS="mlp_p64 vqc" FOLDS=0 SEEDS=0 OUT=results/fed_lr_check.txt bash scripts/workstation/make_fed_lr_tasks.sh
 #
 # The run ID does not carry the learning rate and fed_final.py skips finished files, so every rate has its own folder
 # (results/fed_lr/lr<rate>/). RATES=phase1 repeats the rate that the Phase 1 finals used for that model and fold,

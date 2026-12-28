@@ -42,9 +42,9 @@ Those runs used the learning rates that E0 chose for centralised training: 0.018
   10 sites, 100 rounds of 50 steps, batch 64, and thresholds from the validation block. The 1,024-shot scores are
   skipped (`--test-shots 0`), because the question is about training.
 - **For Q1 the Phase 1 rate is the fourth point.** Its 15 runs per model and setting are reused, not repeated, if this check
-  passes: `vqc`, fold 0, seed 0 is run again at its Phase 1 rate from the same commit as this test. Attack recall at 1%
-  false alarms must agree within 0.01 with Phase 1 for both ways of training. Otherwise the Phase 1 rate is run again
-  for all folds, seeds and both Q1 models (60 more runs), and those runs are used instead.
+  passes: `vqc` and `mlp_p64`, fold 0, seed 0, are run again at their Phase 1 rates from the same commit as this test.
+  Attack recall at 1% false alarms must agree within 0.01 with Phase 1 for both models and both ways of training. Otherwise
+  the Phase 1 rate is run again for all folds, seeds and both Q1 models (60 more runs), and those runs are used instead.
 - The list is made by `scripts/workstation/make_fed_lr_tasks.sh`. Each rate has its own folder, because the run ID does
   not carry the rate. All runs come from one clean checkout of one commit (D14).
 - The Q1 tasks run first. If time runs out, Q2 is left out and Q1 is not affected.
@@ -77,9 +77,9 @@ least 0.10, and an effect is shown when at least 10 of the 15 pairs change in th
 | `vqc_lin` lower in at least 10 of 15 | Entanglement makes it detect fewer. |
 | Anything else | No clear effect of entanglement shown. This does not prove that there is none. |
 
-**Why these values.** They were set for Q1 and are used unchanged for Q2. Three of the 15 Phase 1 runs are already at
-0.90 or more, so they can't rise by 0.10; at most 12 pairs can. If the rate had no effect and the new runs were random draws from the 15 Phase 1 values, 10 or more pairs
-would rise by 0.10 in about 0.5% of cases (400,000 simulated draws). Runs of one fold share their data, so this is a
+**Why these values.** They were set for Q1 and are used unchanged for Q2. Two of the 15 Phase 1 runs are above 0.90,
+so they can't rise by 0.10; at most 13 pairs can. If the rate had no effect and the new runs were random draws from
+the 15 Phase 1 values, 10 or more pairs would rise by 0.10 in about 0.5% of cases (400,000 simulated draws). Runs of one fold share their data, so this is a
 guide and not a p-value.
 
 ## 6. What is reported

@@ -106,7 +106,7 @@ Rules: `docs/PREREG_LR.md`. The same runner as the final runs, with one results 
 (`results/fed_lr/lr<rate>/`). First the check against Phase 1 (section 3 of the rules), then the 180 tasks (270 runs):
 
 ```bash
-RATES=phase1 MODELS=vqc FOLDS=0 SEEDS=0 OUT=results/fed_lr_check.txt bash scripts/workstation/make_fed_lr_tasks.sh
+RATES=phase1 MODELS="mlp_p64 vqc" FOLDS=0 SEEDS=0 OUT=results/fed_lr_check.txt bash scripts/workstation/make_fed_lr_tasks.sh
 bash scripts/workstation/make_fed_lr_tasks.sh          # writes results/fed_lr_tasks.txt and prints the sbatch line
 ```
 
