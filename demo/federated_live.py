@@ -250,19 +250,20 @@ def cmd_server(a):
           + (f"; also scored with {a.shots:,} shots per circuit each round" if a.shots else ""), flush=True)
     live.update(phase=f"waiting for {a.sites} sites", families=fams, n_params=n_par, shots=a.shots or 0)
 
-    links = []
     with Listener(cfg, me, trust, a.host, a.port, timeout=TIMEOUT) as lst:
         print(f"[server] listening on {a.host}:{a.port}, waiting for {a.sites} sites ...", flush=True)
-        while len(links) < a.sites:
-            link = lst.accept()
-            links.append(link)
+        by_name = lst.accept_sites(a.sites, timeout=TIMEOUT)      # side by side; returns when every site is linked
+        for why in lst.refused:
+            print(f"[server]   refused a connection: {why}", flush=True)
+            live.event(f"Refused a connection: {why}")
+        links = [by_name[n] for n in sorted(by_name)]
+        for i, link in enumerate(links, 1):
             print(f"[server]   {link.peer} connected: identity verified, handshake "
-                  f"{link.stats.handshake_seconds * 1e3:.0f} ms ({len(links)}/{a.sites})", flush=True)
+                  f"{link.stats.handshake_seconds * 1e3:.0f} ms ({i}/{a.sites})", flush=True)
             live.site(link.peer, status="connected, loading its data",
                       handshake_ms=link.stats.handshake_seconds * 1e3, active=time.time(), dir="up")
             live.event(f"{link.peer} connected: identity verified (ML-DSA), handshake "
                        f"{link.stats.handshake_seconds * 1e3:.0f} ms")
-    links.sort(key=lambda l: l.peer)
     pool = ThreadPoolExecutor(len(links))
 
     # setup: each site gets its place in the split; class counts are summed into one class weighting (D11)

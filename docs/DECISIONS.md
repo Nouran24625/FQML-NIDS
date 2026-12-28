@@ -280,6 +280,22 @@ ML-DSA-65 signature. For the 64-parameter VQC (256 B of weights) a model message
 (classical) to 3,771 B; for a 1M-parameter model the overhead is under 0.1%. E7 should report bytes per
 round, not only time.
 
+**First E7 runs (24 Dec, synthetic rows, `results/e7/E7_tables.md`), for the open questions below.** 10 sites, 20
+rounds, bytes per round as a multiple of the bare weights:
+
+| Model | classical | default | default, ML-DSA-44 | default, updates not signed one by one |
+|---|---|---|---|---|
+| `mlp_p64` (59) | 2.91 | 16.66 | 12.89 | 9.33 |
+| `vqc` (64) | 2.57 | 15.24 | 11.77 | 8.50 |
+| `mlp_p3000` (3,000) | 1.04 | 1.31 | 1.23 | 1.16 |
+| `mlp_large` (70,152) | 1.00 | 1.01 | 1.01 | 1.01 |
+
+The overhead follows the model's size, not whether it is quantum. In absolute terms it is small: a whole `vqc` run under
+`default` sends 1.66 MB, against 112 MB for `mlp_large` with no protection. *Proposal (Sheghaf), to decide at a sync:*
+question 1, keep signing the updates, since the saving is about 35 KB per round and a signature is what shows later
+which site sent a stored update; question 2, our own loop over `link.py`, as built; question 3, one connection per run,
+as built (a reconnect every round would add 9.4 KB per site).
+
 **Open questions (E7 design, with Nouran):** (1) sign the sites' updates as well, or only the server's
 global and final models? The channel already authenticates every message; signatures add provenance, and
 dropping them for updates halves the signature bytes. (2) How Flower carries the channel: `Link` payloads
@@ -906,8 +922,8 @@ protocol C is extended to the Bluetooth part of the dataset.
 ## D14 — Where runs happen, what every run records, and where its result goes
 
 **Date:** 2 Dec 2026, revised 10 Dec · **Owner:** Sheghaf (infrastructure) · **Reviewers:** Kareem, Nouran ·
-**Status:** written, waiting for approval (#61). Due 23 Nov, written late; revised on 10 Dec to describe how the runs
-actually go now, with Kareem's review (2 Dec) and Nouran's (3 Dec).
+**Status:** accepted: approved on #61 by Nouran (10 Dec) and Kareem (14 Dec), merged 14 Dec. Written 2 Dec, revised on
+10 Dec to describe how the runs actually go now, with Kareem's review (2 Dec) and Nouran's (3 Dec).
 
 **Decision.**
 - **Reported runs happen on the university workstation** (CSIT compute pool, Slurm, CPU partition), in the team
@@ -984,11 +1000,7 @@ have.
 (`Number`), D11 part 2, D13 (with Kareem's two changes), E5, D12 and D16. The same PR records the approval by all
 four of the protocol B sensitivity check proposed in `docs/PREREG_E0.md` §7 (row of 3 Dec 2026).
 
-**Written, waiting for approval:**
-
-| # | Decision | Owner | Reviewers |
-|---|---|---|---|
-| D14 | Where runs happen; result files; environment tags (written 2 Dec, revised 10 Dec, #61) | Sheghaf | Kareem, Nouran |
+D14 (where runs happen, result files, environment tags) was approved by its reviewers on #61 and merged on 14 Dec.
 
 **Not written yet:**
 
