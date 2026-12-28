@@ -2,7 +2,8 @@
 
 **Owner:** Kareem (attacks and defences) · **Reviewer:** Nouran · **Status:** proposed, Phase 1 (23 Nov 2026);
 amended before any run: 25 Nov (§5 canaries, §3 model names), 3 Dec (§5), 4 Dec (§3 twin share), 10 Dec
-(§3, §5 twin key) and 24 Dec 2026 (§2–§7, Nouran's review in #115); see "Amendments"
+(§3, §5 twin key), 24 Dec (§2–§7, Nouran's review in #115) and 25 Dec 2026 (§3, §4, §6, §7, Nouran's review of
+#116); see "Amendments"
 **Runs:** after Gate 1 (the pilot is not part of Phase 1). Written before any membership-inference run, so the
 settings, metrics and decision rule below cannot be tuned to the result.
 **Depends on:** DP-SGD module and checks (PRIV-2, PRIV-3, Nouran), δ and the privacy unit (D13, Nouran), shot
@@ -26,15 +27,17 @@ is measured next.
 - Protocol A, fold 0, 3 seeds (0, 1, 2). Top-8 features from DATA-6, IAT never used (D9).
 - **Small clients, many local epochs:** 10 clients of 500 rows, 20 local epochs per round, 20 rounds; plus the
   realistic reference (the FED-4 setting: 50 clients, 50 local steps).
-- **Row sets, all from the training block of fold 0** (never the validation or test blocks: they are later in time, so
-  an attack could tell the periods apart instead of membership), disjoint, with no twin group (below) in two sets:
+- **Row sets, all from the training block of fold 0** (never the validation or test blocks: they come from other periods
+  of the capture, so an attack could tell the periods apart instead of membership), disjoint, with no twin group (below)
+  in two sets. The three sets are drawn together, attack type by attack type, with a fixed seed per run (the run's
+  seed), before the members are dealt to the 10 clients:
   1. **members**, 5,000 rows: the rows of the 10 clients;
   2. **non-members**, 10,000 rows in no client's data, two per member of the same attack type;
   3. **reference rows**, 10,000 rows, two per member of the same attack type, used only to train §4's reference models.
   If an attack type has too few twin groups for this 1 : 2 : 2 split, all three sets shrink for that type in the same
-  ratio and the other types fill the totals in proportion. The counts per type are reported. In the realistic
-  reference (50 clients) the non-members and reference rows keep these sizes, and their shares per attack type follow
-  its members.
+  ratio and the other types fill the totals in proportion; the clients then get the members that result. The counts per
+  type are reported. In the realistic reference (50 clients) the non-members and reference rows keep these sizes, and
+  their shares per attack type follow its members.
 - **Twins handled:** two rows are twins when the model **cannot tell them apart**, i.e. they are equal on the 35
   input features (no `IAT`, no `Number`; D9). On those features 73.9% of cleaned rows have at least one exact copy
   (DATA-4 §2, `no_iat`; dropping `Number` merges no further rows, D9), against 61.1% on all 37 columns. A
@@ -65,8 +68,11 @@ is measured next.
    twin of one. The target's logit-scaled confidence on a record is compared with the reference models' mean for that
    record, with **one variance shared by all records** (the global-variance version Carlini et al. use when there are
    few reference models). Stronger at low false-positive rates, which is where a leak matters.
-3. **Curious server:** the same two attacks applied to a client's next update (§2), on that client's members. The
-   reference models get the same extra round of local training, on reference rows.
+3. **Curious server:** the same two attacks applied to the next update (§2) of **client 0**, the client that also holds
+   the canaries in §5's audit, on that client's members (about 500 with small clients). They are scored against
+   non-members matched to them: from the 10,000, two per member of the same attack type (about 1,000), drawn with the
+   run's seed. If a type has too few, the ratio is lowered equally for all types; the count is reported. The reference
+   models get the same extra round of local training, on reference rows.
 
 ## 5. Canary audit: empirical ε
 - m = 1,000 canaries, each included in training independently with probability 1/2, k = m / 10 guesses on each
@@ -102,7 +108,9 @@ is measured next.
 ## 6. Metrics
 - **AUC** of each attack on members against non-members, with a 95% bootstrap interval over records.
 - **True-positive rate at 1% and 0.1% false-positive rate** (Carlini et al., 2022: average-case AUC hides leaks of
-  a few records). With 10,000 non-members the 0.1% rate rests on 10 false positives.
+  a few records). For the outsider, 10,000 non-members put 10 false positives behind the 0.1% rate. For the curious
+  server only the 1% rate is reported: with about 1,000 non-members it rests on 10 false positives, and the 0.1% rate
+  would rest on one.
 - **Empirical ε** from the canary audit (§5), with its confidence level.
 - **Validation accuracy** (8-class macro-F1 and attack recall at 1% FPR) of every arm, so that arms are compared at
   equal accuracy: privacy is read off the curve of empirical ε against macro-F1, not from single points.
@@ -116,9 +124,10 @@ is measured next.
   1. the two arms' macro-F1, each averaged over the 3 seeds, differ by at most 0.01 (one seed's gap is noisier than that:
      SD 0.040 at ε = 8, D13);
   2. if not, and both models have the central DP arms: each model's ε is read at the same macro-F1 from its own curve
-     (exact and the three DP points, joined by straight lines, per seed), at the middle of the macro-F1 range that the
-     curves of all three seeds and both models cover;
-  3. if there is no such range, or the arms are federated: "not matched", and no comparison is made.
+     (per seed; its points are joined by straight lines in the order of the accountant's ε: 1, 4, 8, exact), at the
+     middle of the macro-F1 range that the curves of all three seeds and both models cover. If any of these curves
+     crosses that macro-F1 more than once, the pair is "not matched";
+  3. otherwise (no such range; federated arms can match only by step 1): "not matched", and no comparison is made.
 - **Finite shots as a privacy mechanism** is supported only if the finite-shot VQC sits below the exact VQC on the
   ε-against-accuracy curve. Q-1 already shows shot noise at 1,024 shots is under 10% of DP noise at σ = 1, C = 1,
   so the expected result is no measurable privacy from shots alone; it is tested, not assumed.
@@ -154,6 +163,12 @@ organisation took part), which needs client-level DP and is stated as such in D1
   non-members. **The decision rule changes in two places:** LiRA alone decides whether an arm leaks, with a one-sided
   test (it was the best attack, picked after seeing the results, with a two-sided interval), and macro-F1 is matched
   on the mean over seeds or on the curve (it was per seed). The 128-shot arm is dropped: E5 trains with 1,024 shots only.
+- **25 Dec 2026 (§3, §4, §6, §7), before any run.** Nouran's review of #116. No membership-inference run exists. The
+  reason for leaving out the validation and test blocks is corrected: in fold 0 they are earlier blocks, not later ones.
+  Now stated: the three sets are drawn together before the members are dealt to clients; the curious server attacks
+  client 0's update and is scored against non-members matched to that client's members; its true-positive rate at 0.1%
+  is not reported; the order in which a curve's points are joined, and that a curve crossing the chosen macro-F1 more
+  than once means "not matched". Federated arms can still match by step 1 only.
 
 ## References
 - S. Yeom, I. Giacomelli, M. Fredrikson, S. Jha. Privacy risk in machine learning: analyzing the connection to
