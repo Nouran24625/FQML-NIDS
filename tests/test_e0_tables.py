@@ -1,4 +1,5 @@
 """EVAL-4: every E0 table and chart from the run log (fqml/eval/e0_tables.py, scripts/make_e0_tables.py)."""
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -142,6 +143,17 @@ def test_sensitivity_rows_only_in_table_8(tmp_path):
     status = e0_tables.build(path, tmp_path / "out", tmp_path / "no_settings")
     assert status["t8"] == "ok" and status["t3B"] == "ok"
     assert sens not in set(pd.read_csv(tmp_path / "out" / "t3_models_B.csv")["variant"])
+    # missing settings files are named, not shown as an empty list (Kareem, 28 Dec, on #73)
+    section8 = (tmp_path / "out" / "E0_tables.md").read_text().split("## 8.")[1].split("## 9.")[0]
+    assert all(f"ciciot2023_B_f{k}.noTotRate.json" in section8 for k in range(5)) and "files missing" in section8
+    settings = tmp_path / "settings"
+    settings.mkdir()
+    for k in range(5):
+        for suffix, top in (("", ["Rate", "AVG"]), (".noTotRate", ["AVG", "Tot size"])):
+            (settings / f"ciciot2023_B_f{k}{suffix}.json").write_text(json.dumps({"top8": top}))
+    e0_tables.build(path, tmp_path / "out2", settings)
+    section8 = (tmp_path / "out2" / "E0_tables.md").read_text().split("## 8.")[1].split("## 9.")[0]
+    assert "files missing" not in section8 and section8.count("AVG, Tot size") == 5
 
 
 def test_partial_log_still_gives_what_it_can(tmp_path):
@@ -223,6 +235,124 @@ def test_best_xgboost_setting_is_chosen_on_validation_never_on_test():
     log.loc[xgb & (log["variant"] == "c8.all"), "val_c8_macro_f1"] = np.nan
     with pytest.raises(ValueError, match="never used instead"):
         e0_tables.best_variant(log, "xgb")
+
+
+MQTT = [("MQTT-DDoS-Connect_Flood", 600_000, 0.5, 0.25), ("MQTT-Malformed_Data", 400_000, 0.1, 0.0)]
+
+
+def protocol_c_rows(shift=-0.4):
+    """Protocol C rows as flatten writes them: no training rows of their own, all_rows = shared families only."""
+    rows = []
+    for m in e0_tables.CORE:
+        for r in rows_for(m, "c8.top8", "A", shift=shift):
+            r.update({"run_id": r["run_id"].replace("ciciot2023", "ciciomt2024").replace("-A-", "-C-"),
+                      "dataset": "ciciomt2024", "protocol": "C", "scored_run": r["run_id"], "train_rows": None,
+                      "train_pool_rows": None, "test_rows": 9_000_000, "all_rows": 8_000_000, "test_twin_share": None,
+                      "no_twin_c8_macro_f1": None, "no_twin_c7m_macro_f1": None, "all_fpr_reached_fpr_1pct": 0.3,
+                      "all_fpr_reached_fpr_0.1pct": 0.12,
+                      "outside_rows": 1_000_000, "outside_detected_fpr_1pct": 0.4,
+                      "outside_detected_fpr_0.1pct": 0.2,
+                      **{f"outside:{t}:{f}": v for t, n, hi, lo in MQTT for f, v in
+                         (("rows", n), ("detection_fpr_1pct", hi + 0.01 * r["fold"]), ("detection_fpr_0.1pct", lo))}})
+            rows.append(r)
+    return rows
+
+
+def test_protocol_c_uses_the_scored_runs_training_block(tmp_path):
+    log = pd.concat([full_log(), pd.DataFrame(protocol_c_rows())], ignore_index=True)
+    t = stats.e0_primary(log, "C")
+    assert t["r"].to_numpy() == pytest.approx(8_000_000 / 28_060_000)      # shared-family rows / A training block
+    assert t["role"].eq(stats.REPORTED).all()
+    c = log[(log["protocol"] == "C") & log["model"].isin(["vqc", "mlp_p64"])]
+    d = c.groupby(["model", "fold"])["all_c8_macro_f1"].mean()
+    assert t.iloc[0]["mean"] == pytest.approx((d["vqc"] - d["mlp_p64"]).mean())
+    path = tmp_path / "log.csv"
+    log.to_csv(path, index=False)
+    status = e0_tables.build(path, tmp_path / "out")
+    assert all(v == "ok" for v in status.values()) and "t12" in status, status
+    models = pd.read_csv(tmp_path / "out" / "t12_models_C.csv")
+    assert set(models["model"]) == set(e0_tables.CORE) and (models["runs"] == 15).all()
+    assert models["all_fpr_reached_fpr_1pct_mean"].eq(0.3).all()
+    assert models["all_fpr_reached_fpr_0.1pct_mean"].eq(0.12).all()
+    vqc = models.set_index("model").loc["vqc"]                             # recall at each threshold, not mixed up
+    for col in ("all_recall_fpr_1pct", "all_recall_fpr_0.1pct"):
+        want = c[c["model"] == "vqc"].groupby("fold")[col].mean().mean()
+        assert vqc[f"{col}_mean"] == pytest.approx(want, abs=1e-5)
+    text = (tmp_path / "out" / "E0_tables.md").read_text()
+    assert "false-alarm rate the 0.1% threshold reaches on CICIoMT2024" in text
+    assert "Every fold scores the same CICIoMT2024 rows" in text and "is left out of this table" not in text
+    assert models["outside_detected_fpr_0.1pct_mean"].eq(0.2).all()       # MQTT overall at both thresholds
+    mqtt = pd.read_csv(tmp_path / "out" / "t12_mqtt_C.csv")                # and per MQTT type (DATA-8b section 7.1)
+    assert len(mqtt) == 2 * len(e0_tables.CORE)
+    one = mqtt[(mqtt["model"] == "vqc") & (mqtt["MQTT type"] == "MQTT-DDoS-Connect_Flood")].iloc[0]
+    assert one["rows"] == 600_000 and one["detected, 1% threshold"].startswith("0.52")
+    assert one["detected, 0.1% threshold"].startswith("0.25")
+    old = tmp_path / "old_log.csv"                                         # a log built before these columns
+    log.drop(columns=[c for c in log.columns if c.startswith("outside:")]).to_csv(old, index=False)
+    assert e0_tables.build(old, tmp_path / "old")["t12"] == "ok"
+    assert "rebuild it from the result files" in (tmp_path / "old" / "E0_tables.md").read_text().split("## 12.")[1]
+    t1 = pd.read_csv(tmp_path / "out" / "t12_report_table1.csv")
+    assert len(t1) == 8 and {f"{p}: difference [95% CI]" for p in "ABC"} <= set(t1.columns)
+    a = pd.read_csv(tmp_path / "out" / "t1_primary_A.csv")                 # adding C changes nothing under A
+    pd.testing.assert_frame_equal(a, e0_tables.t_primary(full_log(), "A")[1].round(4), check_dtype=False)
+    with pytest.raises(ValueError, match="missing"):                       # C runs without their protocol A runs
+        stats.e0_primary(log[log["protocol"] == "C"], "C")
+
+
+def test_report_table1_names_a_protocol_it_leaves_out(tmp_path):
+    """An unfinished protocol must not look like a finished table: section 12 names it and says what is missing."""
+    log = pd.concat([full_log(), pd.DataFrame(protocol_c_rows())], ignore_index=True)
+    b_part = log[~((log["protocol"] == "B") & (log["model"] == "rff") & (log["fold"] == 4))]
+    table, left_out = e0_tables.t_report_table1(b_part)
+    assert list(left_out) == ["B"] and "rff" in left_out["B"]
+    assert not any(c.startswith("B:") for c in table) and any(c.startswith("C:") for c in table)
+    path = tmp_path / "log.csv"
+    b_part.to_csv(path, index=False)
+    assert e0_tables.build(path, tmp_path / "out")["t12"] == "ok"
+    text = (tmp_path / "out" / "E0_tables.md").read_text()
+    assert f"**Protocol B is left out of this table:** {left_out['B']}" in text
+    c_part = log[~((log["protocol"] == "C") & (log["model"] == "rff") & (log["fold"] == 4))]
+    table, left_out = e0_tables.t_report_table1(c_part)
+    assert list(left_out) == ["C"] and not any(c.startswith("C:") for c in table)
+    c_part.to_csv(path, index=False)                                       # C itself unfinished: no section 12 tables
+    assert "rff" in e0_tables.build(path, tmp_path / "out2")["t12"]
+    assert "Not available yet" in (tmp_path / "out2" / "E0_tables.md").read_text().split("## 12.")[1]
+
+
+def test_protocol_c_result_in_the_log():
+    """What flatten keeps of a protocol C result (fqml.exp.e0.run_c): the scored run, the shared-family rows its class
+    scores count, and MQTT's detection; no training rows of its own."""
+    r = {"run_id": "E0-ciciomt2024-vqc-c8.top8-C-f2-s1", "rows": {"test": 90, "test_shared_families": 70},
+         "scored_run": {"run_id": "E0-ciciot2023-vqc-c8.top8-A-f2-s1"}, "test": {"all": {"rows": 70}},
+         "outside_families": {"rows": 20, "detected_fpr_1pct": 0.4, "mean_detected_fpr_1pct": 0.3,
+                              "per_type": {"MQTT-Malformed_Data": {"rows": 20, "detection_fpr_1pct": 0.4,
+                                                                   "detection_fpr_0.1pct": 0.1}}}}
+    row = flatten(r)
+    assert (row["all_rows"], row["test_rows"], row["train_pool_rows"]) == (70, 90, None)
+    assert row["scored_run"] == "E0-ciciot2023-vqc-c8.top8-A-f2-s1"
+    assert row["outside_rows"] == 20 == row["outside:MQTT-Malformed_Data:rows"]
+    assert row["outside:MQTT-Malformed_Data:detection_fpr_0.1pct"] == 0.1
+    assert not any(k.startswith("type:MQTT") for k in row)                 # never mixed with the scored types
+    assert (row["outside_detected_fpr_1pct"], row["outside_mean_detected_fpr_1pct"]) == (0.4, 0.3)
+    a = flatten({"run_id": "E0-ciciot2023-vqc-c8.top8-A-f0-s0", "rows": {"train_pool": 5}})
+    assert a["scored_run"] is None and a["outside_rows"] is None and a["train_pool_rows"] == 5
+
+
+def test_mqtt_fields_are_the_ones_the_metrics_write():
+    """The log reads the field names metrics.per_type gives a type, not names of its own."""
+    from fqml.eval.metrics import per_type
+    entry = per_type(np.arange(4), np.ones(4, int), np.array([0, 1, 1, 1]), np.array([0.1, 0.4, 0.6, 0.9]),
+                     {"MQTT-Malformed_Data": (0, 4)}, {"fpr_1pct": 0.3, "fpr_0.1pct": 0.8})["types"]
+    row = flatten({"run_id": "E0-ciciomt2024-vqc-c8.top8-C-f2-s1", "outside_families": {"rows": 4, "per_type": entry}})
+    got = [row[f"outside:MQTT-Malformed_Data:{f}"] for f in ("rows", "detection_fpr_1pct", "detection_fpr_0.1pct")]
+    assert got == [4, 0.75, 0.25]
+
+
+def test_no_protocol_c_section_without_its_runs(tmp_path):
+    path = tmp_path / "log.csv"
+    full_log().to_csv(path, index=False)
+    assert "t12" not in e0_tables.build(path, tmp_path / "out")
+    assert not (tmp_path / "out" / "t12_primary_C.csv").exists()
 
 
 def test_twin_tables():

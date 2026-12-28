@@ -30,6 +30,13 @@ Output (`--out`):
                                   test): does any change sign on no-twin rows?
     t11_twin_share.csv            share of test rows with a twin in training, per protocol and fold, and its spread
                                   over runs (it depends only on the fold, so the spread should be 0)
+    t12_primary_C.csv, t12_models_C.csv   protocol C (trained on CICIoT2023, tested on CICIoMT2024): the same
+                                  calculation as t1, reported beside A, never deciding; and every model's scores.
+                                  Only when the log holds protocol C runs; it needs their protocol A runs too
+    t12_report_table1.csv         report table 1: the six comparisons (and the extra one) under A, B and C side by
+                                  side
+    t12_mqtt_C.csv                protocol C's extra: detection per MQTT type at the 1% and 0.1% thresholds (binary
+                                  only; needs the log's outside:<type>:<field> columns)
     c1_score_vs_size.png          8-class and 7-class macro-F1 against parameter count (ladder, VQCs, RFF, trees)
     c2_comparisons.png            the six comparisons: mean difference with 95% and Bonferroni intervals
 """
@@ -69,6 +76,18 @@ METRICS = {                                                            # column 
 METRICS_B = {"unseen_detected_fpr_1pct": "unseen types detected at 1% FPR",
              "unseen_family_correct": "unseen types: right family (8-class)",
              "unseen_family_correct_c7m": "unseen types: right family (7-class)"}
+METRICS_C = {                          # protocol C: the 1% / 0.1% FPR thresholds come from CICIoT2023 validation rows
+    "all_c8_macro_f1": "8-class macro-F1 (5 shared families)",
+    "all_c7m_macro_f1": "7-class macro-F1 (shared families)",
+    "all_roc_auc": "ROC-AUC",
+    "all_recall_fpr_1pct": "attack recall at the CICIoT2023 1% FPR threshold",
+    "all_fpr_reached_fpr_1pct": "false-alarm rate the 1% threshold reaches on CICIoMT2024",
+    "all_recall_fpr_0.1pct": "attack recall at the CICIoT2023 0.1% FPR threshold",
+    "all_fpr_reached_fpr_0.1pct": "false-alarm rate the 0.1% threshold reaches on CICIoMT2024",
+    "mean_detection_fpr_1pct": "mean detection over the 13 shared attack types (1% threshold)",
+    "no_conflict_c8_macro_f1": "8-class macro-F1, conflict = 0",
+    "outside_detected_fpr_1pct": "MQTT rows detected (extra, binary only, 1% threshold)",
+    "outside_detected_fpr_0.1pct": "MQTT rows detected (extra, binary only, 0.1% threshold)"}
 SHOT_METRICS = {"all_c8_macro_f1": "shots_c8_macro_f1", "all_c7m_macro_f1": "shots_c7m_macro_f1",
                 "all_recall_fpr_1pct": "shots_recall_fpr_1pct"}
 TREES = ("xgb", "rf")
@@ -81,6 +100,7 @@ SENS_METRICS = {"unseen_detected_fpr_1pct": "unseen types detected at 1% FPR",
                 "all_c8_macro_f1": "8-class macro-F1"}
 EXTRA = ("vqc_lin", "mlp_p120")         # reported extra comparison (PREREG section 3), not one of the six
 TYPE_PREFIX = "type:"                   # fqml.exp.results.TYPE_PREFIX: type:<native label>:<field>
+OUTSIDE_PREFIX = "outside:"             # fqml.exp.results.OUTSIDE_PREFIX: protocol C's MQTT types
 TYPE_NUMERIC = ("rows", "family_recall", "share_to_it", "detection_fpr_1pct", "detection_fpr_0.1pct")
 TYPE_TEXT = ("family", "is_attack", "most_confused_with")
 REPORT_MODELS = ("vqc", "mlp_p64")      # report table 4, beside the best XGBoost setting
@@ -179,6 +199,68 @@ def t_models(log, protocol):
         show.insert(5, "ceiling 8-class / 7-class", f"{CEILING_A['all_c8_macro_f1']} / "
                                                      f"{CEILING_A['all_c7m_macro_f1']}")
     return s, show
+
+
+def t_models_C(log):
+    """Protocol C: every model's scores on CICIoMT2024. The alarm thresholds are the CICIoT2023 ones, unchanged, so
+    the false-alarm rate they reach is shown beside the recall: the recall is NOT recall at 1% FPR here."""
+    s = summarise(_not_sens(log), METRICS_C, "C")
+    if s.empty:
+        return s, s
+    show = s[["model", "variant", "folds", "runs"]].copy()
+    for col, label in METRICS_C.items():
+        if f"{col}_mean" in s and s[f"{col}_mean"].notna().any():
+            show[label] = [_fmt(m, sd) for m, sd in zip(s[f"{col}_mean"], s[f"{col}_sd"])]
+    return s, show
+
+
+def t_mqtt_C(log):
+    """Protocol C's extra (DATA-8b section 7.1): the share of each MQTT type's rows flagged as attacks at the CICIoT2023
+    1% and 0.1% thresholds, mean and sd over folds of the seed means. Binary only; in no comparison and not averaged
+    into the 13 shared attack types."""
+    cols = [c for c in log.columns if str(c).startswith(OUTSIDE_PREFIX)]
+    if not cols:
+        raise ValueError("the log has no outside:<type>:<field> columns: rebuild it from the result files "
+                         "(python -m fqml.exp.results)")
+    s = summarise(_not_sens(log), cols, "C")
+    rows = []
+    for _, r in s.iterrows():
+        for label in sorted({c[len(OUTSIDE_PREFIX):].rsplit(":", 1)[0] for c in cols}):
+            c = f"{OUTSIDE_PREFIX}{label}"
+            if pd.isna(r.get(f"{c}:rows_mean", np.nan)):
+                continue
+            rows.append({"model": r["model"], "variant": r["variant"], "MQTT type": label,
+                         "rows": int(round(r[f"{c}:rows_mean"])),
+                         "detected, 1% threshold": _fmt(r[f"{c}:detection_fpr_1pct_mean"],
+                                                        r[f"{c}:detection_fpr_1pct_sd"]),
+                         "detected, 0.1% threshold": _fmt(r[f"{c}:detection_fpr_0.1pct_mean"],
+                                                          r[f"{c}:detection_fpr_0.1pct_sd"])})
+    if not rows:
+        raise ValueError("no protocol C run in the log has per-type MQTT detection")
+    return pd.DataFrame(rows)
+
+
+def t_report_table1(log):
+    """Report table 1: mean difference and 95% interval of each comparison under A (with its Holm-adjusted p and
+    outcome, which decide), B and C (reported beside it). Returns (table, {protocol: why}): a protocol whose runs are
+    not complete is left out of the table and named with the reason."""
+    out, left_out = None, {}
+    for protocol in ("A", "B", "C"):
+        try:
+            _, show = t_primary(log, protocol)
+        except (ValueError, KeyError) as e:
+            if protocol == "A":
+                raise
+            left_out[protocol] = str(e)
+            continue
+        cell = [f"{m:.4f} [{lo:.4f}, {hi:.4f}]" for m, lo, hi in zip(show["mean"], show["ci95_lo"], show["ci95_hi"])]
+        part = pd.DataFrame({"comparison": show["comparison"], f"{protocol}: difference [95% CI]": cell})
+        if protocol == "A":
+            part["A: adjusted p"] = [f"{q:.4f}" if pd.notna(q) else f"{p:.4f} (unadjusted)"
+                                     for p, q in zip(show["p"], show["p_adjusted"])]
+            part["A: outcome"] = show["outcome"]
+        out = part if out is None else out.merge(part, on="comparison", how="left")
+    return out, left_out
 
 
 def t_sizes(log):
@@ -613,7 +695,7 @@ def build(log_path=LOG, out=OUT, preprocess_dir=PREPROCESS) -> dict:
                  f"{len(log)} runs) on {time.strftime('%Y-%m-%d %H:%M')} at commit {_git_commit()}. "
                  "Do not edit: re-run the script.\n\n"
                  "Scores are test-block scores: per fold, the mean over seeds; then mean ± sd over folds. "
-                 "Protocol A decides the six comparisons; B is reported (PREREG_E0 section 1).\n")
+                 "Protocol A decides the six comparisons; B and C are reported (PREREG_E0 section 1).\n")
 
     def section(name, title, fn):
         try:
@@ -676,9 +758,12 @@ def build(log_path=LOG, out=OUT, preprocess_dir=PREPROCESS) -> dict:
             raise ValueError(f"no protocol B runs of a core model in both {MAIN} and {SENS_VARIANT}")
         g.to_csv(out / "t8_sensitivity_B.csv", index=False)
         top = sensitivity_top8(preprocess_dir)
+        missing = [f"ciciot2023_B_f{k}.{SENS}.json" for k in range(5) if k not in set(top.get("fold", []))]
+        note = (f"\n**Settings files missing:** {', '.join(missing)}. The scores above do not depend on them, but "
+                "the top 8 of these folds cannot be shown (`--preprocess-dir`).\n" if missing else "")
         return (f"{SENS_LABEL}. Mean over the folds where both exist of the per-fold seed means; diff = "
                 f"{SENS} − main. No test: a report beside the results (PREREG_E0 section 7).\n\n" + md_table(g)
-                + "\nEach fold's top 8 (DATA-6 settings files):\n\n" + md_table(top))
+                + "\nEach fold's top 8 (DATA-6 settings files):\n\n" + (md_table(top) if len(top) else "") + note)
 
     section("t1", "1. The six comparisons, protocol A (decides)", lambda: primary("A"))
     section("t2", "2. The same comparisons, protocol B (reported, does not decide)", lambda: primary("B"))
@@ -730,6 +815,35 @@ def build(log_path=LOG, out=OUT, preprocess_dir=PREPROCESS) -> dict:
     section("t10b", "10b. The six comparisons on all, no-twin and conflict = 0 rows (description, no test)",
             comparisons_by_subset)
     section("t11", "11. Share of test rows with a twin in training, per fold", twin_share)
+
+    def protocol_c():
+        _, show = t_primary(log, "C")
+        show.round(4).to_csv(out / "t12_primary_C.csv", index=False)
+        s, models_show = t_models_C(log)
+        s.round(5).to_csv(out / "t12_models_C.csv", index=False)
+        table1, left_out = t_report_table1(log)
+        table1.to_csv(out / "t12_report_table1.csv", index=False)
+        try:
+            mqtt = t_mqtt_C(log)
+            mqtt.to_csv(out / "t12_mqtt_C.csv", index=False)
+            mqtt = md_table(mqtt)
+        except ValueError as e:
+            mqtt = f"Not available: {e}\n"
+        return ("Models trained on CICIoT2023 (the protocol A runs), scored once on CICIoMT2024. In the correction "
+                "term r = n_test / n_train, n_train is the scored protocol A run's training block and n_test the "
+                "CICIoMT2024 rows of the five shared families. The alarm thresholds are the CICIoT2023 ones: read "
+                "the recall together with the false-alarm rate reached, never as recall at 1% or 0.1% FPR. Every fold "
+                "scores the same CICIoMT2024 rows, so the correction, which assumes a fresh test block per fold, is an "
+                "approximation here: the intervals show how much the five protocol A models of each kind vary on this "
+                "one dataset, not the uncertainty from sampling its rows.\n\n"
+                + md_table(show.round(4)) + "\nEvery model:\n\n" + md_table(models_show)
+                + "\nReport table 1 (A decides; B and C beside it):\n\n" + md_table(table1)
+                + "".join(f"\n**Protocol {p} is left out of this table:** {why}\n" for p, why in left_out.items())
+                + "\nMQTT, per attack type (extra, binary only: in no comparison and not in the mean over the 13 "
+                  "shared types):\n\n" + mqtt)
+
+    if (log["protocol"] == "C").any():                       # only when the log holds protocol C runs
+        section("t12", "12. Protocol C (reported, does not decide)", protocol_c)
     (out / "E0_tables.md").write_text("".join(parts))
     return status
 
