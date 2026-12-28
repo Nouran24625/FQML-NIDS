@@ -10,8 +10,9 @@ else is the record of a run: tables and charts are made from these files by scri
 choice, and the headline scores of the test block (all rows, rows with no twin in training, rows with
 conflict == 0, per attack type, unseen types under protocol B, and the 1,024-shot scores of every VQC). Per attack
 type, every field of `test.per_type.types.<type>` is a column `type:<type>:<field>` (TYPE_FIELDS: rows, family,
-family recall, the family it is most mistaken for and that share, detection at each FPR target). Everything else
-(per-class precision and recall, confusion matrices, training history, the per-type block of unseen types) stays
+family recall, the family it is most mistaken for and that share, detection at each FPR target). Protocol C's MQTT
+types (y = -1, binary only) are kept apart as `outside:<type>:<field>` (rows, detection at each FPR target).
+Everything else (per-class precision and recall, confusion matrices, training history, the per-type block of unseen types) stays
 in the JSON files.
 
 A result file is plain JSON with "format": "fqml-e0-result/1". Undefined scores are NaN (EVAL-1 rule 6), written
@@ -42,6 +43,7 @@ TUNING_FORMAT = "fqml-e0-tuning/1"
 LOG = ROOT / "results/results_log.csv"
 PACKAGES = ("torch", "numpy", "pandas", "scikit-learn", "xgboost-cpu", "xgboost", "pyarrow", "pennylane")
 FPR_NAMES = ("fpr_1pct", "fpr_0.1pct")
+OUTSIDE_PREFIX = "outside:"              # protocol C's MQTT types: outside:<native label>:<field>
 TYPE_PREFIX = "type:"                    # per-type log columns: type:<native label>:<field> (test.per_type.types)
 TYPE_FIELDS = ("rows", "family", "is_attack", "family_recall", "most_confused_with", "share_to_it",
                *(f"detection_{t}" for t in FPR_NAMES))
@@ -208,6 +210,9 @@ def flatten(r: dict) -> dict:
     for t in FPR_NAMES:
         row[f"outside_detected_{t}"] = o.get(f"detected_{t}")
         row[f"outside_mean_detected_{t}"] = o.get(f"mean_detected_{t}")
+    for label, entry in sorted((o.get("per_type") or {}).items()):   # kept apart from type:, which is scored rows
+        for field in ("rows", *(f"detection_{t}" for t in FPR_NAMES)):
+            row[f"{OUTSIDE_PREFIX}{label}:{field}"] = entry.get(field)
     sh = r.get("test_shots") or {}
     shot_all = _get(sh, "metrics", "all")
     row["shots"] = sh.get("shots")
