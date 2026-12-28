@@ -9,7 +9,8 @@ PQ-1 (#61).
 - **Sections 3–4's numbers** come from the attack grid on DATA-6 inputs, scored once on the test block, 5 folds × 3
   seeds, for the two MLPs of 3,000 and 59 parameters (*[attack grid, DATA-6]*; `results/fed_attacks/summary/`,
   `results/FED_FIRST_PASS.md` §0f; 24 Dec 2026). The grid ran before the Gate 1 sign-off, so its numbers are internal
-  until then. The VQC is still running and is added when it finishes.
+  until then. The VQC is still running and is added when it finishes. The runs were made before their
+  script was committed, so under D14 they are run again from a clean checkout and these numbers are replaced.
 - Section 5's numbers are final for D12's purpose: DATA-6 inputs, 5 folds × 3 seeds, protocols A and B,
   validation block (*[D12]*, #75). Section 6 is method only; its results come after Gate 1 (PREREG_MIA). Numbers
   from PR #68 (merged 10 Dec) are marked *[PRIV-3, #68]*.
@@ -154,9 +155,10 @@ discard what only that site knows. A defence is therefore judged by two numbers,
 1. what it **costs with no attacker** (the zero-attacker control);
 2. what it **saves under attack**.
 
-*[attack grid, DATA-6]* With no attacker, median and trimmed mean cost nothing on IID sites (lower than FedAvg by more
+*[attack grid, DATA-6]* Under protocol A, with no attacker, median and trimmed mean cost nothing on IID sites (lower than FedAvg by more
 than 0.02 macro-F1 in 1 and 2 of 30 runs). On whole-family sites, median scores below FedAvg in 24 of 30 runs (mean −0.14
 macro-F1 for the 59-parameter MLP, −0.04 for the 3,000-parameter one) and trimmed mean in 15 of 30 (−0.04 and −0.01).
+Under protocol B median is lower in 16 of 30 runs (8 of 15 for each model; mean −0.06 and −0.04).
 The larger model shows why: with no attacker at all, both rules lose Mirai almost completely in 4 of 15 runs
 and partly in a fifth, and its mean recall falls from 0.99 to 0.72 and 0.71. That is about as much as the Mirai attack itself costs under FedAvg. Under attack:
 - On IID sites, both robust rules limit Web suppression (larger model: Web recall 0.46 with median and 0.42 with trimmed

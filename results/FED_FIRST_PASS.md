@@ -234,7 +234,9 @@ Sections 0 and 0c on the real inputs, scored on the test block: `mlp_p3000` and 
 sites, protocols A and B, 5 folds × 3 seeds, attacks none / `lf20` / `cs20web` / `cs20mirai`, FedAvg / median / trimmed
 mean (β = 0.2). 180 of 180 tasks, 2,160 result files, one version of the code (`experiments/fed_attacks_final.py`; its
 SHA-256 and those of the files it builds on are in every result file). Learning rates, rows and thresholds are section
-0e's. **Run before the Gate 1 sign-off: internal until then.** The result files stay on the workstation; `summary.md`
+0e's. **Run before the Gate 1 sign-off: internal until then.** The script was not committed yet when these runs started,
+so under D14 they are not reported: the grid is run again from a clean checkout, with α = 0.5 added, and these tables are
+replaced. The result files stay on the workstation; `summary.md`
 has every table and `summary_runs.csv` one row per run. The `vqc` (protocol A) is still running. "Better", "worse" and
 "lower" mean by more than 0.02.
 
@@ -263,8 +265,8 @@ has every table and `summary_runs.csv` one row per run. The `vqc` (protocol A) i
 
 1. **Holds:** robust aggregation limits Web suppression on IID sites and fails on the sites split, for both model sizes
    and on Web types no site trained on.
-2. **Holds, and costs more than the stand-in grid said:** median hurts whole-family sites with no attacker (lower in
-   24/30 runs, before 21/30; mean −0.14 for `mlp_p64`, before −0.06). For `mlp_p3000` both robust rules lose Mirai
+2. **Holds, and costs more than the stand-in grid said:** median hurts whole-family sites with no attacker (protocol A: lower in
+   24/30 runs, before 21/30; protocol B: 16/30; mean under A −0.14 for `mlp_p64`, before −0.06). For `mlp_p3000` both robust rules lose Mirai
    almost completely in 4/15 runs, and partly in a fifth, with nobody attacking (recall 0.99 → 0.72 and 0.71).
 3. **Changed:** section 0c's Mirai finding under protocol B (0.59 → 0.26 on whole-family sites) does not hold up. Mirai
    types are in the test block in 3 of 5 folds, and `mlp_p3000` is lower in only 1 of those 9 runs. Under protocol A the

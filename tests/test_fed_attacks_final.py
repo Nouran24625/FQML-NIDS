@@ -57,3 +57,35 @@ def test_smoke_runs_are_not_summarised(world):  # noqa: F811
     fa.run("mlp_p64", "iid", "A", 2, 0, **kw(world, "atk_smoke", limits=e0.Limits(rows_per_type=20, eval_per_type=20),
                                              attacks=("none",), aggregators=("fedavg",)))
     assert fed_attacks_summary.load(world["tmp"] / "atk_smoke") == []
+
+
+def test_a_finished_run_is_not_reused_for_other_settings_or_code(world, monkeypatch):  # noqa: F811
+    some = dict(attacks=("none", "cs20web"), aggregators=("fedavg",))
+    first = fa.run("mlp_p64", "iid", "A", 0, 1, **kw(world, "atk_same", **some))
+    again = fa.run("mlp_p64", "iid", "A", 0, 1, **kw(world, "atk_same", **some))
+    assert [r["finished"] for r in again.values()] == [r["finished"] for r in first.values()]
+    for change, named in (({"rounds": 3}, "rounds 2"), ({"local_steps": 4}, "local_steps 3"), ({"lr": 0.5}, "lr "),
+                          ({"attack_seed": 7}, "attack_seed 100"), ({"frac": 0.4}, "frac 0.2"),
+                          ({"limits": e0.Limits(rows_per_type=20)}, "limits None")):
+        with pytest.raises(SystemExit, match=named):
+            fa.run("mlp_p64", "iid", "A", 0, 1, **kw(world, "atk_same", **{**some, **change}))
+    # one unfinished run among finished ones: the finished ones are still checked
+    with pytest.raises(SystemExit, match="rounds 2"):
+        fa.run("mlp_p64", "iid", "A", 0, 1, **kw(world, "atk_same", attacks=("none", "lf20"), aggregators=("fedavg",),
+                                                 rounds=3))
+    hashes = fa.code_hashes()
+    monkeypatch.setattr(fa, "code_hashes", lambda: {**hashes, "fqml/fl/robust.py": "other"})
+    with pytest.raises(SystemExit, match="code of fqml/fl/robust.py"):
+        fa.run("mlp_p64", "iid", "A", 0, 1, **kw(world, "atk_same", **some))
+    forced = fa.run("mlp_p64", "iid", "A", 0, 1, **kw(world, "atk_same", force=True, **some))
+    assert forced[("none", "fedavg")]["code_sha256"]["fqml/fl/robust.py"] == "other"
+
+
+def test_results_and_summary_carry_the_internal_mark(world):  # noqa: F811
+    r = fa.run("mlp_p64", "dir0.5", "A", 0, 2, **kw(world, "atk_mark", attacks=("none",), aggregators=("fedavg",)))
+    assert r[("none", "fedavg")]["preliminary"] == fa.PRELIMINARY
+    recs = fed_attacks_summary.load(world["tmp"] / "atk_mark")
+    assert f"**Preliminary: {fa.PRELIMINARY}.**" in fed_attacks_summary.tables(recs, "x")
+    old = [{k: v for k, v in x.items() if k != "preliminary"} for x in recs]          # a file from before the field
+    assert "**Preliminary: " in fed_attacks_summary.tables(old, "x")
+    assert "**Preliminary: " not in fed_attacks_summary.tables([{**x, "preliminary": None} for x in recs], "x")

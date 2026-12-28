@@ -15,8 +15,9 @@ then all of them are scored in one pass over the data. The run (none, fedavg) is
 seed, same rows, same schedule.
 
 Each attack x aggregator writes <out>/runs/<run ID>.json, the variant carrying split, attack and aggregator:
-E0-ciciot2023-mlp_p3000-c8.top8.sites.cs20web.median-A-f0-s0. Finished files are skipped. "code_sha256" holds the
-hashes of the files that define the experiment. Validation numbers are stored but must not be reported as results.
+E0-ciciot2023-mlp_p3000-c8.top8.sites.cs20web.median-A-f0-s0. A finished file is reused only if it was made with the
+settings and the code asked for now (review of #117); otherwise the run stops and names what differs. "code_sha256" holds
+the hashes of the files that define the experiment, and "preliminary" says that the results are internal. Validation numbers are stored but must not be reported as results.
 Tables: experiments/fed_attacks_summary.py.
 """
 from __future__ import annotations
@@ -49,6 +50,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CODE = ("experiments/fed_attacks_final.py", "experiments/fed2_attacks.py", "experiments/fed_final.py",
         "fqml/fl/batched.py", "fqml/fl/robust.py", "fqml/fl/partition.py", "fqml/exp/e0.py", "fqml/eval/metrics.py")
 FRAC, ATTACK_SEED = 0.2, 100
+PRELIMINARY = "internal until the Gate 1 sign-off: docs/SCOPE.md places the attack experiments after Gate 1"
 
 
 def run_id(model, split, attack, aggregator, protocol, fold, seed):
@@ -60,6 +62,26 @@ def run_id(model, split, attack, aggregator, protocol, fold, seed):
 def code_hashes() -> dict:
     # line endings normalised, so a Windows and a Linux checkout of the same commit agree
     return {p: hashlib.sha256((ROOT / p).read_bytes().replace(b"\r\n", b"\n")).hexdigest() for p in CODE}
+
+
+def _file(identity: dict) -> dict:
+    """Which data file, without where it lies: another clone of the same file is the same data."""
+    return {k: v for k, v in identity.items() if k != "path"}
+
+
+def _check_same_run(stored: dict, asked: dict, path):
+    """The run ID does not name every setting, so a finished file is reused only if it was made with the settings and
+    the code asked for now. SystemExit names each one that differs."""
+    have = {**{k: stored["params"].get(k) for k in ("lr", "rounds", "local_steps", "batch_size")},
+            "attack_seed": stored["attack"].get("attack_seed"), "frac": stored["attack"].get("frac"),
+            "data": _file(stored["params"]["data"]), "inputs": stored["inputs"]["source"],
+            "limits": stored.get("limits")}
+    differ = [f"{k} {have[k]} (asked for {v})" for k, v in asked.items() if k != "code" and have[k] != v]
+    code = stored.get("code_sha256") or {}
+    differ += [f"code of {p}" for p, h in asked["code"].items() if code.get(p) != h]
+    if differ:
+        raise SystemExit(f"{path} is finished, but with other settings: {', '.join(differ)}. Use another --out-dir, or "
+                         "--force to replace it")
 
 
 def run(model, split, protocol, fold, seed, *, data, out_dir, e0_dir, attacks=tuple(ATTACKS),
@@ -77,10 +99,6 @@ def run(model, split, protocol, fold, seed, *, data, out_dir, e0_dir, attacks=tu
     limits = limits or e0.Limits()
     paths = {(a, g): Path(out_dir) / "runs" / f"{run_id(model, split, a, g, protocol, fold, seed)}.json"
              for a in attacks for g in aggregators}
-    todo = [k for k in paths if force or not is_done(paths[k])]
-    if not todo:
-        log(f"{model} {split} {protocol} f{fold} s{seed}: every run finished, skipped")
-        return {k: read_json(p) for k, p in paths.items()}
     t0 = time.perf_counter()
 
     def stamp(msg):
@@ -88,6 +106,19 @@ def run(model, split, protocol, fold, seed, *, data, out_dir, e0_dir, attacks=tu
 
     # rows, inputs, weights, clients: as in fed_final.run
     manifest = load_manifest(Path(folds_dir) / f"{data.dataset}_{protocol}.json")
+    inputs, source = e0.load_inputs(data, manifest, fold, protocol, inputs_mode, cache_dir=cache_dir, log=stamp)
+    rate, lr_from = learning_rate(model, protocol, fold, e0_dir, lr)
+    code = code_hashes()
+    todo = [key for key in paths if force or not is_done(paths[key])]
+    for (attack, agg), p in paths.items():
+        if (attack, agg) not in todo:
+            _check_same_run(read_json(p), {
+                "lr": rate, "rounds": rounds, "local_steps": local_steps, "batch_size": BATCH,
+                "attack_seed": attack_seed, "frac": frac if ATTACKS[attack] else 0.0, "data": _file(data.identity()),
+                "inputs": source, "limits": asdict(limits) if limits != e0.Limits() else None, "code": code}, p)
+    if not todo:
+        log(f"{model} {split} {protocol} f{fold} s{seed}: every run finished, skipped")
+        return {key: read_json(p) for key, p in paths.items()}
     families, ranges, k = data.families, data.label_ranges, len(data.families)
     pool, val_rows = fold_rows(manifest, fold, "train"), fold_rows(manifest, fold, "val")
     test_full = fold_rows(manifest, fold, "test")
@@ -96,7 +127,6 @@ def run(model, split, protocol, fold, seed, *, data, out_dir, e0_dir, attacks=tu
         val_rows = cap_per_label(val_rows, ranges, limits.eval_per_type)
         test_rows = cap_per_label(test_full, ranges, limits.eval_per_type)
     unseen = list(manifest["folds"][fold].get("test_types") or []) if protocol == "B" else []
-    inputs, source = e0.load_inputs(data, manifest, fold, protocol, inputs_mode, cache_dir=cache_dir, log=stamp)
     names = inputs.names("top8")
     train_ids = cap_per_label(pool, ranges, min(e0.DEFAULT_ROWS_PER_TYPE,
                                                 limits.rows_per_type or e0.DEFAULT_ROWS_PER_TYPE))
@@ -108,7 +138,6 @@ def run(model, split, protocol, fold, seed, *, data, out_dir, e0_dir, attacks=tu
     parts = make_split(split, native, y_clean, seed)
     cpr = min(20, len(parts))
     w = sqrt_class_weights(y_clean, k).float()              # clean label counts: the attacker cannot shift them
-    rate, lr_from = learning_rate(model, protocol, fold, e0_dir, lr)
     twins = e0.twin_mask_of_fold(data, manifest, fold, protocol, cache_dir, log=stamp)
     if limits.eval_per_type:
         twins = twins[np.searchsorted(test_full, test_rows)]
@@ -146,13 +175,14 @@ def run(model, split, protocol, fold, seed, *, data, out_dir, e0_dir, attacks=tu
     scored = test_metrics(trained, data, manifest, fold, protocol, inputs, val_rows, test_rows, test_full, twins,
                           families, unseen, 0, seed, chunk_rows, stamp)
     score_seconds = round(time.perf_counter() - t, 1)
-    env, code = environment(device="cpu", threads=torch.get_num_threads()), code_hashes()
+    env = environment(device="cpu", threads=torch.get_num_threads())
     done = {}
     for (attack, agg), s, i in zip(todo, scored, info):
         rid = run_id(model, split, attack, agg, protocol, fold, seed)
         done[(attack, agg)] = {
             "format": RESULT_FORMAT, "status": "done", "run_id": rid, "experiment": e0.EXPERIMENT,
             "task": "FED-2 / FED-6 final: label attacks and robust aggregators, scored like E0",
+            "preliminary": PRELIMINARY,
             "setting": {"model": model, "task": "c8", "features": "top8", "protocol": protocol, "split": split,
                         "attack": attack, "aggregator": agg, "variant": rid.split("-")[3],
                         "rows_per_type": e0.DEFAULT_ROWS_PER_TYPE, "side_check": False},

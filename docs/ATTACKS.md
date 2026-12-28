@@ -67,5 +67,9 @@ aggregators FedAvg / median / trimmed mean.
 
 **Status (24 Dec 2026):** started before the Gate 1 sign-off, so the results are internal until then. Done on DATA-6,
 test block, 5 folds × 3 seeds, protocols A and B: `mlp_p64` and `mlp_p3000` on IID, sites and whole-family sites
-(`results/FED_FIRST_PASS.md` §0f). `vqc` is running under protocol A. **Deviation, for the team to accept or not:** the
-α = 0.5 split was replaced by whole-family sites, the hardest split of the federated finals.
+(`results/FED_FIRST_PASS.md` §0f). `vqc` is running under protocol A.
+
+**Repeat (28 Dec 2026):** the 24 Dec runs were made while the script was not committed yet, so under D14 they are not
+reported and the whole grid is run again from a clean checkout. The repeat adds the α = 0.5 split listed above, which the
+24 Dec runs left out. **Addition, for the team to accept or not:** whole-family sites, the hardest split of the federated
+finals, stay as a fourth split.

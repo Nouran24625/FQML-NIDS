@@ -19,6 +19,7 @@ from pathlib import Path
 
 import numpy as np
 
+from experiments.fed_attacks_final import PRELIMINARY
 from experiments.fed_final_summary import MARGIN, _get, _order, group, ms, paired, wins
 
 AGGS = ("fedavg", "median", "trimmed_mean")
@@ -45,12 +46,18 @@ def record(d: dict) -> dict:
     return r
 
 
+def marks(records: list[dict]) -> list[str]:
+    """What the result files say under "preliminary". A file without the field is from before it existed (24 Dec 2026)
+    and is as internal as the others."""
+    return sorted({m for m in (r.get("preliminary", PRELIMINARY) for r in records) if m})
+
+
 def load(result_dir) -> list[dict]:
     out = []
     for f in sorted((Path(result_dir) / "runs").glob("*.json")):
         d = json.loads(f.read_text())
         if d.get("status") == "done" and "attack" in d and not d.get("limits"):
-            out.append(record(d))
+            out.append({**record(d), "preliminary": d.get("preliminary", PRELIMINARY)})
     return out
 
 
@@ -62,6 +69,7 @@ def _cell(a, b, metric):
 def tables(records: list[dict], source: str) -> str:
     by = group(records, "model", "protocol", "split", "attack", "aggregator")
     out = [f"# Attacks and robust aggregators: summary of `{source}`", "",
+           *[line for m in marks(records) for line in (f"**Preliminary: {m}.**", "")],
            f"{len(records)} runs, DATA-6 inputs, test block, thresholds from the validation block. Mean ± sd over folds "
            f"and seeds; n = runs. Differences are paired on fold and seed; higher / lower = by more than {MARGIN}. "
            "Under protocol B the test block's Web and Mirai rows are attack types no site trained on.", "",
@@ -123,7 +131,8 @@ def main(argv=None):
     out = Path(a.out or Path(a.dir) / "summary")
     out.mkdir(parents=True, exist_ok=True)
     with open(out / "summary_runs.csv", "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=list(records[0]), lineterminator="\n")
+        columns = [c for c in records[0] if c != "preliminary"]                    # said once, at the top of summary.md
+        w = csv.DictWriter(fh, fieldnames=columns, extrasaction="ignore", lineterminator="\n")
         w.writeheader()
         w.writerows(records)
     (out / "summary.md").write_text(tables(records, Path(a.dir).as_posix()), encoding="utf-8")

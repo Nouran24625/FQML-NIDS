@@ -8,7 +8,7 @@
 set -euo pipefail
 
 MODELS=${MODELS:-"mlp_p3000 mlp_p64"}
-SPLITS=${SPLITS:-"iid sites sitesfam"}
+SPLITS=${SPLITS:-"iid dir0.5 sites sitesfam"}   # docs/ATTACKS.md section 6
 PROTOCOLS=${PROTOCOLS:-"A B"}
 FOLDS=${FOLDS:-"0 1 2 3 4"}
 SEEDS=${SEEDS:-"0 1 2"}
@@ -27,4 +27,4 @@ for m in $MODELS; do for p in $PROTOCOLS; do for s in $SEEDS; do for f in $FOLDS
 done; done; done; done; done
 n=$(wc -l < "$OUT")
 echo "$n tasks in $OUT; submit with:"
-echo "  FQML_REPO=$PWD sbatch --nice=1000 --array=0-$((n - 1))%6 --export=ALL,TASKS=$OUT scripts/workstation/fed_grid.sbatch"
+echo "  FQML_REPO=$PWD sbatch --nice=1000 --array=0-$((n - 1))%3 --export=ALL,TASKS=$OUT scripts/workstation/fed_grid.sbatch"

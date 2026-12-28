@@ -1,5 +1,7 @@
 # Attacks and robust aggregators: summary of `results/fed_attacks`
 
+**Preliminary: internal until the Gate 1 sign-off: docs/SCOPE.md places the attack experiments after Gate 1.**
+
 2160 runs, DATA-6 inputs, test block, thresholds from the validation block. Mean ± sd over folds and seeds; n = runs. Differences are paired on fold and seed; higher / lower = by more than 0.02. Under protocol B the test block's Web and Mirai rows are attack types no site trained on.
 
 ## 1. Every setting
