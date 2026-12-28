@@ -2,8 +2,9 @@
 
 **FQML-NIDS · Gate 1, Fri 18 Dec 2026 · Owner: Nouran · Tables: Sheghaf (EVAL-4) · Data: Ganna · Review: Kareem**
 **Status: DRAFT (22 Dec). Summary and sections 2–4 and 7 are filled from the E0 tables of 12 Dec and the 22 Dec results
-summary; section 6 has its table; every `{{…}}` left is a placeholder filled from the table named in it. Section 5
-and the twin shares wait for #93.**
+summary. Column C of Table 1, the 0.1% threshold under C, section 5, the twin shares and Table 5's XGBoost row come from a
+check build of 25 Dec (all 705 runs; `main` 14241ae with #110 at fad8d32) and are to be confirmed against the final
+tables. Two `{{…}}` are left, both in the changes table.**
 
 <!--
 Notes for the authors (delete before Gate 1; not part of the three pages).
@@ -114,11 +115,11 @@ weak ones.
 
 **Twins.** A test record whose 35 feature values equal a record anywhere in the fold's training block (all
 training rows, not only the training sample) is a *twin*; twin status is computed with the DATA-4 feature keys
-(`fqml.data.quality.feature_set_keys`). {{log test_twin_share, range over A folds, from t11 of #93}} of protocol A
-test records have one (DATA-4: 67–73%). Every score is also given on records without a twin (section 6), since
+(`fqml.data.quality.feature_set_keys`). 67.5–73.2% of protocol A
+test records have one, depending on the fold (t11). Every score is also given on records without a twin (section 6), since
 those measure learning rather than recall.
 
-**Runs.** All runs used one code version per stage (protocol A: commit {{acf7673 / final}}; fold 0, seed 0:
+**Runs.** All runs used one code version per stage (protocol A: commit acf7673; fold 0, seed 0:
 903cc56, with an identical E0 runner) on the university cluster (CPU threads per run: 1 for the PyTorch models, 2 for LR, XGBoost and Random Forest,
 4 for XGBoost and Random Forest at 50,000 rows per type), logged to one result
 file each; every table is generated from those files by script.
@@ -141,23 +142,23 @@ Two facts found after the final version change no rule: `mlp_p64` has 59 paramet
 ## 2. VQC against MatchedMLP, RFF and the entanglement control
 
 **Table 1.** Mean paired difference (model − rival), test macro-F1, [95% interval]. Holm-adjusted p and the
-outcome under A only; B and C are reported beside A and cannot create or remove a win. Column C (same calculation,
-protocol C) waits for a protocol C table in the table script.
+outcome under A only; B and C are reported beside A and cannot create or remove a win. Column C uses the same
+calculation.
 
-| # | Comparison | Task | A: mean [95%] | A: p (Holm) | A: outcome | B: mean [95%] | C |
+| # | Comparison | Task | A: mean [95%] | A: p (Holm) | A: outcome | B: mean [95%] | C: mean [95%] |
 |---|---|---|---|---|---|---|---|
-| 1 | `vqc` vs `mlp_p64` | 8-class | −0.0079 [−0.0590, 0.0431] | 1.0 | no detectable difference | 0.0212 [−0.0741, 0.1166] | {{t1 C}} |
-| 2 | `vqc` vs `mlp_p64` | 7-class | −0.0028 [−0.0566, 0.0510] | 1.0 | no detectable difference | 0.0062 [−0.1027, 0.1151] | {{t1 C}} |
-| 3 | `vqc` vs RFF | 8-class | −0.0692 [−0.1137, −0.0248] | 0.0744 | no detectable difference | 0.0118 [−0.1174, 0.1411] | {{t1 C}} |
-| 4 | `vqc` vs RFF | 7-class | −0.0600 [−0.1103, −0.0097] | 0.1477 | no detectable difference | −0.0264 [−0.1373, 0.0845] | {{t1 C}} |
-| 5 | `vqc_lin` vs `vqc_noent` | 8-class | −0.0003 [−0.0250, 0.0243] | 1.0 | no detectable difference | 0.0156 [−0.0816, 0.1128] | {{t1 C}} |
-| 6 | `vqc_lin` vs `vqc_noent` | 7-class | −0.0017 [−0.0263, 0.0229] | 1.0 | no detectable difference | 0.0114 [−0.1055, 0.1283] | {{t1 C}} |
-| – | `vqc_lin` vs `mlp_p120` (extra) | 8-class | −0.0074 [−0.0317, 0.0168] | 0.4414 (unadjusted) | – | 0.0409 [−0.0526, 0.1343] | {{t1 C}} |
-| – | `vqc_lin` vs `mlp_p120` (extra) | 7-class | −0.0046 [−0.0271, 0.0179] | 0.5987 (unadjusted) | – | 0.0368 [−0.0772, 0.1508] | {{t1 C}} |
+| 1 | `vqc` vs `mlp_p64` | 8-class | −0.0079 [−0.0590, 0.0431] | 1.0 | no detectable difference | 0.0212 [−0.0741, 0.1166] | −0.0383 [−0.1435, 0.0668] |
+| 2 | `vqc` vs `mlp_p64` | 7-class | −0.0028 [−0.0566, 0.0510] | 1.0 | no detectable difference | 0.0062 [−0.1027, 0.1151] | −0.0288 [−0.1683, 0.1108] |
+| 3 | `vqc` vs RFF | 8-class | −0.0692 [−0.1137, −0.0248] | 0.0744 | no detectable difference | 0.0118 [−0.1174, 0.1411] | −0.0864 [−0.1703, −0.0026] |
+| 4 | `vqc` vs RFF | 7-class | −0.0600 [−0.1103, −0.0097] | 0.1477 | no detectable difference | −0.0264 [−0.1373, 0.0845] | −0.0865 [−0.1787, 0.0056] |
+| 5 | `vqc_lin` vs `vqc_noent` | 8-class | −0.0003 [−0.0250, 0.0243] | 1.0 | no detectable difference | 0.0156 [−0.0816, 0.1128] | −0.0327 [−0.0840, 0.0185] |
+| 6 | `vqc_lin` vs `vqc_noent` | 7-class | −0.0017 [−0.0263, 0.0229] | 1.0 | no detectable difference | 0.0114 [−0.1055, 0.1283] | −0.0460 [−0.1219, 0.0300] |
+| – | `vqc_lin` vs `mlp_p120` (extra) | 8-class | −0.0074 [−0.0317, 0.0168] | 0.4414 (unadjusted) | – | 0.0409 [−0.0526, 0.1343] | −0.0598 [−0.1542, 0.0345] |
+| – | `vqc_lin` vs `mlp_p120` (extra) | 7-class | −0.0046 [−0.0271, 0.0179] | 0.5987 (unadjusted) | – | 0.0368 [−0.0772, 0.1508] | −0.0800 [−0.2150, 0.0550] |
 
 Variance term r = n_test / n_train = 0.3334 under A and 0.3977 under B (PREREG_E0 §3, rule 2). Under C, n_train
 is the training block of the scored protocol A run and n_test counts the CICIoMT2024 test rows of the five shared
-families only, not MQTT (PREREG_E0 §7, row of 24 Dec, made after protocol C scoring began; #119); r = {{t12 C: r}}.
+families only, not MQTT (PREREG_E0 §7, row of 24 Dec, made after protocol C scoring began; #119); r = 0.3011.
 Every C fold scores the same CICIoMT2024 rows, so column C shows how the five protocol A models vary on one dataset,
 not the uncertainty from sampling its rows.
 
@@ -227,8 +228,18 @@ are at the threshold set for 1% false alarms on CICIoT2023 validation benign row
 | `mlp_p120` | 0.101 ± 0.051 | 0.832 ± 0.124 | 0.724 ± 0.159 | 29.36% ± 26.25 |
 | RFF | 0.137 ± 0.034 | 0.529 ± 0.253 | 0.691 ± 0.187 | 52.74% ± 38.81 |
 
-At the CICIoT2023 0.1% threshold (PREREG_E0 §2), recall and the false-alarm rate reached on CICIoMT2024 are
-{{t12_models_C: recall and false-alarm rate reached at the 0.1% threshold, per model, from #110}}.
+At the CICIoT2023 0.1% threshold (PREREG_E0 §2), recall and the false-alarm rate reached on CICIoMT2024 are:
+
+| Model | Attack recall at the CICIoT2023 "0.1%" threshold | False-alarm rate reached at that threshold |
+|---|---|---|
+| `vqc` | 0.150 ± 0.080 | 2.2% ± 1.5 |
+| `vqc_lin` | 0.151 ± 0.156 | 6.2% ± 8.5 |
+| `vqc_noent` | 0.677 ± 0.104 | 27.6% ± 38.3 |
+| `mlp_p64` | 0.157 ± 0.115 | 0.1% ± 0.1 |
+| `mlp_p120` | 0.567 ± 0.217 | 16.1% ± 20.7 |
+| RFF | 0.292 ± 0.069 | 22.9% ± 31.8 |
+
+Only `mlp_p64` stays near the intended 0.1%.
 
 Family classification does not carry over to the second campaign: 8-class macro-F1 falls from 0.43–0.50 under A
 to 0.04–0.14 for every model. The CICIoT2023 thresholds do not carry over either: the threshold set for 1% false
@@ -238,7 +249,8 @@ false-alarm rate it costs: the three models that catch the most attacks also rai
 (`vqc_noent` 0.834 at 39.77%, `mlp_p120` 0.724 at 29.36%, RFF 0.691 at 52.74%). ROC-AUC,
 which needs no threshold, falls from 0.987–0.994 under A to 0.53–0.84. The models also rank differently on the two
 measures (RFF has the highest macro-F1 and the lowest ROC-AUC), so C supports no ordering of the models. `vqc` and
-`vqc_lin` have the two lowest macro-F1 scores, but nothing in C was tested.
+`vqc_lin` have the two lowest macro-F1 scores. None of the six comparisons under C shows a detectable difference after the
+Holm adjustment (smallest adjusted p = 0.2751, `vqc` against RFF on 8 classes), and C decides nothing.
 
 **Shots (E5).** With 1,024 shots at test time, `vqc` 8-class macro-F1 is 0.3883 against 0.4256 exact (A), and its
 attack recall at 1% FPR falls from 0.9498 to 0.8215; the two circuits with a linear readout barely move (`vqc_lin`
@@ -321,28 +333,39 @@ over folds of about 0.2–0.3; this is a description, not a tested difference.
 
 ## 5. Attack types that fail
 
-**Table 4.** Per family, test F1 (protocol A, mean over folds), and the types with the lowest detection at 1% FPR.
+**Table 4.** Per family, test F1 (protocol A, mean ± sd over folds), and the types with the lowest detection at 1% FPR.
+XGBoost is the setting chosen on validation: all 35 features, N = 50,000 (t9).
 
 | Family | `vqc` F1 | `mlp_p64` F1 | XGBoost F1 | Lowest-detected types (`vqc` / XGBoost) |
 |---|---|---|---|---|
-| Benign | {{t3A f1_Benign}} | | | – |
-| DDoS | | | | {{per-type table, not generated yet}} |
-| DoS | | | | |
-| Recon | | | | |
-| Web | | | | |
-| BruteForce | | | | |
-| Spoofing | | | | |
-| Mirai | | | | |
+| Benign | 0.298 ± 0.022 | 0.341 ± 0.098 | 0.767 ± 0.077 | – |
+| DDoS | 0.787 ± 0.058 | 0.816 ± 0.019 | 0.848 ± 0.017 | HTTP_Flood 0.843 / SlowLoris 0.986 |
+| DoS | 0.358 ± 0.041 | 0.375 ± 0.049 | 0.518 ± 0.090 | HTTP_Flood 0.846 / UDP_Flood 0.976 |
+| Recon | 0.484 ± 0.020 | 0.513 ± 0.043 | 0.717 ± 0.045 | HostDiscovery 0.010 / PingSweep 0.143 |
+| Web | 0.034 ± 0.006 | 0.031 ± 0.003 | 0.224 ± 0.040 | SqlInjection 0.016 / SqlInjection 0.190 |
+| BruteForce | 0.013 ± 0.006 | 0.002 ± 0.002 | 0.219 ± 0.089 | DictionaryBruteForce 0.020 / DictionaryBruteForce 0.298 |
+| Spoofing | 0.442 ± 0.067 | 0.405 ± 0.100 | 0.822 ± 0.129 | DNS_Spoofing 0.083 / MITM-ArpSpoofing 0.618 |
+| Mirai | 0.988 ± 0.003 | 0.985 ± 0.007 | 0.948 ± 0.108 | greip_flood 0.990 / greeth_flood 0.999 |
 
-DDoS predicted as DoS: {{log all_ddos_predicted_dos}}; DoS as DDoS: {{log all_dos_predicted_ddos}}. {{Two
-sentences: whether the failures are the ones Checkpoint 1 found (same-protocol floods DDoS/DoS/Mirai; low-volume
-families Web, BruteForce, and Benign vs Recon), and whether the VQC fails on the same types as the classical
-models or on others.}}
+Share of DDoS rows predicted as DoS: 0.249 for `vqc`, 0.215 for `mlp_p64` and 0.216 for XGBoost. Share of DoS rows
+predicted as DDoS: 0.523, 0.541 and 0.277.
+
+The failures are largely those Checkpoint 1 pointed to. DoS is confused with DDoS: the two small models send more than
+half of the DoS rows to DDoS, XGBoost just over a quarter. The low-volume families Web and BruteForce are almost lost by
+the two small models (F1 0.034 or less) and stay the weakest for XGBoost too (0.22). Mirai is not a failure: F1 is about
+0.95 or more for all three. In family F1, the VQC and `mlp_p64` are weak on the same families, within 0.05 of each other
+in each.
+
+At the 1% alarm level both small models detect almost none of the weakest types (`vqc`: HostDiscovery 0.010, SqlInjection
+0.016, DictionaryBruteForce 0.020; `mlp_p64`: VulnerabilityScan 0.059, SqlInjection 0.031, DictionaryBruteForce 0.048),
+and XGBoost's weakest are low as well (0.143, 0.190 and 0.298). Of the three, only `vqc` also misses about 15% of the
+HTTP floods (DDoS 0.843, DoS 0.846), while the lowest DDoS and DoS types are at 0.998 or more for `mlp_p64` and 0.976 or
+more for XGBoost. This is a description, not a tested difference.
 
 ## 6. Scores with and without twins
 
-A twin is a test row whose 35 feature values equal a row in the fold's training block. {{log test_twin_share,
-range over A folds}} of protocol A test rows have a twin (DATA-4: 67–73%). Scores on rows without a twin measure
+A twin is a test row whose 35 feature values equal a row in the fold's training block. 67.5–73.2% of
+protocol A test rows have a twin, depending on the fold (t11). Scores on rows without a twin measure
 what a model learned rather than recalled.
 
 **Table 5.** 8-class macro-F1, protocol A, mean ± sd over folds.
@@ -353,7 +376,7 @@ what a model learned rather than recalled.
 | `mlp_p64` | 0.434 ± 0.030 | 0.428 ± 0.035 | 0.440 ± 0.032 |
 | RFF | 0.495 ± 0.023 | 0.490 ± 0.026 | 0.505 ± 0.023 |
 | `vqc_lin` / `vqc_noent` | 0.465 ± 0.028 / 0.465 ± 0.034 | 0.458 ± 0.028 / 0.462 ± 0.031 | 0.472 ± 0.029 / 0.472 ± 0.030 |
-| XGBoost (best setting) | {{setting chosen by validation, #93}} | | |
+| XGBoost (all 35, 50k; chosen on validation) | 0.633 ± 0.053 | 0.627 ± 0.060 | 0.644 ± 0.050 |
 
 On rows without a twin every model loses less than 0.01, and the order in Table 1 stays the same: `vqc` below
 `mlp_p64` (0.422 against 0.428) and RFF (0.490), and `vqc_lin` and `vqc_noent` within 0.004 of each other. No paired
@@ -361,8 +384,7 @@ test was run on these subsets, so this is a description (7-class in the appendix
 
 Protocol C has no no-twin scores in this report. Its twin is a CICIoMT2024 row equal on the 35 features to a
 CICIoT2023 training row of the scored model's fold (DATA-8b §6); the runner's protocol C path does not mark these
-rows yet, so every protocol C score is on all test rows. {{Cross-dataset twin share per fold and family, from
-`results/data/ciciomt2024_cross_dataset_twins.json`, once that script has run; otherwise "not measured".}}
+rows yet, so every protocol C score is on all test rows. The cross-dataset twin share is not measured (the script is on `main`, #104, but has not been run on the real data).
 
 ## 7. Limitations
 
@@ -428,6 +450,9 @@ decision, 3 Dec); these cells are shown as they are. The same tie appears outsid
 nothing there, although its ROC-AUC is still 0.971. That result is reported with PRIV-4 (#69), not here.
 
 ---
+*Check build of 25 Dec: `results_log.csv` SHA-256 `b5552fe91e0d0f52…`, 705 runs; its protocol A and B tables are
+identical to those of 12 Dec. Replace this line with the final build's.*
+
 *Tables generated by `scripts/make_e0_tables.py` from `results/results_log.csv` (SHA-256 `ab0fb25588f809cf…`, 615
 runs, commit fc96366, 12 Dec). Full tables: `results/e0_tables_2026-12-12/E0_tables.md` (on `main`
 since #109, commit 63b700b). Protocol C, the protocol B per-run recalls and the array 4003 re-scoring:
