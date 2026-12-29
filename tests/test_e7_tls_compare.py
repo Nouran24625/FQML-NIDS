@@ -49,7 +49,9 @@ def test_a_private_ca_sends_two_certificates_and_still_works(tmp_path):
     one, two = tls(tmp_path / "a", "classical"), tls(tmp_path / "b", "classical", "ca")
     assert two[1]["certificates"] > 1.5 * one[1]["certificates"]
     grew = sum(two[0][r] - one[0][r] for r in ("client", "server"))
-    assert abs(grew - (two[1]["certificates"] - one[1]["certificates"])) < 40
+    # each certificate has 5 bytes of its own around it; compressed ones (the image's OpenSSL can) would fall short
+    assert 0 <= grew - (two[1]["certificates"] - one[1]["certificates"]) < 20
+    assert 0 <= two[1]["compression_saves"] < two[1]["certificates"] / 2
 
 
 @needs_tls
