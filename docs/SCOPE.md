@@ -50,13 +50,13 @@ the same size; which MLP size does it equal; how far is it from XGBoost; does en
 ## Phase 2 work run before the Gate 1 sign-off (approved by all four)
 
 Gate 1 is not signed off yet; the sign-off is planned for Wed 30 Dec 2026. The four of us agree that the work
-below may run before it, so it can finish before the exams (3 to 13 Jan 2027). Each item stays **internal** until
+below may run before it, so it can start before the exams (3 to 13 Jan 2027). Each item stays **internal** until
 the sign-off is recorded in `docs/DECISIONS.md` and `CONTEXT.md`: no number from it goes into a report, chapter,
 slide or the GP-I report before then. Nothing here changes Phase 1, `docs/PREREG_E0.md` or the E0 report.
 
 | Work | Pull request | State on 28 Dec 2026 | Why it may run early |
 |---|---|---|---|
-| Attack and defence grid on DATA-6 inputs (FED-2, FED-6): label flipping, Web and Mirai suppression with 20% malicious sites; FedAvg, median, trimmed mean, each with zero attackers first; `mlp_p64`, `mlp_p3000`, `vqc`; protocols A and B; 5 folds × 3 seeds | #117 (draft) | The 24 Dec runs used a script that was not committed first, so they are not used. The whole grid is repeated from #117's committed script, starting Wed 30 Dec | It uses only Phase 1 inputs (DATA-6, E0's tuned learning rates) and the attack definitions fixed in `docs/ATTACKS.md` |
+| Attack and defence grid on DATA-6 inputs (FED-2, FED-6): label flipping, Web and Mirai suppression with 20% malicious sites; FedAvg, median, trimmed mean, each with zero attackers first; `mlp_p64`, `mlp_p3000`, `vqc`; protocols A and B (`vqc`: A only); 5 folds × 3 seeds | #117 (draft) | The 24 Dec runs used a script that was not committed first, so they are not used. The whole grid is repeated from #117's committed script, starting Wed 30 Dec | It uses only Phase 1 inputs (DATA-6, E0's tuned learning rates) and the attack definitions fixed in `docs/ATTACKS.md` |
 | Learning-rate test, then the entanglement question (does entanglement help or hurt the quantum model when it is trained across sites, 90 runs) | #120 | Rules written; runs start once #120 is approved by all four, by Thu 31 Dec | Its rules are pre-registered in #120 before any run, and it uses only Phase 1 inputs |
 | Post-quantum channel benchmark (E7) on synthetic rows: a server and 10 site processes over `fqml.pq.link`, cost per round, link attacks | #111 | 44 runs on synthetic rows; no CICIoT2023 run yet | It measures the channel, not detection, and reports no detection score |
 
@@ -67,9 +67,13 @@ request accepts whole-family sites as a split of the grid.
 **Rules for this work until the sign-off:**
 
 1. Its results stay on the pull requests above and are labelled internal; they are merged only after the sign-off.
+   Exception: the 44 synthetic E7 runs of #111 are already on `main`, as trial runs that are not reported.
 2. Its jobs keep to the thread caps of the Phase 2 plan (Kareem at most 10 of the 16 threads, Nouran at most 4).
 3. No other Phase 2 run starts before the sign-off without another pull request that all four approve. The
    privacy runs on folds 1–4, FED-8, membership-inference Stage 1 and the hardware run (E6) wait for it.
+   Work of the Phase 2 plan that reports no detection score may go ahead, internal too: the "record now, decrypt later"
+   experiment, the TLS 1.3 comparison, the formal proof, and the channel cost and the 14 link attacks on real federated
+   messages (Sheghaf), the feature check and the shared-records count (Ganna).
 4. If Gate 1 does not pass, none of these results is used until the item that failed is fixed.
 
 ## Out (not planned; added back only by an all-four pull request)
