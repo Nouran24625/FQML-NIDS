@@ -14,7 +14,7 @@ R = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(R)
 
 
-@pytest.mark.parametrize("table", ["federated", "privacy", "channel"])
+@pytest.mark.parametrize("table", ["e0", "federated", "privacy", "channel"])
 def test_the_tables_in_git_come_back(table, tmp_path, capsys):
     assert R.main(["--only", table, "--out", str(tmp_path)]) == 0, capsys.readouterr().out
 
