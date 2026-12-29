@@ -8,16 +8,16 @@ Each pair uses the same key exchange and the same signatures, with both sides au
 
 | Level | Channel | Bytes | Against ours | Time in ms, median (quartiles) |
 |---|---|---|---|---|
-| none | no protection | 323 |  | 1.21 (1.10 to 1.36) |
-| classical | our channel | 653 |  | 3.06 (2.79 to 3.29) |
-| classical | TLS 1.3, pinned certificates | 1,309 | 2.00× | 2.22 (2.03 to 2.54) |
-| classical | TLS 1.3, private CA | 1,837 | 2.81× | 2.90 (2.72 to 3.30) |
-| post-quantum | our channel | 9,439 |  | 3.70 (3.39 to 3.95) |
-| post-quantum | TLS 1.3, pinned certificates | 20,445 | 2.17× | 4.51 (4.00 to 4.89) |
-| post-quantum | TLS 1.3, private CA | 31,354 | 3.32× | 4.42 (3.84 to 5.13) |
-| post-quantum, higher | our channel | 12,877 |  | 3.26 (2.82 to 3.53) |
-| post-quantum, higher | TLS 1.3, pinned certificates | 27,797 | 2.16× | 5.23 (4.54 to 5.87) |
-| post-quantum, higher | TLS 1.3, private CA | 42,622 | 3.31× | 5.26 (4.42 to 6.35) |
+| none | no protection | 323 |  | 0.68 (0.60 to 0.86) |
+| classical | our channel | 653 |  | 2.14 (1.96 to 2.27) |
+| classical | TLS 1.3, pinned certificates | 1,309 | 2.00× | 1.60 (1.51 to 1.84) |
+| classical | TLS 1.3, private CA | 1,837 | 2.81× | 2.19 (2.05 to 2.35) |
+| post-quantum | our channel | 9,439 |  | 2.69 (2.50 to 2.94) |
+| post-quantum | TLS 1.3, pinned certificates | 20,445 | 2.17× | 3.59 (3.09 to 4.58) |
+| post-quantum | TLS 1.3, private CA | 31,354 | 3.32× | 3.13 (2.88 to 3.99) |
+| post-quantum, higher | our channel | 12,877 |  | 2.20 (2.06 to 2.46) |
+| post-quantum, higher | TLS 1.3, pinned certificates | 27,797 | 2.16× | 3.74 (3.32 to 4.30) |
+| post-quantum, higher | TLS 1.3, private CA | 42,622 | 3.31× | 3.49 (3.13 to 3.83) |
 
 Times: 30 new connections each, after 5 to warm up, on `vm` over loopback, from opening the connection to the server's first byte. Bytes: the median of as many TLS handshakes, each with new certificates; they differ by at most 1 bytes.
 
@@ -39,6 +39,8 @@ Times: 30 new connections each, after 5 to warm up, on `vm` over loopback, from 
 
 With pinned certificates, the certificates are 77% (classical), 99% (post-quantum), 99% (post-quantum, higher) of what TLS adds. A TLS side sends its public key in a signed certificate in every handshake; our sides have pinned each other's keys and send none. TLS can also send bare public keys (RFC 7250), which Python's `ssl` cannot switch on. **Calculated from the sizes above, not run:** 892 bytes, 1.37× ours (classical), 13,506 bytes, 1.43× ours (post-quantum), 18,222 bytes, 1.42× ours (post-quantum, higher).
 
+Certificate compression (RFC 8879) is off, because only some builds of OpenSSL have it. It would not change the picture, since keys and signatures do not compress. Bytes that zlib would save, calculated: 62 (classical, pinned certificates), 198 (classical, private CA), 6 (post-quantum, pinned certificates), 210 (post-quantum, private CA), 4 (post-quantum, higher, pinned certificates), 241 (post-quantum, higher, private CA).
+
 ## 3. After the handshake: one model message
 
 | Message | Its own bytes | our channel | TLS 1.3 |
@@ -57,4 +59,4 @@ The same at every level, because all of them encrypt with AES-256-GCM. Ours coun
 - **The times are not a contest between protocols.** OpenSSL's TLS is compiled C, our handshake is Python around compiled libraries, and both ran on one machine without a network.
 - **TLS has what ours lacks:** years of public analysis, many independent implementations, and certificates that expire and can be replaced. For a product, post-quantum TLS 1.3 with signed models on top would be the first thing to consider.
 
-Commit `113edbc8b97d617c2d64b3208b2c6159b354fbe9`, 2026-12-29T10:57:51+0000. A trial run before the Gate 1 sign-off: internal, not reported.
+Commit `0b3f0b6a47aad253ca81665bc2a03caeb60f6c4d`, 2026-12-29T11:05:09+0000. A trial run before the Gate 1 sign-off: internal, not reported.
