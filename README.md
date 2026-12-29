@@ -57,6 +57,7 @@ http://localhost:5001.
 - [`docs/DECISIONS.md`](docs/DECISIONS.md): what was decided, why (with the measurement), who decided,
   and what would make us revisit it.
 - [`docs/DATASETS.md`](docs/DATASETS.md): sources, versions, licences and status of every dataset.
+- [`docs/REPRODUCE.md`](docs/REPRODUCE.md): how to rebuild every result table from a fresh clone, and how to repeat a run.
 - [`docs/PQ_CHANNEL.md`](docs/PQ_CHANNEL.md): how to use the post-quantum channel.
 - [`docs/ACCOUNTS.md`](docs/ACCOUNTS.md): quantum hardware accounts (no secrets).
 - [`demo/lab/README.md`](demo/lab/README.md): the live demo lab.
