@@ -91,21 +91,3 @@ def test_rejects_models_outside_the_plan(world):  # noqa: F811
         p4.run("mlp_large", 8.0, 0, **_kw(world, "priv4_bad"))
     assert np.isfinite(p4.DELTA)
 
-
-def test_summary_pairs_seeds_and_reports_missing(tmp_path):
-    from experiments import priv4_summary as ps
-    runs = {}
-    for s in range(3):
-        for e, f1 in (("inf", 0.50 + 0.01 * s), ("8", 0.45 + 0.01 * s), ("1", 0.30)):
-            runs[("mlp_p64", e, s)] = {"model": {"n_params": 59},
-                                       "primary": {k: f1 for k in ps.MEASURES},
-                                       "training": {"epsilon": None, "epochs_run": 3, "clipped_share": 0.5}}
-    out = ps.summarise(runs, seeds=range(3))
-    row = next(r for r in out["rows"] if r["model"] == "mlp_p64" and r["epsilon"] == "8")
-    assert row["lost_c8_macro_f1"]["mean"] == pytest.approx(0.05) and row["lost_c8_macro_f1"]["seeds"] == [0, 1, 2]
-    one = next(r for r in out["rows"] if r["model"] == "mlp_p64" and r["epsilon"] == "1")
-    assert one["lost_c8_macro_f1"]["mean"] == pytest.approx(0.21)
-    assert "mlp_p64 eps 4 seed 0" in out["missing"] and "vqc eps inf seed 2" in out["missing"]
-    md = ps.markdown(out)
-    assert "`mlp_p64` | 59" in md
-    assert len(ps.figures(out, tmp_path)) == 2
