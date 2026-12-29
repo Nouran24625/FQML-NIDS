@@ -1,6 +1,7 @@
 """Summary of the federated final runs (experiments/fed_final_summary.py)."""
 import json
 import math
+from pathlib import Path
 
 import pytest
 
@@ -60,3 +61,11 @@ def test_summary_of_real_runs(world, tmp_path, protocol, split):  # noqa: F811
     assert "## 2. Attack types a site never held" in text and "## 5. Optimizer check" in text
     assert ("## 3. Protocol B" in text) == (protocol == "B")
     assert len(runs.read_text().strip().splitlines()) == len(records) + 1
+
+
+def test_the_committed_tables_come_back_from_the_committed_csv(tmp_path):
+    """docs/REPRODUCE.md: the result files are not in git, so the CSV has to be enough for summary.md."""
+    done = Path(__file__).resolve().parents[1] / "results/fed_final/summary"
+    S.main(["results/fed_final", "--from-csv", str(done / "summary_runs.csv"), "--out", str(tmp_path)])
+    for name in ("summary.md", "summary_runs.csv"):
+        assert (tmp_path / name).read_text() == (done / name).read_text()
