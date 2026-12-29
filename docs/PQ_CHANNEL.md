@@ -142,7 +142,7 @@ site, and forcing a weaker mode. Every rejection raises a `SecurityError` and cl
   with `default` stays closed. The recordings and keys stay in `runs/`, which git ignores.
 - `python -m spikes.s6_pq_overhead` (about a minute): handshake time and bytes, bytes per model message,
   send/receive time for 64, 10k and 1M parameters, per setting → `results/spikes/S6_pq_overhead.json`.
-- `python -m experiments.e7_tls_compare`: "why not normal TLS?". Handshake bytes and times (30 repeats) of our channel
+- `python -m experiments.e7_tls_compare`: "why not normal TLS?". Handshake bytes and times (`--repeats 200`, on a laptop) of our channel
   and of TLS 1.3, classical and post-quantum → `results/e7/tls_compare.md`. Needs a Python with OpenSSL 3.5 or newer
   (`python -c "import ssl; print(ssl.OPENSSL_VERSION)"`).
 - `tests/test_pq_channel.py`: every mode; tampering, replay, reordering, unknown/impostor keys,
