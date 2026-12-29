@@ -136,7 +136,10 @@ def learning_rate(model, protocol, fold, e0_dir: Path, lr=None) -> tuple[float, 
 
 def test_metrics(models, data, manifest, fold, protocol, inputs, val_rows, test_rows, test_full, twins, families,
                  unseen, shots, seed, chunk_rows, log):
-    """Thresholds from the validation block's benign rows (per model), then one pass over the test block."""
+    """Thresholds from the validation block's benign rows (per model), then one pass over the test block.
+    `twins`: one mask over `test_rows` for every model, or a list with one mask per model (FED-8: the models were
+    trained on different rows)."""
+    per_model = twins if isinstance(twins, list) else [twins] * len(models)
     val = e0.score_rows(models, data, val_rows, inputs, "top8", benign_scores_only=True, chunk_rows=chunk_rows,
                         log=log, label="validation")
     thr = [e0.thresholds_from(s) for s in val.score]
@@ -144,10 +147,11 @@ def test_metrics(models, data, manifest, fold, protocol, inputs, val_rows, test_
     test = e0.score_rows(models, data, test_rows, inputs, "top8", keep_rows=True, chunk_rows=chunk_rows, log=log,
                          label="test")
     common = dict(families=families, row_ids=test.row_ids, label_ranges=data.label_ranges,
-                  train_dup_groups=np.ones(1, np.int8), dup_group=twins.astype(np.int8), conflict=test.conflict,
-                  unseen_types=unseen, w=test.w, dataset=data.dataset)
+                  train_dup_groups=np.ones(1, np.int8), conflict=test.conflict,
+                  unseen_types=unseen, w=test.w, dataset=e0.TRAIN_DATASET)      # the eight families of both labs
     out = [{"thresholds": thr[i], "validation": {"c8_macro_f1": val_mc[i]["macro_f1"]},
-            "test": evaluate(test.y, test.p[i], test.score[i], thresholds=thr[i], **common)}
+            "test": evaluate(test.y, test.p[i], test.score[i], thresholds=thr[i],
+                             dup_group=per_model[i].astype(np.int8), **common)}
            for i in range(len(models))]
     if shots and shots > 0:                             # E5: VQC scored with shots, thresholds from shot scores
         benign_val = e0.rows_in_types(val_rows, data.label_ranges, data.benign_types)
@@ -161,7 +165,8 @@ def test_metrics(models, data, manifest, fold, protocol, inputs, val_rows, test_
             st = e0.thresholds_from(sv.score[i])
             out[i]["test_shots"] = {"shots": shots, "shot_seed": e0.SHOT_SEED + seed,
                                     "thresholds_from": "validation benign rows scored with the same shots",
-                                    "metrics": evaluate(ts.y, ts.p[i], ts.score[i], thresholds=st, **common)}
+                                    "metrics": evaluate(ts.y, ts.p[i], ts.score[i], thresholds=st,
+                                                        dup_group=per_model[i].astype(np.int8), **common)}
             m.set_shots(None, 0)
     return out
 

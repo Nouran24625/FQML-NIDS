@@ -24,10 +24,17 @@ dataset (CICIoMT2024), with train and validation empty. The manifest names the p
 models were trained and validated on (`train_from`); the runner scores each protocol A fold's models on this one
 test set, so every row is tested once. Every manifest must pass `check_manifest`.
 
+Protocol S, one-fold site split of CICIoMT2024 (FED-8, DATA-8b spec section 7.2): inside every attack type the rows
+are [CIC test files][CIC train parts] in recorded order. Test = the CIC test rows, validation = the last `val_frac`
+(25%) of the CIC train rows, train = the CIC train rows before them. Both gaps (test | train and train | val) are cut
+from train only, so test and validation blocks are never trimmed.
+
     python -m fqml.data.folds build-a --report results/data_reports/ciciot2023_clean_v1.json --gap 100
     python -m fqml.data.folds build-b --report results/data_reports/ciciot2023_clean_v1.json --gap 100
     python -m fqml.data.folds build-c --report results/data_reports/ciciomt2024_clean_v1.json \
         --dataset ciciomt2024 --train-from data/folds/ciciot2023_A.json
+    python -m fqml.data.folds build-s --report results/data_reports/ciciomt2024_clean_v1.json \
+        --dataset ciciomt2024 --gap 100
     python -m fqml.data.folds check data/folds/ciciot2023_A.json
 """
 from __future__ import annotations
@@ -176,7 +183,9 @@ def check_manifest(m: dict) -> None:
     least that type's `gap` apart; no row is a test row in two folds. For protocol A also: every row is
     a test row in exactly one fold. Protocol C (independent dataset, DATA-8b): exactly one fold, `train_from` names
     the protocol A manifest, train and validation are empty, and both the attack-type ranges and the test set are
-    exactly [0, n_rows), so a row missing at the end cannot pass."""
+    exactly [0, n_rows), so a row missing at the end cannot pass. Protocol S (site split, FED-8): exactly one fold with
+    a validation set, and inside every attack type the test rows come first, then train, then validation, each one
+    range; the test block starts the type, the validation block ends it, and only the two gaps are left out."""
     if m.get("format") != FORMAT:
         raise ValueError(f"unknown manifest format {m.get('format')!r} (expected {FORMAT})")
     if len(m["folds"]) != m["n_folds"] or [f["fold"] for f in m["folds"]] != list(range(m["n_folds"])):
@@ -214,6 +223,8 @@ def check_manifest(m: dict) -> None:
         tested = merge_ranges(tested + f["test"])
     if m.get("protocol") == "A" and tested != label_rng:
         raise ValueError("protocol A: the test blocks of all folds must cover every row exactly once")
+    if m.get("protocol") == "S":
+        _check_site_split(m)
     if m.get("protocol") == "C":
         if m["n_folds"] != 1:
             raise ValueError("protocol C: one fold (the runner scores every protocol A fold's models on it)")
@@ -225,6 +236,54 @@ def check_manifest(m: dict) -> None:
                              f"they cover {label_rng}")
         if tested != full:
             raise ValueError(f"protocol C: the test set must be every row of the dataset, [0, {m['n_rows']})")
+
+
+def _check_site_split(m: dict) -> None:
+    if m["n_folds"] != 1:
+        raise ValueError("protocol S: one fold")
+    f = m["folds"][0]
+    if not f["val"]:
+        raise ValueError("protocol S: empty validation set")
+    for lab, v in m["labels"].items():
+        blocks = {r: clip_ranges(f[r], *v["range"]) for r in ROLES}
+        if any(len(b) != 1 for b in blocks.values()):
+            raise ValueError(f"protocol S, {lab}: train, validation and test must be one range each")
+        (te0, te1), (tr0, tr1), (va0, va1) = blocks["test"][0], blocks["train"][0], blocks["val"][0]
+        g = v["gap"]
+        if [te0, tr0, tr1, va1] != [v["range"][0], te1 + g, va0 - g, v["range"][1]]:
+            raise ValueError(f"protocol S, {lab}: expected [test][gap {g}][train][gap {g}][validation] over the "
+                             "type's whole range")
+
+
+def build_site_split(label_ranges: dict[str, tuple[int, int]], test_rows: dict[str, int], *, dataset: str,
+                     gap: int = 0, max_gap_frac: float = 0.1, val_frac: float = 0.25,
+                     source: dict | None = None) -> dict:
+    """Protocol S manifest (FED-8; DATA-8b spec section 7.2). `test_rows` = the number of CIC test rows of every attack
+    type, which are the first rows of its range. The gap is protocol A's rule: min(gap, max_gap_frac x the type's
+    smallest block), the blocks being CIC test, validation and the CIC train rows before validation."""
+    if set(test_rows) != set(label_ranges):
+        raise ValueError("test_rows must give the CIC test rows of every attack type in label_ranges")
+    if gap < 0 or not 0 <= max_gap_frac < 0.5 or not 0 < val_frac < 1:
+        raise ValueError("gap must be >= 0, max_gap_frac in [0, 0.5) and val_frac in (0, 1)")
+    labels, fold = {}, {"fold": 0, **{r: [] for r in ROLES}}
+    for lab, (start, stop) in sorted(label_ranges.items(), key=lambda kv: kv[1]):
+        start, stop, cut = int(start), int(stop), int(start) + int(test_rows[lab])
+        val0 = stop - int(val_frac * (stop - cut))
+        blocks = [[start, cut], [cut, val0], [val0, stop]]
+        if min(b - a for a, b in blocks) < 1:
+            raise ValueError(f"{lab}: an empty test, train or validation block ({blocks})")
+        g = int(min(gap, max_gap_frac * min(b - a for a, b in blocks)))
+        labels[lab] = {"range": [start, stop], "gap": g, "blocks": blocks}
+        fold["test"].append(blocks[0])
+        fold["train"].append([cut + g, val0 - g])
+        fold["val"].append(blocks[2])
+    for r in ROLES:
+        fold[r] = merge_ranges(fold[r])
+    manifest = {"format": FORMAT, "dataset": dataset, "protocol": "S", "n_folds": 1, "gap": int(gap),
+                "max_gap_frac": max_gap_frac, "val_frac": val_frac, "source": source or {},
+                "n_rows": int(sum(b - a for a, b in label_ranges.values())), "labels": labels, "folds": [fold]}
+    check_manifest(manifest)
+    return manifest
 
 
 def build_independent(label_ranges: dict[str, tuple[int, int]], *, dataset: str, train_from: str,
@@ -296,6 +355,13 @@ def main():
     bc.add_argument("--dataset", required=True, help="the independent dataset, e.g. ciciomt2024")
     bc.add_argument("--train-from", required=True, help="protocol A manifest the scored models came from")
     bc.add_argument("--out", default=None)
+    bs = sub.add_parser("build-s", help="protocol S (one-fold site split, FED-8) from a CICIoMT2024 cleaning report")
+    bs.add_argument("--report", required=True, help="results/data_reports/ciciomt2024_clean_v1.json")
+    bs.add_argument("--dataset", required=True)
+    bs.add_argument("--gap", type=int, required=True, help="rows dropped at each boundary of the train block (D8a)")
+    bs.add_argument("--max-gap-frac", type=float, default=0.1)
+    bs.add_argument("--val-frac", type=float, default=0.25)
+    bs.add_argument("--out", default=None)
     c = sub.add_parser("check", help="check a manifest file")
     c.add_argument("path")
     a = ap.parse_args()
@@ -310,6 +376,9 @@ def main():
            "rows_written": report["totals"]["rows_written"]}
     if a.cmd == "build-c":
         m = build_independent(ranges, dataset=a.dataset, train_from=a.train_from, source=src)
+    elif a.cmd == "build-s":
+        m = build_site_split(ranges, {lab: report["per_label"][lab]["rows_per_cic_split"]["test"] for lab in ranges},
+                             dataset=a.dataset, gap=a.gap, max_gap_frac=a.max_gap_frac, val_frac=a.val_frac, source=src)
     elif a.cmd == "build-b":
         fam = {lab: d["family"] for lab, d in report["per_label"].items() if d["rows_written"] > 0}
         m = build_unseen_type(ranges, fam, dataset=a.dataset, n_folds=a.n_folds, gap=a.gap,
