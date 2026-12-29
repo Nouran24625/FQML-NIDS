@@ -15,6 +15,8 @@ sides authenticated, no session tickets. Two ways to trust the other side:
 
 Bytes: everything both sides send until both have finished the handshake, without TCP/IP headers. They do not depend on
 the machine. A certificate can vary by a few bytes with its random serial number, so every repeat makes new ones.
+Certificate compression (RFC 8879) is switched off: only some builds of OpenSSL have it (the project image's does), so
+the bytes would depend on the build. What zlib would save is calculated and reported.
 Times: a server process and a client process per system on loopback TCP. One repeat is one new connection, from opening
 it to the first byte from the server, which the server sends only once it has checked the client. The systems take turns
 in a new random order each repeat. OpenSSL is compiled C; our handshake is Python that calls liboqs and OpenSSL.
@@ -32,6 +34,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zlib
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -83,18 +86,19 @@ def make_tls_files(folder, level, trust) -> dict:
     _, group, alg, _ = LEVELS[level]
     (folder / "openssl.cnf").write_text(
         "openssl_conf = d\n[d]\nssl_conf = s\n[s]\nsystem_default = x\n[x]\n"
-        f"Groups = {group}\nSignatureAlgorithms = {alg}\nClientSignatureAlgorithms = {alg}\n")
+        f"Groups = {group}\nSignatureAlgorithms = {alg}\nClientSignatureAlgorithms = {alg}\n"
+        "Options = -TxCertificateCompression,-RxCertificateCompression\n")
 
     def pem(cert):
         return cert.public_bytes(S.Encoding.PEM)
 
     def der(cert):
-        return len(cert.public_bytes(S.Encoding.DER))
+        return cert.public_bytes(S.Encoding.DER)
     if trust == "ca":
         root_key, mid_key = _private_key(alg), _private_key(alg)
         root = _certificate("root", root_key, ca=True)
         mid = _certificate("intermediate", mid_key, root, root_key, ca=True)
-    sent, spki = 0, 0
+    sent = spki = zipped = 0
     for name in (SERVER, SITE):
         key = _private_key(alg)
         cert = _certificate(name, key, mid, mid_key) if trust == "ca" else _certificate(name, key)
@@ -102,9 +106,11 @@ def make_tls_files(folder, level, trust) -> dict:
         (folder / f"{name}.pem").write_bytes(
             key.private_bytes(S.Encoding.PEM, S.PrivateFormat.PKCS8, S.NoEncryption()) + b"".join(map(pem, chain)))
         (folder / f"{name}.trust").write_bytes(pem(root if trust == "ca" else cert))       # what the OTHER side loads
-        sent += sum(map(der, chain))
+        ders = b"".join(map(der, chain))
+        sent += len(ders)
+        zipped += min(len(ders), len(zlib.compress(ders, 9)))
         spki += len(key.public_key().public_bytes(S.Encoding.DER, S.PublicFormat.SubjectPublicKeyInfo))
-    return {"certificates": sent, "public_keys": spki}
+    return {"certificates": sent, "public_keys": spki, "compression_saves": sent - zipped}
 
 
 def tls_context(folder, role) -> ssl.SSLContext:
@@ -363,7 +369,8 @@ def run(out=ROOT / "results/e7", repeats=30, warmup=5, systems=None, log=print) 
                 total = b["client"] + b["server"]
                 seen.append({**b, "total": total, "parts": parts(level, kind, total, files),
                              "raw_public_keys": total - files["certificates"] + files["public_keys"]
-                             if kind == "pinned" else None})
+                             if kind == "pinned" else None,
+                             "compression_saves": files["compression_saves"] if files else None})
             if kind not in TRUST:
                 cfg = load_config(LEVELS[level][0] if level != "none" else "none")
                 folder.mkdir()
@@ -470,6 +477,11 @@ def to_markdown(res) -> str:
                  "public key in a signed certificate in every handshake; our sides have pinned each other's keys and "
                  "send none. TLS can also send bare public keys (RFC 7250), which Python's `ssl` cannot switch on. "
                  f"**Calculated from the sizes above, not run:** {raw}.\n")
+    zipped = ", ".join(f"{by[lv, k]['bytes']['compression_saves']:,} ({lv}, {LABEL[k].split(', ')[1]})"
+                       for lv, k in by if k in TRUST)
+    lines.append("Certificate compression (RFC 8879) is off, because only some builds of OpenSSL have it. It would not "
+                 "change the picture, since keys and signatures do not compress. Bytes that zlib would save, "
+                 f"calculated: {zipped}.\n")
     kinds = [k for k in ("ours", "pinned") if any(x == k for _, x in by)]
     lines += ["## 3. After the handshake: one model message\n",
               "| Message | Its own bytes | " + " | ".join(LABEL[k].split(",")[0] for k in kinds) + " |",
