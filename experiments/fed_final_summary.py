@@ -1,11 +1,13 @@
 """Summary of the FED-1 / FED-4 final runs (experiments/fed_final.py). Owner: Kareem.
 
     python -m experiments.fed_final_summary [results/fed_final_standin] [--out <folder>]
+    python -m experiments.fed_final_summary results/fed_final --from-csv results/fed_final/summary/summary_runs.csv --out <folder>
 
 Reads `<dir>/runs/*.json` (FedAvg and the two centralised arms) and `<dir>/runs_local/*.json` (local-only, one score
 block per client) and writes, next to them:
 - `summary_runs.csv`: one row per run and arm, every number below (local-only: the mean over its clients);
 - `summary.md`: the tables, mean ± sd over folds and seeds, with n.
+With `--from-csv` the tables are made again from a `summary_runs.csv`, without the result files (they are not in git).
 
 Tables:
 1. Whole test block per model, protocol, split and arm: 8-class macro-F1, macro-F1 on test rows with no exact twin
@@ -295,12 +297,24 @@ def write(records: list[dict], info: dict, out_dir, source: str) -> tuple[Path, 
     return runs, md
 
 
+def read_csv(path) -> tuple[list[dict], dict]:
+    """The records of a summary_runs.csv, as `load` gives them. A duplicate or unfinished file leaves no row there."""
+    text, whole = ("model", "protocol", "split", "arm", "run_id", "lr_from"), ("fold", "seed", "sites_scored", "n_sites")
+    records = []
+    with open(path, newline="") as fh:
+        for row in csv.DictReader(fh):
+            r = {k: v if k in text else int(v) if k in whole else float(v) for k, v in row.items() if v != ""}
+            records.append({**r, "lr": r.get("lr"), "lr_from": r.get("lr_from")})
+    return records, {"files": len({r["run_id"] for r in records}), "duplicate_pooled": 0, "skipped_unfinished": 0}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("dir", nargs="?", default="results/fed_final_standin")
     ap.add_argument("--out", default=None, help="folder for summary.md and summary_runs.csv (default: the results folder)")
+    ap.add_argument("--from-csv", default=None, help="make the tables from this summary_runs.csv, not from the result files")
     a = ap.parse_args(argv)
-    records, info = load(a.dir)
+    records, info = read_csv(a.from_csv) if a.from_csv else load(a.dir)
     if not records:
         raise SystemExit(f"no finished runs in {a.dir}/runs or {a.dir}/runs_local")
     runs, md = write(records, info, a.out or a.dir, a.dir)
