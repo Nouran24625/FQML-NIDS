@@ -95,4 +95,37 @@ None to sections 2–5 once the first run starts. Any deviation is added below w
 affected runs are named.
 
 ## Amendments
-(none)
+
+**Amendment 1 (Tue 29 Dec 2026, Nouran; written before any run on folds 1–4): `vqc` and `mlp_p64` on folds 1–4.**
+Sections 2–5 stay as they are for the 220 fold-0 runs, which are not re-run. This amendment adds runs; it changes
+none of the fold-0 ones.
+
+- **Why:** fold 0 is one time block of each attack type, so the pilot cannot tell whether the loss pattern holds
+  on the others. The Phase 2 plan (#121) adds folds 1–4 for the circuit and its size-matched MLP.
+- **Runs:** `vqc` and `mlp_p64`, ε ∈ {∞, 8, 4, 1}, seeds 0–4, protocol A folds 1, 2, 3 and 4 of
+  `data/folds/ciciot2023_A.json`: 2 × 4 × 5 × 4 = **160 runs**. Nothing else changes from sections 2–4: the
+  same script (`python -m experiments.priv4_pilot --fold <k>`), D13 settings, N = 5,000 rows per attack type,
+  early-stopping sample, thresholds and one test pass; inputs are DATA-6's fold-k settings
+  (`results/preprocess/ciciot2023_A_f<k>.json`), the top 8.
+- **Learning rate and weight decay:** each model's non-private tuned setting from **E0's own fold-k tuning** (D13,
+  D11 part 2), as fold 0 used E0's fold-0 tuning; not re-tuned on private runs. Files
+  `E0-ciciot2023-<model>-c8.top8-A-f<k>.json` in `~/FQML-NIDS-grid/results/e0/tuning/` on the workstation (the
+  PREREG_E0 protocol A grid; its fold-0 files are the copies of the ones fold 0 used). Each result records the
+  file's path, sha256, chosen trial, settings and commit, as in section 3.
+- **Code:** the commit that carries this amendment, not b34ab88 (fold 0). The code a PRIV-4 run uses changed
+  since then only to add protocol C and FED-8 paths. Check before the first fold 1–4 run: `mlp_p64`, ε = 8,
+  seed 0, fold 0 is re-run at that commit into a separate folder, and its five primary and secondary scores
+  must equal the stored fold-0 file's to the 6th decimal. If they do not, no fold 1–4 run starts until the
+  difference is explained here.
+- **Reported (adds to section 5):** per fold, the section 5 rows. Over the five folds (fold 0 included), for each
+  model, ε and measure: the seeds are averaged within each fold first, then the mean and sample sd over the 5
+  folds, with the 95% interval corrected for shared training rows (Nadeau and Bengio; `fqml.eval.stats.paired_test`,
+  r = test rows / training-block rows of each fold), as the E0 report does. Also the difference
+  lost(`vqc`) − lost(`mlp_p64`), paired by fold, with the same interval. This stays descriptive (section 1): no
+  difference or advantage is claimed from it. A fold counts only when all 5 seeds have both their ε = ∞ and
+  private runs; otherwise the table names the fold and gives no five-fold number.
+- **Compute and timing:** about 65 task-hours (fold 0: `vqc` 15.3 h for 20 runs, `mlp_p64` 0.8 h). Slurm array of
+  2-CPU, 1-thread tasks, **at most 2 at a time** (Nouran's 4 of the account's 16 threads: Phase 2 plan, #121, and `docs/SCOPE.md` in
+  #122). They start only after the Gate 1 sign-off (`docs/SCOPE.md` in #122, rule 3). Results go to `results/priv4_preliminary/runs/`
+  (file names carry the fold) with `"status": "preliminary"`, as fold 0's.
+- Section 7 holds for these runs too: nothing above changes once the first fold 1–4 run starts.
