@@ -116,15 +116,15 @@ The VQC is not better than the MLP of its size in any way that holds across the 
 - Under protocol A, it names never-held types more often on the sites split (+0.03, higher in 11 of 15 runs) and less often on
   whole-family sites (−0.07, lower in 10 of 15).
 - **It is unstable on whole-family sites.** The share of all attacks detected at 1% false alarms is 0.44 ± 0.32 under
-  protocol A and 0.26 ± 0.36 under protocol B, against 0.97 ± 0.01 and 0.90 ± 0.24 for the MLP. It falls below 0.5 in 9
-  and 12 of 15 runs.
+  protocol A and 0.26 ± 0.36 under protocol B, against 0.97 ± 0.01 and 0.90 ± 0.24 for the MLP.
 
 ![Share of all attacks detected at 1% false alarms under FedAvg, one dot per run.](../../results/fed_final/summary/detected_attacks.png)
 
 The figure shows what the means hide. Most runs detect nearly every attack, and some detect almost none.
+- **Most low runs are the VQC's on whole-family sites:** 9 of 15 runs fall below 0.5 under protocol A and 12 of 15 under B. On
+  the sites split it is 3 of 15 under A and 4 of 15 under B, and on IID sites 0 and 4 of 15.
 - **Low runs are not limited to the VQC.** The MLP also falls below 0.5, in 1 of 15 runs on IID sites under each protocol and in
-  1 of 15 on whole-family sites under B. The VQC falls in 3 of 15 runs on the sites split under A, and in 4 of 15 on both IID
-  sites and the sites split under B.
+  1 of 15 on whole-family sites under B.
 - **They are not limited to federation either.** The pooled VQC falls below 0.5 in 3 of 15 runs under protocol B.
 - **The seed alone can decide.** On whole-family sites under protocol A, the VQC detects 0.06 to 0.92 of the attacks in the same
   fold, depending on the seed.
