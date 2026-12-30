@@ -48,8 +48,8 @@ prints SAME, DIFFERENT or MISSING for each. Nothing in `results/` changes. It ta
 - The line with the date and the commit is not compared. Numbers may differ by 1 part in 10^9.
 - Charts are made again but not compared, because another version of the drawing library stores the same chart in
   different bytes. Open the new and the old chart and look at both.
-- **`e0` says MISSING until the final E0 tables are in git** with `results/results_log.csv` and the five
-  `results/preprocess/ciciot2023_B_f*.noTotRate.json` files. After that all four must say SAME.
+- All four must say SAME. `e0` is the slowest of them. Its tables are the final ones of 29 Dec 2026, made from
+  `results/results_log.csv` (705 runs) and the settings files in `results/preprocess/`.
 - **`federated` starts from one row per run and model**, not from the 480 result files, which are not in git. With
   those files, `python -m experiments.fed_final_summary results/fed_final` makes the CSV as well.
 - `channel` holds the trial runs of E7 on synthetic rows until its real-message runs replace them.
@@ -72,25 +72,30 @@ shared Drive. Anyone else downloads CICIoT2023 from its source and cleans it (`d
 docker compose -f docker/compose.yml exec dev python -m fqml.data.checksums verify interim/ciciot2023_v1
 ```
 
-**A quick check** that the whole path works (a few hundred rows per type, its scores mean nothing):
+**A quick check** that the whole path works (a few hundred rows per type, its scores mean nothing).
+The first time takes 2 to 3 minutes, because it prepares the dataset's twin index:
 
 ```bash
 docker compose -f docker/compose.yml exec dev python -m fqml.exp.e0 --model mlp_p64 --protocol A --fold 0 --seed 0 --smoke
 ```
 
 **The run.** The smallest model, first fold, first seed. It tries the 12 settings of `configs/tuning/`, keeps the best
-on the validation block and scores the test block once:
+on the validation block and scores the test block once. It takes about 8 minutes on a laptop (6 on the workstation):
 
 ```bash
-docker compose -f docker/compose.yml exec dev python -m fqml.exp.e0 --model mlp_p64 --protocol A --fold 0 --seed 0 --threads 4 --out-dir runs/reproduce
+docker compose -f docker/compose.yml exec dev python -m fqml.exp.e0 --model mlp_p64 --protocol A --fold 0 --seed 0 --threads 1 --out-dir runs/reproduce
 docker compose -f docker/compose.yml exec dev python -m fqml.exp.results --dirs runs/reproduce --out runs/reproduce/log.csv
 ```
 
 Compare `all_c8_macro_f1` in `runs/reproduce/log.csv` with the row of the same `run_id` in `results/results_log.csv`.
 
-**What to expect.** Not the same digits. The reported runs were made on the workstation, and the same run and seed can
-differ by up to 0.06 macro-F1 between a laptop and the workstation (D14). A larger difference means that something is
-wrong: check the data fingerprint and the commit first. For this reason a laptop run never enters a reported table.
+**What to expect.** This run should give 0.4118, the workstation's score, with learning rate 0.0009014. Other runs may not
+give the same digits: the reported runs were made on the workstation, and the same run and seed can differ by up to 0.06
+macro-F1 between a laptop and the workstation (D14). A larger difference means that something is wrong: check the data
+fingerprint and the commit first. For this reason a laptop run never enters a reported table.
+
+The result file of a laptop run can say `"dirty": null` under `environment.git`: Git did not answer inside the container, so
+the run doesn't know whether the code was changed. Check it with `git status` on the laptop.
 
 ## 3. Repeat a whole grid
 
@@ -116,4 +121,4 @@ prints the command that submits it.
 
 | Date | Who | Where | Levels | Outcome |
 |---|---|---|---|---|
-| | | | | |
+| 29 Dec 2026 | Kareem | Windows laptop, Docker, 8 CPUs | 1, 2 | Level 1: all four tables SAME. Level 2: macro-F1 0.41177987, the same digits as the workstation (449 s). The image was built before the test. |
