@@ -104,3 +104,14 @@ DATA-6 is on `main` the inputs are EXP-0's stand-in and the files go to `results
 rate comes from EXP-0's tuning file for the same model and fold once Nouran's tuning runs exist (D11 part 2), a fixed
 value before that (recorded as `lr_from`). The first run of a node hashes every row once for the twin test
 (`data/interim/e0_cache/`, about 375 MB).
+
+## Learning-rate and entanglement test
+Rules: `docs/PREREG_LR.md`. The same runner as the final runs, with one results folder per learning rate
+(`results/fed_lr/lr<rate>/`). First the check against Phase 1 (section 3 of the rules), then the 180 tasks (270 runs):
+
+```bash
+RATES=phase1 MODELS="mlp_p64 vqc" FOLDS=0 SEEDS=0 OUT=results/fed_lr_check.txt bash scripts/workstation/make_fed_lr_tasks.sh
+bash scripts/workstation/make_fed_lr_tasks.sh          # writes results/fed_lr_tasks.txt and prints the sbatch line
+```
+
+The printed line runs two tasks at a time (4 threads). Running the script again lists only the unfinished tasks.
