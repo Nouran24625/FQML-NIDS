@@ -1,8 +1,8 @@
 # PRIV-4 summary (preliminary until the PRIV-4 PR is merged)
 
-220 runs read; missing: 0.
+220 runs read; missing: 160; outside the plan: 0.
 
-## Test 8-class macro-F1: score at ε = ∞ and loss at each ε (mean over seeds [95% CI])
+## Fold 0. Test 8-class macro-F1: score at ε = ∞ and loss at each ε (mean over seeds [95% CI])
 
 | Model | Params | ε = ∞ | lost ε = 8 | lost ε = 4 | lost ε = 1 |
 |---|---|---|---|---|---|
@@ -18,7 +18,7 @@
 | `mlp_p1000` | 994 | 0.493 | 0.053 [0.031, 0.075] (n=5) | 0.049 [0.023, 0.074] (n=5) | 0.076 [0.035, 0.117] (n=5) |
 | `mlp_p3000` | 3000 | 0.488 | 0.056 [0.014, 0.098] (n=5) | 0.066 [0.024, 0.109] (n=5) | 0.073 [0.028, 0.119] (n=5) |
 
-## Mean detection at 1% FPR: score at ε = ∞ and loss at each ε (mean over seeds [95% CI])
+## Fold 0. Mean detection at 1% FPR: score at ε = ∞ and loss at each ε (mean over seeds [95% CI])
 
 | Model | Params | ε = ∞ | lost ε = 8 | lost ε = 4 | lost ε = 1 |
 |---|---|---|---|---|---|
@@ -33,3 +33,166 @@
 | `mlp_p512` | 518 | 0.655 | 0.015 [0.003, 0.028] (n=5) | 0.021 [0.005, 0.036] (n=5) | 0.022 [0.012, 0.031] (n=5) |
 | `mlp_p1000` | 994 | 0.658 | 0.023 [0.010, 0.037] (n=5) | 0.027 [0.017, 0.036] (n=5) | 0.027 [0.018, 0.036] (n=5) |
 | `mlp_p3000` | 3000 | 0.662 | 0.063 [0.018, 0.108] (n=5) | 0.051 [0.028, 0.075] (n=5) | 0.536 [0.182, 0.890] (n=5) |
+
+## Missing runs
+
+- vqc eps inf fold 1 seed 0
+- vqc eps inf fold 1 seed 1
+- vqc eps inf fold 1 seed 2
+- vqc eps inf fold 1 seed 3
+- vqc eps inf fold 1 seed 4
+- vqc eps 8 fold 1 seed 0
+- vqc eps 8 fold 1 seed 1
+- vqc eps 8 fold 1 seed 2
+- vqc eps 8 fold 1 seed 3
+- vqc eps 8 fold 1 seed 4
+- vqc eps 4 fold 1 seed 0
+- vqc eps 4 fold 1 seed 1
+- vqc eps 4 fold 1 seed 2
+- vqc eps 4 fold 1 seed 3
+- vqc eps 4 fold 1 seed 4
+- vqc eps 1 fold 1 seed 0
+- vqc eps 1 fold 1 seed 1
+- vqc eps 1 fold 1 seed 2
+- vqc eps 1 fold 1 seed 3
+- vqc eps 1 fold 1 seed 4
+- mlp_p64 eps inf fold 1 seed 0
+- mlp_p64 eps inf fold 1 seed 1
+- mlp_p64 eps inf fold 1 seed 2
+- mlp_p64 eps inf fold 1 seed 3
+- mlp_p64 eps inf fold 1 seed 4
+- mlp_p64 eps 8 fold 1 seed 0
+- mlp_p64 eps 8 fold 1 seed 1
+- mlp_p64 eps 8 fold 1 seed 2
+- mlp_p64 eps 8 fold 1 seed 3
+- mlp_p64 eps 8 fold 1 seed 4
+- mlp_p64 eps 4 fold 1 seed 0
+- mlp_p64 eps 4 fold 1 seed 1
+- mlp_p64 eps 4 fold 1 seed 2
+- mlp_p64 eps 4 fold 1 seed 3
+- mlp_p64 eps 4 fold 1 seed 4
+- mlp_p64 eps 1 fold 1 seed 0
+- mlp_p64 eps 1 fold 1 seed 1
+- mlp_p64 eps 1 fold 1 seed 2
+- mlp_p64 eps 1 fold 1 seed 3
+- mlp_p64 eps 1 fold 1 seed 4
+- vqc eps inf fold 2 seed 0
+- vqc eps inf fold 2 seed 1
+- vqc eps inf fold 2 seed 2
+- vqc eps inf fold 2 seed 3
+- vqc eps inf fold 2 seed 4
+- vqc eps 8 fold 2 seed 0
+- vqc eps 8 fold 2 seed 1
+- vqc eps 8 fold 2 seed 2
+- vqc eps 8 fold 2 seed 3
+- vqc eps 8 fold 2 seed 4
+- vqc eps 4 fold 2 seed 0
+- vqc eps 4 fold 2 seed 1
+- vqc eps 4 fold 2 seed 2
+- vqc eps 4 fold 2 seed 3
+- vqc eps 4 fold 2 seed 4
+- vqc eps 1 fold 2 seed 0
+- vqc eps 1 fold 2 seed 1
+- vqc eps 1 fold 2 seed 2
+- vqc eps 1 fold 2 seed 3
+- vqc eps 1 fold 2 seed 4
+- mlp_p64 eps inf fold 2 seed 0
+- mlp_p64 eps inf fold 2 seed 1
+- mlp_p64 eps inf fold 2 seed 2
+- mlp_p64 eps inf fold 2 seed 3
+- mlp_p64 eps inf fold 2 seed 4
+- mlp_p64 eps 8 fold 2 seed 0
+- mlp_p64 eps 8 fold 2 seed 1
+- mlp_p64 eps 8 fold 2 seed 2
+- mlp_p64 eps 8 fold 2 seed 3
+- mlp_p64 eps 8 fold 2 seed 4
+- mlp_p64 eps 4 fold 2 seed 0
+- mlp_p64 eps 4 fold 2 seed 1
+- mlp_p64 eps 4 fold 2 seed 2
+- mlp_p64 eps 4 fold 2 seed 3
+- mlp_p64 eps 4 fold 2 seed 4
+- mlp_p64 eps 1 fold 2 seed 0
+- mlp_p64 eps 1 fold 2 seed 1
+- mlp_p64 eps 1 fold 2 seed 2
+- mlp_p64 eps 1 fold 2 seed 3
+- mlp_p64 eps 1 fold 2 seed 4
+- vqc eps inf fold 3 seed 0
+- vqc eps inf fold 3 seed 1
+- vqc eps inf fold 3 seed 2
+- vqc eps inf fold 3 seed 3
+- vqc eps inf fold 3 seed 4
+- vqc eps 8 fold 3 seed 0
+- vqc eps 8 fold 3 seed 1
+- vqc eps 8 fold 3 seed 2
+- vqc eps 8 fold 3 seed 3
+- vqc eps 8 fold 3 seed 4
+- vqc eps 4 fold 3 seed 0
+- vqc eps 4 fold 3 seed 1
+- vqc eps 4 fold 3 seed 2
+- vqc eps 4 fold 3 seed 3
+- vqc eps 4 fold 3 seed 4
+- vqc eps 1 fold 3 seed 0
+- vqc eps 1 fold 3 seed 1
+- vqc eps 1 fold 3 seed 2
+- vqc eps 1 fold 3 seed 3
+- vqc eps 1 fold 3 seed 4
+- mlp_p64 eps inf fold 3 seed 0
+- mlp_p64 eps inf fold 3 seed 1
+- mlp_p64 eps inf fold 3 seed 2
+- mlp_p64 eps inf fold 3 seed 3
+- mlp_p64 eps inf fold 3 seed 4
+- mlp_p64 eps 8 fold 3 seed 0
+- mlp_p64 eps 8 fold 3 seed 1
+- mlp_p64 eps 8 fold 3 seed 2
+- mlp_p64 eps 8 fold 3 seed 3
+- mlp_p64 eps 8 fold 3 seed 4
+- mlp_p64 eps 4 fold 3 seed 0
+- mlp_p64 eps 4 fold 3 seed 1
+- mlp_p64 eps 4 fold 3 seed 2
+- mlp_p64 eps 4 fold 3 seed 3
+- mlp_p64 eps 4 fold 3 seed 4
+- mlp_p64 eps 1 fold 3 seed 0
+- mlp_p64 eps 1 fold 3 seed 1
+- mlp_p64 eps 1 fold 3 seed 2
+- mlp_p64 eps 1 fold 3 seed 3
+- mlp_p64 eps 1 fold 3 seed 4
+- vqc eps inf fold 4 seed 0
+- vqc eps inf fold 4 seed 1
+- vqc eps inf fold 4 seed 2
+- vqc eps inf fold 4 seed 3
+- vqc eps inf fold 4 seed 4
+- vqc eps 8 fold 4 seed 0
+- vqc eps 8 fold 4 seed 1
+- vqc eps 8 fold 4 seed 2
+- vqc eps 8 fold 4 seed 3
+- vqc eps 8 fold 4 seed 4
+- vqc eps 4 fold 4 seed 0
+- vqc eps 4 fold 4 seed 1
+- vqc eps 4 fold 4 seed 2
+- vqc eps 4 fold 4 seed 3
+- vqc eps 4 fold 4 seed 4
+- vqc eps 1 fold 4 seed 0
+- vqc eps 1 fold 4 seed 1
+- vqc eps 1 fold 4 seed 2
+- vqc eps 1 fold 4 seed 3
+- vqc eps 1 fold 4 seed 4
+- mlp_p64 eps inf fold 4 seed 0
+- mlp_p64 eps inf fold 4 seed 1
+- mlp_p64 eps inf fold 4 seed 2
+- mlp_p64 eps inf fold 4 seed 3
+- mlp_p64 eps inf fold 4 seed 4
+- mlp_p64 eps 8 fold 4 seed 0
+- mlp_p64 eps 8 fold 4 seed 1
+- mlp_p64 eps 8 fold 4 seed 2
+- mlp_p64 eps 8 fold 4 seed 3
+- mlp_p64 eps 8 fold 4 seed 4
+- mlp_p64 eps 4 fold 4 seed 0
+- mlp_p64 eps 4 fold 4 seed 1
+- mlp_p64 eps 4 fold 4 seed 2
+- mlp_p64 eps 4 fold 4 seed 3
+- mlp_p64 eps 4 fold 4 seed 4
+- mlp_p64 eps 1 fold 4 seed 0
+- mlp_p64 eps 1 fold 4 seed 1
+- mlp_p64 eps 1 fold 4 seed 2
+- mlp_p64 eps 1 fold 4 seed 3
+- mlp_p64 eps 1 fold 4 seed 4
