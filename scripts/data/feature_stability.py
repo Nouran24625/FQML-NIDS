@@ -1,37 +1,51 @@
-"""DATA-9 (DRAFT): do the 35 input features carry over from CICIoT2023 to CICIoMT2024? Read-only on the data.
+"""DATA-9: do the 35 input features mean the same thing in CICIoT2023 and CICIoMT2024? Read-only on the data.
 
-Same names do not prove the same computation (D16). For each of the 35 input features this script measures,
-on the 13 types that match by name (D16 table: Benign and 12 attack types). A pair is measured only when both
-datasets have rows of both types in the sample. A missing pair is never skipped silently: each feature carries
-`pairs_measured` / `pairs_total`, a `missing_pairs` list and an `incomplete` flag (also a coverage column in the .md
-table), and main() exits non-zero if any pair is missing unless `--allow-missing` is given:
+Same names do not prove the same computation (D16). The check uses the 13 types that match by name (D16: benign and 12
+attack types). A feature PASSES if it meets all four limits in LIMITS:
 
-  shift     per matched type pair: KS statistic between the two datasets' values (0 = same distribution, 1 = disjoint)
-            and the difference of the medians in units of the CICIoT2023 inter-quartile range
-  one-feature model   a depth-3 decision tree on that feature alone, trained on CICIoT2023 rows of the five shared
-            families, scored (macro-F1 over those five families) on held-out CICIoT2023 rows and on CICIoMT2024 rows.
-            `drop` = within - across. A feature that works inside CICIoT2023 and collapses on CICIoMT2024 does not
-            carry over.
+  type_ks     KS distance between the two datasets' values of the same type, median over the 13 types
+  benign_ks   the same distance on benign rows alone (the false alarms come from benign rows)
+  benign_out  share of CICIoMT2024 benign rows outside the 1st-99th percentile of CICIoT2023 benign rows (2% expected)
+  drop        a tree with at most 8 leaves on this feature alone, trained on CICIoT2023: mean recall over the five shared families on
+              held-out CICIoT2023 rows minus the same on CICIoMT2024 rows, averaged over the folds of protocol A
 
-DRAFT, not the audit: the decision thresholds (what counts as "carries over") are NOT set here. They are the
-team's, to be written down before the results are read (as for the D9 shortcut rule). This draft also holds out
-a seeded random half of the CICIoT2023 sample; the real run uses protocol A's fold manifests.
+Otherwise it FAILS; it is NOT INFORMATIVE if the tree is close to guessing inside CICIoT2023 and nothing else fails, and
+UNDECIDED if a matched type has no rows on one side. Both sides are scored on the same number of rows per type, so a
+different mix of attacks cannot look like a feature that changed.
 
-    python scripts/data/feature_stability.py --per-type 20000        # from the repository root, in the project image
+NORMAL DIFFERENCE. The same four measures are taken between two parts of CICIoT2023: the first against the last time block
+for the first three, and the test against the validation block of every fold for the tree. They show how much difference
+is normal without changing the dataset. They are reported and decide nothing.
 
-Needs both cleaned parquet files and both cleaning reports (CICIoT2023 file via the read-only link, DATA-8b spec
-section 6). Writes results/data/feature_stability_draft.json and .md.
+TWO-LAB RUN (FED-8). Its inputs are the eight of protocol A fold 0. It is comparable only if all eight count as passed:
+PASS, or NOT INFORMATIVE (which means that the first three limits are met). FAIL and UNDECIDED do not count. A feature that
+does not count is not swapped for another one; the run is then reported as "not comparable".
+
+The limits and their reasons are in docs/specs/DATA-9.md and PREREG_E0 section 7 (31 Dec 2026). They count only once all
+four members have approved them, before a result is read: main() refuses to run without --limits-approved.
+
+    python scripts/data/feature_stability.py --limits-approved "PR number"     # from the repository root, project image
+
+Needs both cleaned parquet files, both cleaning reports, data/folds/ciciot2023_A.json and results/preprocess/.
+Writes results/data/feature_stability.json and .md.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 EXCLUDE = ("IAT", "Number")
+LIMITS = {"type_ks": 0.30, "benign_ks": 0.30, "benign_out": 0.05, "drop": 0.10}
+MIN_WITHIN = 0.25                       # mean recall inside CICIoT2023; guessing among five families gives 0.20
+KS_SENSITIVITY = (0.20, 0.40)           # reported beside the 0.30 limit; they decide nothing
+EPS = 1e-9                              # a value equal to the limit meets it, whatever the float rounding
 # D16: CICIoMT2024 type -> CICIoT2023 type, the 13 name matches
 PAIRS = {
     "Benign": "BenignTraffic",
@@ -42,8 +56,6 @@ PAIRS = {
     "TCP_IP-DDoS-TCP": "DDoS-TCP_Flood", "TCP_IP-DDoS-UDP": "DDoS-UDP_Flood",
     "TCP_IP-DoS-SYN": "DoS-SYN_Flood", "TCP_IP-DoS-TCP": "DoS-TCP_Flood", "TCP_IP-DoS-UDP": "DoS-UDP_Flood",
 }
-SHARED_FAMILIES = ("Benign", "DDoS", "DoS", "Recon", "Spoofing")
-
 
 def ks_statistic(a: np.ndarray, b: np.ndarray) -> float:
     """Two-sample Kolmogorov-Smirnov statistic (max distance of the empirical CDFs)."""
@@ -63,120 +75,231 @@ def median_shift(a: np.ndarray, b: np.ndarray) -> float:
     return d / iqr if iqr > 0 else (0.0 if d == 0 else float("inf") * np.sign(d))
 
 
-def one_feature_model(x_fit, y_fit, x_within, y_within, x_across, y_across, seed: int = 0) -> dict:
-    """Depth-3 tree on one feature; macro-F1 over the classes with true rows, within and across datasets."""
-    from sklearn.metrics import f1_score
+def outside_share(ref: np.ndarray, x: np.ndarray) -> float:
+    """Share of `x` strictly outside the 1st-99th percentile of `ref`."""
+    lo, hi = np.percentile(np.asarray(ref, np.float64), [1, 99])
+    x = np.asarray(x, np.float64)
+    return float(np.mean((x < lo) | (x > hi)))
+
+
+def mean_recall(y, pred) -> float:
+    """Recall averaged over the families in `y`. Unlike macro-F1 it does not depend on how many rows a family has."""
+    return float(np.mean([np.mean(pred[y == c] == c) for c in np.unique(y)]))
+
+
+def one_feature_model(x_fit, y_fit, x_within, y_within, x_across, y_across, seed: int = 0,
+                      other=None) -> dict:
+    """Tree with at most 8 leaves on one feature (a depth limit of 3 can lose one of five families, because the tree may
+    split off one family at a time); mean recall within CICIoT2023 and across to CICIoMT2024."""
     from sklearn.tree import DecisionTreeClassifier
-    tree = DecisionTreeClassifier(max_depth=3, class_weight="balanced", random_state=seed)
-    tree.fit(np.asarray(x_fit, np.float32).reshape(-1, 1), y_fit)
 
-    def score(x, y):
-        pred = tree.predict(np.asarray(x, np.float32).reshape(-1, 1))
-        return float(f1_score(y, pred, labels=np.unique(y), average="macro", zero_division=0))
-    within, across = score(x_within, y_within), score(x_across, y_across)
-    return {"within": within, "across": across, "drop": within - across}
-
-
-def stability_table(xa, type_a, fam_a, xb, type_b, fam_b, features, pairs=PAIRS, seed: int = 0) -> dict:
-    """xa / xb: (rows, features) arrays of CICIoT2023 and CICIoMT2024 samples; type_* / fam_*: per-row type and
-    family names. Returns {feature: {"shift": {ciciomt_type: {ks, median_shift}}, "model": {...},
-    "pairs_measured": n, "pairs_total": N, "missing_pairs": [...], "incomplete": bool}}."""
-    rng = np.random.default_rng(seed)
-    shared_a = np.isin(fam_a, SHARED_FAMILIES)
-    shared_b = np.isin(fam_b, SHARED_FAMILIES)
-    half = rng.random(len(xa)) < 0.5                              # DRAFT: the real run uses the fold manifests
-    fit, held = shared_a & half, shared_a & ~half
-    out = {}
-    for j, f in enumerate(features):
-        shift, missing = {}, []
-        for tb, ta in pairs.items():
-            a, b = xa[type_a == ta, j], xb[type_b == tb, j]
-            if len(a) and len(b):
-                shift[tb] = {"ks": ks_statistic(a, b), "median_shift_iqr": median_shift(a, b),
-                             "rows_a": int(len(a)), "rows_b": int(len(b))}
-            else:                                                 # missing pair: recorded, not dropped silently
-                missing.append(tb)
-        model = one_feature_model(xa[fit, j], fam_a[fit], xa[held, j], fam_a[held], xb[shared_b, j], fam_b[shared_b], seed)
-        out[f] = {"shift": shift, "model": model, "pairs_measured": len(shift), "pairs_total": len(pairs),
-                  "missing_pairs": missing, "incomplete": bool(missing)}
+    def col(x):
+        return np.asarray(x, np.float32).reshape(-1, 1)
+    tree = DecisionTreeClassifier(max_leaf_nodes=8, class_weight="balanced", random_state=seed)
+    tree.fit(col(x_fit), y_fit)
+    within = mean_recall(y_within, tree.predict(col(x_within)))
+    across = mean_recall(y_across, tree.predict(col(x_across)))
+    out = {"within": within, "across": across, "drop": within - across}
+    if other is not None:                                         # another held-out block of CICIoT2023
+        out["normal_drop"] = abs(within - mean_recall(other[1], tree.predict(col(other[0]))))
     return out
 
 
-def missing_pairs(res: dict) -> list:
-    """CICIoMT2024 types whose pair had no rows in one of the two samples (the same for every feature)."""
-    return sorted({t for v in res.values() for t in v["missing_pairs"]})
+def even(n: int, k: int) -> np.ndarray:
+    """k positions spread evenly over 0..n-1 (all of them if n <= k)."""
+    return np.arange(n) if n <= k else np.linspace(0, n - 1, k).round().astype(np.int64)
 
 
-# ---- reading: a seeded sample per attack type, never the whole file -------------------------------------------
-def sample_rows(parquet: Path, report: dict, columns: list[str], per_type: int, seed: int):
-    """Up to `per_type` rows of every attack type (seeded), in row_id order. Returns (X, type names, family names)."""
-    from fqml.data.quality import ParquetSource
-    rng = np.random.default_rng(seed)
-    idx, types, fams = [], [], []
-    for t, d in report["per_label"].items():
-        n = int(d["row_stop"]) - int(d["row_start"])
-        if n <= 0:
-            continue
-        pick = np.sort(rng.choice(n, size=min(per_type, n), replace=False)) + int(d["row_start"])
-        idx.append(pick), types.extend([t] * len(pick)), fams.extend([d["family"]] * len(pick))
-    idx = np.concatenate(idx)
-    order = np.argsort(idx, kind="stable")
-    idx, types, fams = idx[order], np.asarray(types)[order], np.asarray(fams)[order]
-    src, off, k, parts = ParquetSource(parquet), 0, 0, []
-    for b in src.batches(columns):
-        m = len(b[columns[0]])
-        take = idx[(idx >= off) & (idx < off + m)] - off
-        if len(take):
-            parts.append(np.column_stack([np.asarray(b[c], np.float32)[take] for c in columns]))
-        off += m
-    return np.vstack(parts), types, fams
+def fold_sets(a_fit: dict, a_test: dict, a_val: dict, b: dict) -> dict:
+    """One fold's rows for the one-feature models. Each argument: {CICIoMT2024 type: (rows, features) array}.
+    The three scoring sets get the same number of rows of every type."""
+    fam = family_of()
+    types = [t for t in a_fit if len(a_fit[t]) and len(a_test[t]) and len(a_val[t]) and len(b[t])]
+    n = {t: min(len(a_test[t]), len(a_val[t]), len(b[t])) for t in types}
+
+    def stack(parts):
+        return np.vstack([p for _, p in parts]), np.concatenate([np.repeat(fam[t], len(p)) for t, p in parts])
+    return {"fit": stack([(t, a_fit[t]) for t in types]),
+            "within": stack([(t, a_test[t][even(len(a_test[t]), n[t])]) for t in types]),
+            "other": stack([(t, a_val[t][even(len(a_val[t]), n[t])]) for t in types]),
+            "across": stack([(t, b[t][even(len(b[t]), n[t])]) for t in types])}
+
+
+def family_of() -> dict:
+    """CICIoMT2024 type -> shared family."""
+    def f(t):
+        return next((v for k, v in (("Benign", "Benign"), ("ARP", "Spoofing"), ("Recon", "Recon"), ("TCP_IP-DDoS", "DDoS"),
+                                    ("TCP_IP-DoS", "DoS")) if t.startswith(k)))
+    return {t: f(t) for t in PAIRS}
+
+
+def verdict(m: dict, limits: dict = LIMITS) -> tuple[str, list]:
+    """(result, limits missed) of one feature's measures."""
+    if m["missing_types"]:
+        return "undecided", []
+    informative = m["within"] >= MIN_WITHIN
+    missed = [k for k, lim in limits.items() if m[k] > lim + EPS and (k != "drop" or informative)]
+    return ("fail" if missed else "pass" if informative else "not informative"), missed
+
+
+def stability_table(a_all: dict, a_blocks: dict, b_all: dict, folds: list, features: list, seed: int = 0) -> dict:
+    """{feature: measures and result}. `a_all` / `b_all`: {CICIoMT2024 type: (rows, features) sample} of CICIoT2023 and
+    CICIoMT2024. `a_blocks`: {type: (first block, last block)} of CICIoT2023, for the normal difference. `folds`: list
+    of (train, test, validation) of CICIoT2023, each {type: array}."""
+    missing = [t for t in PAIRS if not len(a_all[t]) or not len(b_all[t])
+               or any(not len(part[t]) for fold in folds for part in fold)]
+    sets = [] if missing else [fold_sets(*fold, b_all) for fold in folds]
+    out = {}
+    for j, f in enumerate(features):
+        shift = {t: {"ks": ks_statistic(a_all[t][:, j], b_all[t][:, j]),
+                     "median_shift_iqr": median_shift(a_all[t][:, j], b_all[t][:, j]),
+                     "rows_a": len(a_all[t]), "rows_b": len(b_all[t])} for t in PAIRS if t not in missing}
+        m = {"missing_types": missing, "shift": shift}
+        if not missing:
+            runs = [one_feature_model(s["fit"][0][:, j], s["fit"][1], s["within"][0][:, j], s["within"][1],
+                                      s["across"][0][:, j], s["across"][1], seed, (s["other"][0][:, j], s["other"][1]))
+                    for s in sets]
+            worst = max(shift, key=lambda t: shift[t]["ks"])
+            m.update(type_ks=float(np.median([v["ks"] for v in shift.values()])), benign_ks=shift["Benign"]["ks"],
+                     benign_out=outside_share(a_all["Benign"][:, j], b_all["Benign"][:, j]),
+                     **{k: float(np.mean([r[k] for r in runs])) for k in ("within", "across", "drop")},
+                     drop_per_fold=[r["drop"] for r in runs], worst_type=worst, worst_ks=shift[worst]["ks"],
+                     normal={**_normal(a_blocks, j), "drop": float(np.mean([r["normal_drop"] for r in runs]))})
+        m["result"], m["missed"] = verdict(m)
+        m["result_at_ks"] = {f"{k:.2f}": verdict(m, {**LIMITS, "type_ks": k, "benign_ks": k})[0] for k in KS_SENSITIVITY}
+        out[f] = m
+    return out
+
+
+def _normal(a_blocks: dict, j: int) -> dict:
+    """The first three measures between the first and the last time block of CICIoT2023, for feature j."""
+    ks = {t: ks_statistic(a_blocks[t][0][:, j], a_blocks[t][1][:, j]) for t in PAIRS}
+    first, last = a_blocks["Benign"]
+    worst = max(ks, key=ks.get)
+    return {"type_ks": float(np.median(list(ks.values()))), "benign_ks": ks["Benign"],
+            "benign_out": outside_share(first[:, j], last[:, j]), "worst_type": worst, "worst_ks": ks[worst]}
+
+
+def two_lab(res: dict, inputs: list) -> tuple[str, list]:
+    """FED-8: ("comparable" or "not comparable", the inputs that do not count as passed). None is swapped. "not informative" counts:
+    verdict() gives it only when the first three limits are met."""
+    bad = [f for f in inputs if res[f]["result"] not in ("pass", "not informative")]
+    return ("not comparable" if bad else "comparable"), bad
+
+
+def missing_types(res: dict) -> list:
+    return sorted({t for v in res.values() for t in v["missing_types"]})
+
+
+# ---- reading: chosen rows only, never the whole file -----------------------------------------------------------
+def _by_type(df, rows: dict, cols: list) -> dict:
+    pos = df["row_id"].to_numpy()
+    x = df[cols].to_numpy(np.float32)
+    return {t: x[np.searchsorted(pos, r)] for t, r in rows.items()}
+
+
+def load(path_a: Path, path_b: Path, rep_a: dict, rep_b: dict, manifest: dict, cols: list, per_type: int):
+    """The arrays stability_table() needs: at most `per_type` rows of a type in every sample, evenly spread in time."""
+    from fqml.data.folds import fold_rows
+    from fqml.data.rows import even_pick, read_rows
+
+    def span(rep, t):
+        d = rep["per_label"][t]
+        return int(d["row_start"]), int(d["row_stop"])
+
+    def inside(rows, t):
+        lo, hi = span(rep_a, t)
+        return even_pick(rows[np.searchsorted(rows, lo):np.searchsorted(rows, hi)], per_type)
+    whole = {t: even_pick(np.arange(*span(rep_a, s)), per_type) for t, s in PAIRS.items()}
+    blocks = {t: manifest["labels"][s]["blocks"] for t, s in PAIRS.items()}
+    first, last = ({t: even_pick(np.arange(*blocks[t][i]), per_type) for t in PAIRS} for i in (0, -1))
+    folds = []
+    for k in range(manifest["n_folds"]):
+        parts = []
+        for role in ("train", "test", "val"):
+            rows = np.sort(fold_rows(manifest, k, role))
+            parts.append({t: inside(rows, s) for t, s in PAIRS.items()})
+        folds.append(parts)
+    want = np.unique(np.concatenate([r for d in (whole, first, last, *(p for f in folds for p in f)) for r in d.values()]))
+    df = read_rows(path_a, want, cols)
+    a_all, a0, a1 = (_by_type(df, d, cols) for d in (whole, first, last))
+    a_folds = [tuple(_by_type(df, p, cols) for p in f) for f in folds]
+    rows_b = {t: even_pick(np.arange(*span(rep_b, t)), per_type) for t in PAIRS}
+    b_all = _by_type(read_rows(path_b, np.sort(np.concatenate(list(rows_b.values()))), cols), rows_b, cols)
+    return a_all, {t: (a0[t], a1[t]) for t in PAIRS}, b_all, a_folds
 
 
 def _md(res: dict, meta: dict) -> str:
-    lines = ["# DATA-9 draft: feature stability, CICIoT2023 -> CICIoMT2024", "",
-             f"Sample: up to {meta['per_type']:,} rows per attack type, seed {meta['seed']}. DRAFT: no thresholds set; "
-             "the team fixes them before the results are read.", "",
-             "| Feature | one-feature macro-F1 within | across | drop | max KS (matched types) | mean KS | coverage |",
-             "|---|---|---|---|---|---|---|"]
-    for f, v in res.items():
-        ks = [s["ks"] for s in v["shift"].values()]
-        m = v["model"]
-        mx, mean = (f"{max(ks):.3f}", f"{np.mean(ks):.3f}") if ks else ("n/a", "n/a")   # no pair at all
-        lines.append(f"| {f} | {m['within']:.3f} | {m['across']:.3f} | {m['drop']:+.3f} | {mx} | {mean} | {v['pairs_measured']}/{v['pairs_total']}{' incomplete' if v['incomplete'] else ''} |")
-    miss = missing_pairs(res)
+    L = meta["limits"]
+    lines = ["# DATA-9: do the input features carry over from CICIoT2023 to CICIoMT2024?", "",
+             f"Limits approved in: {meta['approved']}. At most {meta['per_type']:,} rows per type and sample.", "",
+             f"Limits: type KS <= {L['type_ks']:.2f}, benign KS <= {L['benign_ks']:.2f}, benign rows outside <= "
+             f"{L['benign_out']:.0%}, drop <= {L['drop']:.2f}.", "",
+             "| Feature | Result | Missed | Type KS (median) | Benign KS | Benign outside | Recall within | across | Drop "
+             "| Worst type (KS) |", "|---|---|---|---:|---:|---:|---:|---:|---:|---|"]
+    for f, m in res.items():
+        if m["missing_types"]:
+            lines.append(f"| {f} | undecided | | | | | | | | |")
+        else:
+            lines.append(f"| {f} | {m['result']} | {', '.join(m['missed'])} | {m['type_ks']:.3f} | {m['benign_ks']:.3f} | "
+                         f"{m['benign_out']:.1%} | {m['within']:.3f} | {m['across']:.3f} | {m['drop']:+.3f} | "
+                         f"{m['worst_type']} ({m['worst_ks']:.3f}) |")
+    lines += ["", "## Normal difference: the same measures between two parts of CICIoT2023 (decides nothing)", "",
+              "| Feature | Type KS (median) | Benign KS | Benign outside | Recall difference | Worst type (KS) |",
+              "|---|---:|---:|---:|---:|---|"]
+    for f, m in res.items():
+        if not m["missing_types"]:
+            v = m["normal"]
+            lines.append(f"| {f} | {v['type_ks']:.3f} | {v['benign_ks']:.3f} | {v['benign_out']:.1%} | {v['drop']:.3f} | "
+                         f"{v['worst_type']} ({v['worst_ks']:.3f}) |")
+    names = ("pass", "fail", "not informative", "undecided")
+    at = [("0.30 (decides)", [m["result"] for m in res.values()])]
+    at += [(k, [m["result_at_ks"][k] for m in res.values()]) for k in (f"{x:.2f}" for x in KS_SENSITIVITY)]
+    lines += ["", "| KS limit | " + " | ".join(names) + " |", "|---|" + "---:|" * len(names)]
+    lines += [f"| {k} | " + " | ".join(str(r.count(n)) for n in names) + " |" for k, r in at]
+    if meta.get("top8"):
+        lines += ["", "| Protocol A fold | Of its 8 inputs, pass | Not passing |", "|---|---:|---|"]
+        for k, top in meta["top8"].items():
+            bad = [f for f in top if res[f]["result"] != "pass"]
+            lines.append(f"| {k} | {len(top) - len(bad)} | {', '.join(bad)} |")
+        result, bad = two_lab(res, meta["top8"][0])
+        lines += ["", f"**Two-lab run (FED-8), inputs of fold 0:** {result}." + (f" Not passed: {', '.join(bad)}." if bad
+                                                                               else "")]
+    miss = missing_types(res)
     if miss:
-        lines += ["", "Pairs not measured (no rows of this type in one of the two samples): " + ", ".join(miss) + "."]
+        lines += ["", "Types without rows on one side: " + ", ".join(miss) + "."]
     return "\n".join(lines) + "\n"
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--ciciot2023", type=Path, default=ROOT / "data/interim/ciciot2023_v1/ciciot2023_clean_v1.parquet")
     ap.add_argument("--ciciomt2024", type=Path, default=ROOT / "data/interim/ciciomt2024_v1/ciciomt2024_clean_v1.parquet")
     ap.add_argument("--per-type", type=int, default=20000)
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--allow-missing", action="store_true",
-                    help="write the output and exit 0 even when a matched pair has no rows (flagged `incomplete`)")
-    ap.add_argument("--out", type=Path, default=ROOT / "results/data/feature_stability_draft")
-    a = ap.parse_args()
+    ap.add_argument("--limits-approved", metavar="PR", help="the pull request in which all four members approved LIMITS")
+    ap.add_argument("--out", type=Path, default=ROOT / "results/data/feature_stability")
+    a = ap.parse_args(argv)
+    if not a.limits_approved:
+        raise SystemExit("LIMITS must be approved by all four members before the first run: --limits-approved <PR>")
+    from fqml.data.folds import load_manifest
     r_a = json.loads((ROOT / "results/data_reports/ciciot2023_clean_v1.json").read_text())
     r_b = json.loads((ROOT / "results/data_reports/ciciomt2024_clean_v1.json").read_text())
     cols = [f for f in r_a["features"] if f not in EXCLUDE]
     if [f for f in r_b["features"] if f not in EXCLUDE] != cols:
         raise SystemExit("the two cleaning reports do not list the same input features in the same order")
-    xa, ta, fa = sample_rows(a.ciciot2023, r_a, cols, a.per_type, a.seed)
-    xb, tb, fb = sample_rows(a.ciciomt2024, r_b, cols, a.per_type, a.seed)
-    res = stability_table(xa, ta, fa, xb, tb, fb, cols, seed=a.seed)
-    miss = missing_pairs(res)
-    if miss:
-        print("WARNING: pairs not measured (missing rows):", ", ".join(miss))
-    meta = {"per_type": a.per_type, "seed": a.seed, "features": cols, "pairs": PAIRS, "missing_pairs": miss}
+    manifest = load_manifest(ROOT / "data/folds/ciciot2023_A.json")
+    top8 = {k: json.loads((ROOT / f"results/preprocess/ciciot2023_A_f{k}.json").read_text())["top8"]
+            for k in range(manifest["n_folds"])}
+    res = stability_table(*load(a.ciciot2023, a.ciciomt2024, r_a, r_b, manifest, cols, a.per_type), cols, a.seed)
+    meta = {"approved": a.limits_approved, "limits": LIMITS, "min_within": MIN_WITHIN, "per_type": a.per_type,
+            "seed": a.seed, "features": cols, "pairs": PAIRS, "top8": top8, "two_lab": two_lab(res, top8[0])}
     a.out.parent.mkdir(parents=True, exist_ok=True)
-    a.out.with_suffix(".json").write_text(json.dumps({"meta": meta, "features": res}, indent=1, allow_nan=True))
+    a.out.with_suffix(".json").write_text(json.dumps({"meta": meta, "features": res}, indent=1))
     a.out.with_suffix(".md").write_text(_md(res, meta))
     print(f"wrote {a.out.with_suffix('.json')} and .md")
-    if miss and not a.allow_missing:
-        raise SystemExit(f"incomplete comparison: {len(miss)} matched pair(s) missing; use --allow-missing to accept")
+    if missing_types(res):
+        raise SystemExit("incomplete comparison, no feature decided. No rows for: " + ", ".join(missing_types(res)))
 
 
 if __name__ == "__main__":
