@@ -1,5 +1,6 @@
 """scripts/data/feature_stability.py (DATA-9): measures, limits and the whole path on toy data."""
 import importlib.util
+import json
 from pathlib import Path
 
 import numpy as np
@@ -33,6 +34,7 @@ def test_ks_and_median_shift():
     assert fs.median_shift(a, a) == 0.0
     assert fs.median_shift(a, a + 50) > 0.9                      # about 50 / IQR(49.5)
     assert fs.median_shift(np.ones(5), np.ones(5)) == 0.0
+    assert fs.median_shift(np.ones(5), 2 * np.ones(5)) is None   # no spread to measure the shift in
 
 
 def test_outside_share():
@@ -70,7 +72,14 @@ def test_benign_shift_alone_is_caught():
     """12 of 13 types unchanged: the median misses it, the two benign limits do not."""
     m = table(toy(np.random.default_rng(9), lambda x, t: x + 3 * (t == "Benign")))
     assert m["type_ks"] < 0.15 and m["result"] == "fail"
-    assert m["missed"] == ["benign_ks", "benign_out"] and m["worst_type"] == "Benign"
+    assert m["missed"] == ["benign_ks", "benign_out"]
+    assert m["worst_attack"] != "Benign" and m["worst_attack_ks"] < 0.15 < m["benign_ks"]
+
+
+def test_worst_attack_type_is_named():
+    """One attack type moved: the median misses it and nothing fails on KS, but the report names it."""
+    m = table(toy(np.random.default_rng(9), lambda x, t: x + 3 * (t == "Recon-VulScan")))
+    assert m["type_ks"] < 0.15 and m["worst_attack"] == "Recon-VulScan" and m["worst_attack_ks"] > 0.8
 
 
 def test_benign_tail_alone_is_caught():
@@ -111,6 +120,30 @@ def test_both_sides_are_scored_on_the_same_rows_per_type():
     s = fs.fold_sets(toy(rng), toy(rng), toy(rng), b)
     assert len(s["within"][0]) == len(s["across"][0]) == 12 * 600 + 50
     assert (s["within"][1] == s["across"][1]).all() and len(s["fit"][0]) == 13 * 600
+
+
+def test_ks_and_benign_range_use_the_same_rows_per_type():
+    """600 rows against 50: both sides are cut to 50, for one attack type and for benign."""
+    rng = np.random.default_rng(0)
+    a, b = toy(rng), toy(rng)
+    for t in ("Benign", "Recon-Ping_Sweep"):
+        b[t] = b[t][:50]
+    m = fs.stability_table(a, {t: (a[t][:300], a[t][300:]) for t in a}, b, [(toy(rng), toy(rng), toy(rng))], ["f"])["f"]
+    assert {t: v["rows_each"] for t, v in m["shift"].items()} == {
+        t: 50 if t in ("Benign", "Recon-Ping_Sweep") else 600 for t in fs.PAIRS}
+    cut = a["Benign"][fs.even(600, 50), 0]
+    assert m["benign_ks"] == fs.ks_statistic(cut, b["Benign"][:, 0])
+    assert m["benign_out"] == fs.outside_share(cut, b["Benign"][:, 0])
+    assert [len(x) for x in fs._block_pair((np.zeros((300, 1)), np.zeros((280, 1))), 50)] == [50, 50]
+
+
+def test_report_is_valid_json_when_a_shift_has_no_scale():
+    rng = np.random.default_rng(0)
+    a = {t: np.zeros((60, 1)) for t in fs.PAIRS}
+    b = {t: np.ones((60, 1)) for t in fs.PAIRS}
+    m = fs.stability_table(a, {t: (a[t], a[t]) for t in a}, b, [(toy(rng), toy(rng), toy(rng))], ["f"])["f"]
+    json.dumps(m, allow_nan=False)
+    assert m["shift"]["Benign"]["median_shift_iqr"] is None and "IQR" in m["shift"]["Benign"]["median_shift_note"]
 
 
 def test_missing_type_is_undecided_and_report_renders():

@@ -5,13 +5,13 @@ attack types). A feature PASSES if it meets all four limits in LIMITS:
 
   type_ks     KS distance between the two datasets' values of the same type, median over the 13 types
   benign_ks   the same distance on benign rows alone (the false alarms come from benign rows)
-  benign_out  share of CICIoMT2024 benign rows outside the 1st-99th percentile of CICIoT2023 benign rows (2% expected)
+  benign_out  share of CICIoMT2024 benign rows outside the 1st-99th percentile of CICIoT2023 benign rows
   drop        a tree with at most 8 leaves on this feature alone, trained on CICIoT2023: mean recall over the five shared families on
               held-out CICIoT2023 rows minus the same on CICIoMT2024 rows, averaged over the folds of protocol A
 
 Otherwise it FAILS; it is NOT INFORMATIVE if the tree is close to guessing inside CICIoT2023 and nothing else fails, and
-UNDECIDED if a matched type has no rows on one side. Both sides are scored on the same number of rows per type, so a
-different mix of attacks cannot look like a feature that changed.
+UNDECIDED if a matched type has no rows on one side. Every measure uses the same number of rows of a type from both
+datasets, so a different mix of attacks cannot look like a feature that changed.
 
 NORMAL DIFFERENCE. The same four measures are taken between two parts of CICIoT2023: the first against the last time block
 for the first three, and the test against the validation block of every fold for the tree. They show how much difference
@@ -67,12 +67,12 @@ def ks_statistic(a: np.ndarray, b: np.ndarray) -> float:
                         - np.searchsorted(b, grid, side="right") / len(b)).max())
 
 
-def median_shift(a: np.ndarray, b: np.ndarray) -> float:
-    """(median b - median a) / IQR of a; 0 when a is constant and the medians agree, inf when they do not."""
+def median_shift(a: np.ndarray, b: np.ndarray) -> float | None:
+    """(median b - median a) / IQR of a. If the IQR is 0: 0 when the medians agree, None (no scale) when they do not."""
     q1, med, q3 = np.percentile(a, [25, 50, 75])
     d = float(np.median(b) - med)
     iqr = float(q3 - q1)
-    return d / iqr if iqr > 0 else (0.0 if d == 0 else float("inf") * np.sign(d))
+    return d / iqr if iqr > 0 else (0.0 if d == 0 else None)
 
 
 def outside_share(ref: np.ndarray, x: np.ndarray) -> float:
@@ -108,6 +108,12 @@ def one_feature_model(x_fit, y_fit, x_within, y_within, x_across, y_across, seed
 def even(n: int, k: int) -> np.ndarray:
     """k positions spread evenly over 0..n-1 (all of them if n <= k)."""
     return np.arange(n) if n <= k else np.linspace(0, n - 1, k).round().astype(np.int64)
+
+
+def same_rows(*parts) -> tuple:
+    """The arrays cut to the row count of the shortest one, evenly spread."""
+    n = min(len(p) for p in parts)
+    return tuple(p[even(len(p), n)] for p in parts)
 
 
 def fold_sets(a_fit: dict, a_test: dict, a_val: dict, b: dict) -> dict:
@@ -149,35 +155,54 @@ def stability_table(a_all: dict, a_blocks: dict, b_all: dict, folds: list, featu
     missing = [t for t in PAIRS if not len(a_all[t]) or not len(b_all[t])
                or any(not len(part[t]) for fold in folds for part in fold)]
     sets = [] if missing else [fold_sets(*fold, b_all) for fold in folds]
+    pairs = {t: same_rows(a_all[t], b_all[t]) for t in PAIRS if t not in missing}
+    blocks = {} if missing else {t: _block_pair(a_blocks[t], len(pairs[t][0])) for t in PAIRS}
     out = {}
     for j, f in enumerate(features):
-        shift = {t: {"ks": ks_statistic(a_all[t][:, j], b_all[t][:, j]),
-                     "median_shift_iqr": median_shift(a_all[t][:, j], b_all[t][:, j]),
-                     "rows_a": len(a_all[t]), "rows_b": len(b_all[t])} for t in PAIRS if t not in missing}
+        shift = {t: _shift(a[:, j], b[:, j]) for t, (a, b) in pairs.items()}
         m = {"missing_types": missing, "shift": shift}
         if not missing:
             runs = [one_feature_model(s["fit"][0][:, j], s["fit"][1], s["within"][0][:, j], s["within"][1],
                                       s["across"][0][:, j], s["across"][1], seed, (s["other"][0][:, j], s["other"][1]))
                     for s in sets]
-            worst = max(shift, key=lambda t: shift[t]["ks"])
+            worst = worst_attack({t: v["ks"] for t, v in shift.items()})
             m.update(type_ks=float(np.median([v["ks"] for v in shift.values()])), benign_ks=shift["Benign"]["ks"],
-                     benign_out=outside_share(a_all["Benign"][:, j], b_all["Benign"][:, j]),
+                     benign_out=outside_share(*(x[:, j] for x in pairs["Benign"])),
                      **{k: float(np.mean([r[k] for r in runs])) for k in ("within", "across", "drop")},
-                     drop_per_fold=[r["drop"] for r in runs], worst_type=worst, worst_ks=shift[worst]["ks"],
-                     normal={**_normal(a_blocks, j), "drop": float(np.mean([r["normal_drop"] for r in runs]))})
+                     drop_per_fold=[r["drop"] for r in runs], worst_attack=worst, worst_attack_ks=shift[worst]["ks"],
+                     normal={**_normal(blocks, j), "drop": float(np.mean([r["normal_drop"] for r in runs]))})
         m["result"], m["missed"] = verdict(m)
         m["result_at_ks"] = {f"{k:.2f}": verdict(m, {**LIMITS, "type_ks": k, "benign_ks": k})[0] for k in KS_SENSITIVITY}
         out[f] = m
     return out
 
 
+def worst_attack(ks: dict) -> str:
+    """The attack type with the largest KS distance. Benign has its own limit, so it is left out here."""
+    return max((t for t in ks if t != "Benign"), key=ks.get)
+
+
+def _shift(a: np.ndarray, b: np.ndarray) -> dict:
+    """One type's KS distance and median shift, from equally many rows of both datasets."""
+    d = {"ks": ks_statistic(a, b), "median_shift_iqr": median_shift(a, b), "rows_each": len(a)}
+    if d["median_shift_iqr"] is None:
+        d["median_shift_note"] = "no scale: the medians differ and the IQR in CICIoT2023 is 0"
+    return d
+
+
+def _block_pair(blocks: tuple, n: int) -> tuple:
+    """The first and the last block with equally many rows, at most n: the count used between the datasets."""
+    n = min(n, *(len(x) for x in blocks))
+    return tuple(x[even(len(x), n)] for x in blocks)
+
+
 def _normal(a_blocks: dict, j: int) -> dict:
     """The first three measures between the first and the last time block of CICIoT2023, for feature j."""
     ks = {t: ks_statistic(a_blocks[t][0][:, j], a_blocks[t][1][:, j]) for t in PAIRS}
     first, last = a_blocks["Benign"]
-    worst = max(ks, key=ks.get)
+    worst = worst_attack(ks)
     return {"type_ks": float(np.median(list(ks.values()))), "benign_ks": ks["Benign"],
-            "benign_out": outside_share(first[:, j], last[:, j]), "worst_type": worst, "worst_ks": ks[worst]}
+            "benign_out": outside_share(first[:, j], last[:, j]), "worst_attack": worst, "worst_attack_ks": ks[worst]}
 
 
 def two_lab(res: dict, inputs: list) -> tuple[str, list]:
@@ -236,22 +261,22 @@ def _md(res: dict, meta: dict) -> str:
              f"Limits: type KS <= {L['type_ks']:.2f}, benign KS <= {L['benign_ks']:.2f}, benign rows outside <= "
              f"{L['benign_out']:.0%}, drop <= {L['drop']:.2f}.", "",
              "| Feature | Result | Missed | Type KS (median) | Benign KS | Benign outside | Recall within | across | Drop "
-             "| Worst type (KS) |", "|---|---|---|---:|---:|---:|---:|---:|---:|---|"]
+             "| Worst attack type (KS) |", "|---|---|---|---:|---:|---:|---:|---:|---:|---|"]
     for f, m in res.items():
         if m["missing_types"]:
             lines.append(f"| {f} | undecided | | | | | | | | |")
         else:
             lines.append(f"| {f} | {m['result']} | {', '.join(m['missed'])} | {m['type_ks']:.3f} | {m['benign_ks']:.3f} | "
                          f"{m['benign_out']:.1%} | {m['within']:.3f} | {m['across']:.3f} | {m['drop']:+.3f} | "
-                         f"{m['worst_type']} ({m['worst_ks']:.3f}) |")
+                         f"{m['worst_attack']} ({m['worst_attack_ks']:.3f}) |")
     lines += ["", "## Normal difference: the same measures between two parts of CICIoT2023 (decides nothing)", "",
-              "| Feature | Type KS (median) | Benign KS | Benign outside | Recall difference | Worst type (KS) |",
+              "| Feature | Type KS (median) | Benign KS | Benign outside | Recall difference | Worst attack type (KS) |",
               "|---|---:|---:|---:|---:|---|"]
     for f, m in res.items():
         if not m["missing_types"]:
             v = m["normal"]
             lines.append(f"| {f} | {v['type_ks']:.3f} | {v['benign_ks']:.3f} | {v['benign_out']:.1%} | {v['drop']:.3f} | "
-                         f"{v['worst_type']} ({v['worst_ks']:.3f}) |")
+                         f"{v['worst_attack']} ({v['worst_attack_ks']:.3f}) |")
     names = ("pass", "fail", "not informative", "undecided")
     at = [("0.30 (decides)", [m["result"] for m in res.values()])]
     at += [(k, [m["result_at_ks"][k] for m in res.values()]) for k in (f"{x:.2f}" for x in KS_SENSITIVITY)]
@@ -295,7 +320,7 @@ def main(argv=None):
     meta = {"approved": a.limits_approved, "limits": LIMITS, "min_within": MIN_WITHIN, "per_type": a.per_type,
             "seed": a.seed, "features": cols, "pairs": PAIRS, "top8": top8, "two_lab": two_lab(res, top8[0])}
     a.out.parent.mkdir(parents=True, exist_ok=True)
-    a.out.with_suffix(".json").write_text(json.dumps({"meta": meta, "features": res}, indent=1))
+    a.out.with_suffix(".json").write_text(json.dumps({"meta": meta, "features": res}, indent=1, allow_nan=False))
     a.out.with_suffix(".md").write_text(_md(res, meta))
     print(f"wrote {a.out.with_suffix('.json')} and .md")
     if missing_types(res):

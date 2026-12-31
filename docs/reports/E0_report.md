@@ -2,7 +2,8 @@
 
 **FQML-NIDS · Gate 1, Thu 31 Dec 2026 · Owner: Nouran · Tables: Sheghaf (EVAL-4) · Data: Ganna · Review: Kareem**
 **Status: final for the Gate 1 sign-off (Thu 31 Dec 2026). Every number from the E0 tables was checked against the final tables of
-29 Dec (#127, all 705 runs). Every change in the table below is approved or superseded.**
+29 Dec (#127, all 705 runs). Every change in the table below is approved or superseded; the 31 Dec row
+counts only once all four have approved #132.**
 
 ## Summary
 
@@ -91,6 +92,7 @@ file each; every table is generated from those files by script.
 | 19 Dec 2026 | **Amendment made after protocol C scoring began:** cut-off Wed 23 Dec 2026, 12:00 Cairo time (UTC+2); C is in the report if #101 is merged and all 90 C runs are finished, whatever the scores; the "C-features" fallback is not used and DATA-9 is deferred | recorded: approved by Kareem, Sheghaf and Ganna on #102 (author Nouran), merged 22 Dec |
 | 24 Dec 2026 | **Made after protocol C scoring began:** under C, n_test in the variance term counts the CICIoMT2024 test rows of the five shared families only (not MQTT), and n_train is the training block of the scored protocol A run | approved by all four, merged with #119 (30 Dec) |
 | 3 Dec 2026 | Below the smallest ladder model, the size reads "below `mlp_p64` (59 parameters)" (wording only) | approved by all four in #73 |
+| 31 Dec 2026 | Pass limits of the feature check between the two datasets (DATA-9, `docs/specs/DATA-9.md`), written after protocol C was scored. No E0 result changes | proposed in #132, needs the approval of all four |
 
 Two facts found after the final version change no rule: `mlp_p64` has 59 parameters, not 64, and `mlp_p120` and
 `mlp_p128` are the same 127-parameter network (both are kept, as pre-registered; see section 3).
