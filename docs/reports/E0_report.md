@@ -1,7 +1,7 @@
 # E0 report: does a small VQC beat classical models of the same size on CICIoT2023?
 
 **FQML-NIDS · Gate 1, Thu 31 Dec 2026 · Owner: Nouran · Tables: Sheghaf (EVAL-4) · Data: Ganna · Review: Kareem**
-**Status: final for the Gate 1 sign-off (31 Dec). Every number from the E0 tables was checked against the final tables of
+**Status: final for the Gate 1 sign-off (Thu 31 Dec 2026). Every number from the E0 tables was checked against the final tables of
 29 Dec (#127, all 705 runs). Every change in the table below is approved or superseded.**
 
 ## Summary
