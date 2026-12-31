@@ -46,12 +46,26 @@ of a round at once with vectorised operations. It is checked against the one-cli
 traffic: 8 of 8 cases agree to within 1.1e-10, and every experiment repeats the check on its own data before round
 1 (Phase 0 amendment 8). Batching therefore changes the running time, never the result.
 
-*[finals, DATA-6]* The measurement uses two models of the same size: a 59-parameter MLP and the variational quantum
-classifier (VQC, 64 parameters). Each runs over 5 folds × 3 seeds, scored once on the test block with thresholds from
-validation. We pair runs by fold and seed. We count a score as higher or lower only if the absolute difference
-exceeds 0.01 for macro-F1 or 0.02 for recall (both family identification and detection).
+### 1.1 How it was measured
 
-For attack types a site never held, under protocol A:
+*[finals, DATA-6]* (all numbers in 1.1 to 1.7)
+
+- **Two models of the same size:** a 59-parameter MLP and the variational quantum classifier (VQC, 64 parameters).
+- **Three ways of training,** on the same rows: each site alone, FedAvg over the sites, and pooled (centralised) training.
+- **15 runs per setting:** 5 folds × 3 seeds, 180 tasks and 480 result files in all. Every model is scored once on the test
+  block, with alarm thresholds set on the validation block.
+- **Paired comparisons:** two ways of training are compared run by run, on the same fold and seed. A score counts as higher or
+  lower only if the difference exceeds 0.01 for macro-F1 or 0.02 for recall (family identification and detection). These counts
+  describe the runs. They are not significance tests, because runs of one fold share their data.
+- **Two protocols:** under A, every attack type of the test block also occurs in training. Under B, some types occur in no
+  training row of any site.
+- **Learning rates** come from E0's tuning on pooled training: per fold under protocol A, the majority choice under B.
+
+The tables and figures are made by `experiments/fed_final_summary.py` and `experiments/fed_final_figures.py`.
+
+### 1.2 What a site gains
+
+This is the main question. For attack types a site never held, under protocol A:
 
 | Model | Split | Right family: FedAvg / site alone | Detected at 1% false alarms: FedAvg / site alone |
 |---|---|---|---|
@@ -60,31 +74,84 @@ For attack types a site never held, under protocol A:
 | VQC | Sites | 0.56 / 0.33 (15 of 15) | 0.50 / 0.43 (higher in 12, lower in 1) |
 | VQC | Whole-family sites | 0.32 / 0.00 (15 of 15) | 0.28 / 0.32 (higher in 7, lower in 7) |
 
-What a site gains from the federation is mainly the ability to **name** the attack. The gain in **noticing** it is
-small for the MLP (+0.04 to +0.05), and on whole-family sites the VQC shows none. The federation also doesn't reach
-pooled training when sites differ: on whole-family sites, macro-F1 over the whole test block is 0.30 against 0.40
-centralised for the MLP, and 0.25 against 0.38 for the VQC. On IID sites it costs nothing (0.39 against 0.40, and 0.40
-against 0.38).
+![Attack types a site never held, protocol A: named and noticed by a site alone, FedAvg and pooled training. Bars are means of 15 runs, lines are one standard deviation.](../../results/fed_final/summary/never_held.png)
+
+- **The gain is mainly the ability to name the attack.** It appears in every run and every fold, for both models. A site that
+  holds only whole families cannot name the others at all (0.00), because it never saw their labels.
+- **The gain in noticing the attack is small** for the MLP (+0.04 to +0.05). A site alone already raises an alarm for about half
+  of the types it never held (MLP), without being able to name them. On whole-family sites the VQC gains nothing.
+- **How much of the gap is closed.** Between a site alone and pooled training, FedAvg closes 74% (sites) and 70% (whole-family
+  sites) of the gap in naming for the MLP, and 86% and 58% for the VQC.
+
+### 1.3 What federation costs against pooled training
+
+Macro-F1 over the whole test block, mean ± sd over 15 runs:
+
+| Model | Protocol | Pooled | FedAvg, IID | FedAvg, sites | FedAvg, whole-family sites |
+|---|---|---|---|---|---|
+| MLP | A | 0.40 ± 0.06 | 0.39 ± 0.05 | 0.36 ± 0.06 | 0.30 ± 0.05 |
+| VQC | A | 0.38 ± 0.03 | 0.40 ± 0.02 | 0.37 ± 0.04 | 0.25 ± 0.06 |
+| MLP | B | 0.24 ± 0.07 | 0.23 ± 0.09 | 0.23 ± 0.10 | 0.23 ± 0.12 |
+| VQC | B | 0.25 ± 0.08 | 0.24 ± 0.08 | 0.24 ± 0.10 | 0.20 ± 0.12 |
+
+- **On IID sites federation costs nothing measurable.** The means differ by at most 0.02 and the runs go both ways.
+- **The more the sites differ, the more it costs under protocol A.** On whole-family sites FedAvg is lower than pooled training in
+  14 of 15 runs for the MLP (mean −0.10) and in 15 of 15 for the VQC (−0.13). On the sites split the MLP loses 0.04 (lower in
+  12 of 15 runs), and the VQC shows no clear loss (−0.01; lower in 7, higher in 6).
+- **Under protocol B every model scores low,** the pooled ones included, and the differences are smaller than the spread between
+  runs. The largest is the VQC's on whole-family sites (−0.05, lower in 10 of 15 runs).
+
+### 1.4 Attack types that no site has seen
 
 Under protocol B some types are missing from *every* site. For those types the MLP's gains from FedAvg are small: on
 the sites split, family 0.41 against 0.36 alone and detection 0.63 against 0.59. On whole-family sites the VQC detects
 them clearly less under FedAvg than alone (0.23 against 0.41). Federation passes on what *some* site has seen; it does
 not create knowledge of attack types *no* site has seen.
 
-**The quantum model.** The VQC is not better than the MLP of its size in any way that holds across the settings:
+### 1.5 The quantum model
+
+The VQC is not better than the MLP of its size in any way that holds across the settings:
 - Mean macro-F1 under FedAvg differs by less than 0.02 on IID sites and on the sites split. On whole-family sites,
   the VQC scores lower in 11 of 15 runs under protocol A (mean difference −0.05) and 10 of 15 under B (−0.03).
 - Under protocol A, it names never-held types more often on the sites split (+0.03, higher in 11 of 15 runs) and less often on
   whole-family sites (−0.07, lower in 10 of 15).
 - **It is unstable on whole-family sites.** The share of all attacks detected at 1% false alarms is 0.44 ± 0.32 under
-  protocol A and 0.26 ± 0.36 under protocol B, against 0.97 ± 0.01 and 0.90 ± 0.24 for the MLP. It falls below 0.5 in 9
-  and 12 of 15 runs.
+  protocol A and 0.26 ± 0.36 under protocol B, against 0.97 ± 0.01 and 0.90 ± 0.24 for the MLP.
 
-Learning rates come from E0's tuning (per fold under protocol A, the majority choice under protocol B), which was done
-on centralised training. They were not tuned again for federated training, so part of the VQC's instability could come
-from that choice. The earlier stand-in runs, at a fixed rate of 0.003, showed the same instability but a higher family
-score on whole-family sites (0.49). Inputs and learning rate both changed since, so the cause of that drop is not
-separated here.
+![Share of all attacks detected at 1% false alarms under FedAvg, one dot per run.](../../results/fed_final/summary/detected_attacks.png)
+
+The figure shows what the means hide. Most runs detect nearly every attack, and some detect almost none.
+- **Most low runs are the VQC's on whole-family sites:** 9 of 15 runs fall below 0.5 under protocol A and 12 of 15 under B. On
+  the sites split it is 3 of 15 under A and 4 of 15 under B, and on IID sites 0 and 4 of 15.
+- **Low runs are not limited to the VQC.** The MLP also falls below 0.5, in 1 of 15 runs on IID sites under each protocol and in
+  1 of 15 on whole-family sites under B.
+- **They are not limited to federation either.** The pooled VQC falls below 0.5 in 3 of 15 runs under protocol B.
+- **The seed alone can decide.** On whole-family sites under protocol A, the VQC detects 0.06 to 0.92 of the attacks in the same
+  fold, depending on the seed.
+
+The learning rates were not tuned again for federated training, so part of the VQC's instability could come from that choice.
+The earlier stand-in runs, at a fixed rate of 0.003, showed the same instability but a higher family score on whole-family
+sites (0.49). Inputs and learning rate both changed since, so the cause of that drop is not separated here. The learning-rate
+test of Phase 2 asks this question under rules fixed before its runs.
+
+### 1.6 Checks
+
+- **Exact copies don't explain the results.** On test rows with no twin in the training block, the macro-F1 of every FedAvg and
+  pooled setting changes by less than 0.02, and the losses of 1.3 stay (whole-family sites, protocol A: −0.10 for the MLP and
+  −0.11 for the VQC).
+- **A stricter alarm (0.1% false alarms) gives no usable comparison.** The share of attacks detected then varies between runs by
+  0.20 to 0.48 (sd), for both models and for pooled training too. So this chapter compares models at 1% only.
+- **Reading the VQC with 1,024 shots** (the sampling noise of a real quantum computer, without its hardware errors) lowers its macro-F1 under FedAvg by 0.02 or less, and the
+  share of attacks detected by 0.01 to 0.10, depending on the setting.
+- **The optimizer restart makes no clear difference.** FedAvg starts a fresh optimizer every round. Pooled training with the same
+  restarts scores within 0.03 of FedAvg on IID sites, for both models and both protocols.
+
+### 1.7 Answer
+
+Federation gives a small site the names of attacks that other sites have seen, with either model, and that is worth having. It adds
+little to noticing them, costs accuracy when sites hold different attacks, and does not help with attacks that nobody has seen.
+Replacing the classical model by a quantum model of the same size brings no consistent gain and makes detection less reliable when
+sites hold whole families. These are results of a simulation on one dataset (section 8).
 
 ## 2. Threat model
 
