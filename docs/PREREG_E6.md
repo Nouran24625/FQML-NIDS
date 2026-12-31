@@ -4,9 +4,10 @@
 |---|---|
 | **Task** | E6 (hardware inference), extra task of the Phase 2 plan |
 | **Author** | Nouran (AI and quantum ML) |
-| **Sends the job** | Kareem (owner of the IBM account, `docs/ACCOUNTS.md`) |
+| **Sends the job** | Kareem (owner of the IBM account, `docs/ACCOUNTS.md`); he also runs the timing test (§3) |
+| **Writes the E6 script** | Nouran (`experiments/e6_hardware.py`, it loads the E0 weights and rows); reviewer Kareem |
 | **Reviewers** | Kareem, Sheghaf, Ganna (all four approve before the job) |
-| **Version** | Draft, 29 Dec 2026. Three values are still open (§3, §8); they are filled in this file before it is merged. Later changes go in §9 |
+| **Version** | Draft, 29 Dec 2026; revised 31 Dec after Sheghaf's and Kareem's reviews of #131. The values still open are listed in §8; they are filled in this file before the row list is drawn. Later changes go in §9 |
 | **Depends on** | D6, D7 (circuit v2, chain, transpiling), E5 (1,024 shots at test time), D8a, D9, DATA-6, `docs/PREREG_E0.md` (the model and its thresholds), D14 (records), `docs/SCOPE.md` (minimum thesis item 4; the hardware run waits for the Gate 1 sign-off, #122 rule 3) |
 
 ## 0. Purpose
@@ -25,31 +26,34 @@ Any change after this file is merged is recorded in §9 with its date and reason
 - **Weights.** Loaded with `fqml.exp.e0.load_saved_model` from the run's `weights` file on the workstation, as protocol C does. The E6 result records the file's SHA-256 and writes the 48 angles, 8 scales and 8 biases into the result file, so the circuit can be rebuilt without the workstation.
 - **Inputs.** Fold 0's protocol A DATA-6 preprocessing as stored in `results/preprocess/` (top 8 features, scaled to [0, π]), the same inputs the E0 run used. Nothing is refitted.
 - **Rows: drawn once, from the protocol A fold 0 test block.**
-  1. Remove the rows of the timing test (§3) by `row_id`.
-  2. Keep one row per distinct 8-feature input vector (the one with the lowest `row_id`), so no circuit runs twice.
-  3. For each of the 8 families in label-map order, draw `n_per_family` rows uniformly without replacement with `numpy.random.default_rng(6)`, one generator for the whole draw, families in that order.
-  4. Commit the list (`row_id`, family, native label, `conflict`, twin flag from `fqml.exp.e0.twin_mask_of_fold`) to `configs/e6/rows_A_f0.json`, with the draw script and the list's SHA-256 in the same commit, **before the job is sent**. The list is never redrawn.
+  1. Keep one row per distinct 8-feature input vector (the one with the lowest `row_id`), so no circuit runs twice.
+  2. For each of the 8 families in label-map order, draw `n_per_family` rows uniformly without replacement with `numpy.random.default_rng(6)`, one generator for the whole draw, families in that order.
+  3. Commit the list (`row_id`, family, native label, `conflict`, twin flag from `fqml.exp.e0.twin_mask_of_fold`) to `configs/e6/rows_A_f0.json`, with the draw script and the list's SHA-256 in the same commit, **before the job is sent**. The list is never redrawn.
 - **Run order on the chip.** The rows are shuffled with `numpy.random.default_rng(6)` (after the draw), so slow drift during the job does not fall on one family.
 - **Equal rows per family** is chosen because the main measure (§4) is agreement between hardware and simulation, and each family's readout qubit should be tested on the same number of rows. The subset is therefore not the test block: no score on it is an E0 score or is compared with one.
 
 ## 2. Circuit, chip and execution
 
 - **Circuit.** `fqml.quantum.qiskit_circuit.build_vqc(8, 3, "chain", 2)`, the circuit that CI checks against `TorchVQC`. The trained angles are bound first; the 8 inputs stay as parameters, so the chip runs one transpiled circuit and only the inputs change per row. All 8 qubits are measured.
-- **Chip.** One of `ibm_fez`, `ibm_kingston`, `ibm_marrakesh` (Heron, D7). On the day of the job, the circuit is transpiled for each of the three and the one with the highest estimated success (the Spike S4 measure, `spikes/s4_hw_transpile.success_estimate`, on that day's calibration) is used. A chip that is offline or in maintenance is skipped. If none of the three is listed, the job is not sent and this file is amended.
-- **Transpiling.** Qiskit optimization level 3 (D7), transpiler seeds 0–9; the seed with the fewest two-qubit gates is kept, ties broken by the higher estimated success. Expected from S4: 21 two-qubit gates and no SWAPs (chain). If the kept circuit has more than 21 two-qubit gates, the job is not sent and the cause is written in §9 first.
+- **Estimated success.** The product of (1 − error) over every gate **and every measurement** of the transpiled circuit, from that day's calibration (the Spike S4 measure, with the measurements counted). A transpiled circuit in which any gate or measurement has no error value in the calibration is **rejected**, so an uncalibrated gate is never counted as perfect. `spikes/s4_hw_transpile.success_estimate` skips such gates; it stays as it is so that S4 can be re-run, and the E6 script has its own strict version, with a test that a missing error rejects the circuit.
+- **Chip and transpiling, in this order.** Qiskit optimization level 3 (D7).
+  1. **Best seed on each chip.** The candidates are `ibm_fez`, `ibm_kingston` and `ibm_marrakesh` (Heron, D7). A candidate that the instance does not list on the day of the job, or that is offline or under maintenance, is skipped; on 31 Dec 2026 the instance listed only `ibm_kingston` and `ibm_fez` (Heron r2, 156 qubits; Kareem's check on #131). For each candidate left, transpile with transpiler seeds 0–9 and drop the rejected circuits. Of the rest, keep the one with the fewest two-qubit gates; ties go to the higher estimated success, then to the lower seed. A chip with no circuit left is skipped.
+  2. **Then compare the chips.** The chip whose kept circuit has the highest estimated success is used; an exact tie goes to D7's order (Marrakesh, Kingston, Fez).
+  3. If no chip is left, the job is held and this file is amended before anything is sent. Expected from S4: 21 two-qubit gates and no SWAPs (chain). If the chosen circuit has more than 21 two-qubit gates, the job is not sent and the cause is written in §9 first.
 - **Execution.** `qiskit_ibm_runtime.SamplerV2`, **1,024 shots per row** (E5), dynamical decoupling off, gate and measurement twirling off (set explicitly, not left to defaults), no other error suppression. One job.
-- **Readout calibration circuits** in the same job: all qubits in |0⟩ and all in |1⟩ (an X on every qubit), 1,024 shots each, once at the start of the job and once at the end (4 circuits).
+- **Readout calibration circuits** in the same job: all qubits in |0⟩ and all in |1⟩ (an X on every qubit), 1,024 shots each, once at the start of the job and once at the end (4 circuits). They run **on the same 8 physical qubits as the chosen circuit**, each measured into the same classical bit as in that circuit, so that a and b in §4 belong to the qubits that read the model. The E6 script checks, before sending, that the four calibration circuits measure exactly those physical qubits in that order.
 - **Bit order.** Qiskit numbers qubits little-endian. ⟨Z_q⟩ is computed per qubit index from the counts, never from raw bitstring positions (`fqml/quantum/qiskit_circuit.py`). The E6 script has a test that the counts-to-⟨Z⟩ step gives the `TorchVQC` values on Qiskit's `StatevectorSampler` (no chip, no new library).
 - **Output layer.** Classical, on the measured ⟨Z⟩: logits = scale · ⟨Z⟩ + bias, prediction = argmax, attack score = 1 − P(Benign) from the softmax, as in E0.
 
 ## 3. QPU allowance and number of rows
 
-The IBM Open plan gives 10 minutes of QPU time per rolling 28 days (`docs/ACCOUNTS.md`, checked 20 Oct). The number of rows follows from Kareem's timing test, run before this file on rows outside the fixed set (Phase 2 plan v3).
+The IBM Open plan gives 10 minutes (600 s) of QPU time per rolling 28 days, shared by all chips of the instance; unused time does not carry over. On 31 Dec 2026 the full 600 s were left and no job had been run (Kareem, #131 and the team chat; `docs/ACCOUNTS.md` dates from 20 Oct). The number of rows follows from a small timing test that Kareem runs before the job.
 
-- `s_row` = QPU seconds per row at 1,024 shots, from the timing test's job usage, on the same circuit and a Heron chip. **Open: Kareem's result (due Tue 29 Dec).**
+- **Timing test.** Run after the Gate 1 sign-off is recorded, like the job itself (#122, rule 3), on the circuit that the §2 rule picks that day, at 1,024 shots, in one job: **10 input vectors drawn uniformly from [0, π]⁸** with `numpy.random.default_rng(6)`, no dataset row. QPU time depends on the shots and the circuit, not on the input angles, so no CICIoT2023 row runs on a chip before the E6 job. The outputs of the timing test are not used for anything.
+- `s_row` = QPU seconds per row at 1,024 shots: `(usage − t_job) / 10`, with `usage` the timing job's reported QPU seconds and `t_job` the fixed time per job in IBM's run-time estimate (2 s, as Kareem reads IBM's guide in his review of #131), so that the fixed cost is not spread over 10 rows. **Open: Kareem's result.**
 - `B` = QPU seconds left on the instance when the job is sent, read on the platform. **Open: read on the day.**
-- The job may use at most 80% of `B`, so that an underestimated `s_row` does not leave the job cut off. The 4 calibration circuits count as 4 rows.
-- **Rule:** `n_per_family = min(100, floor((0.8 · B / s_row − 4) / 8))`. The value of `n_per_family`, `s_row` and `B` are written into this file (§8) before the list of rows is drawn.
+- The job may use at most 80% of `B`, so that an underestimated `s_row` does not leave the job cut off. The 4 calibration circuits count as 4 rows, and the job's fixed time `t_job` is taken off first.
+- **Rule:** `n_per_family = min(100, floor(((0.8 · B − t_job) / s_row − 4) / 8))`. With IBM's estimate (`s_row` about 0.36 s) and the full 600 s left, the rule gives the cap of 100; it still gives 100 if a row takes 1.6 times as long, and 82 at twice as long. The value of `n_per_family`, `s_row` and `B` are written into this file (§8) before the list of rows is drawn.
 - **Minimum.** At 20 rows per family (160 rows), the 95% interval on an agreement of 0.90 is about ±0.047, just inside the margin of §5. Below 20 per family, E6 is run as a **pilot**: everything in §4 is reported, but no conclusion of §5 is stated.
 - **Cap.** Above 100 per family (800 rows; about ±0.021 at 0.90) more rows add little, and the rest of the allowance is kept.
 
@@ -102,6 +106,7 @@ H-ro gets the same calculation and is reported beside H-raw; it cannot change th
 - **One job.** E6 is not re-run, and the chip, shots, rows or error handling are not changed, because of what the results show.
 - **Technical failure** (the job errors, is cancelled, or returns fewer rows than sent): the same circuits are sent once more, on the same chip if it is available, otherwise on the next chip by the §2 rule. Every attempt, its job ID and its QPU seconds are recorded. Nothing from a failed attempt is used.
 - **Allowance runs out** before a resubmission: the job waits until the 28-day window has room; nothing else changes.
+- **No IBM access** (the account cannot be used, or the §2 rule leaves no chip) by Sat 16 Jan 2027: E6 gets a date in Phase 3, as the changes note of the Phase 2 plan, version 2 (#121), says for an IBM run that is not ready by 16 Jan. Running on Quantum Inspire's Tuna-17 instead, which `docs/SCOPE.md` allows, needs an amendment of this file approved by all four before any row runs: its SDK changes the Qiskit version (`docs/ACCOUNTS.md`), and its chip, gates and calibration differ from §2.
 - **Analyses not listed in §4** (for example another readout correction, or a noisy simulation with the job's calibration, which needs `qiskit-aer` through a requirements PR and is in Phase 3) may be run later without the chip. They are labelled "after the results" and never replace §4 or §5.
 
 ## 7. Records
@@ -115,18 +120,21 @@ H-ro gets the same calculation and is reported beside H-raw; it cannot change th
 
 | Item | Value | Who |
 |---|---|---|
-| Timing test: chip, shots, rows timed and their `row_id`s, QPU seconds from the job usage | **open** | Kareem |
-| Timing test: were its rows' predictions looked at? (If yes, it is written in §9) | **open** | Kareem |
+| IBM account usable | **usable on 31 Dec 2026:** 600 s (100%) left, no workloads; through Qiskit Runtime the instance lists `ibm_kingston` and `ibm_fez` as operational, `ibm_marrakesh` not listed (#131). Checked again on the day of the timing test and of the job | Kareem |
+| Timing test date, after the Gate 1 sign-off is recorded | **open** | Kareem |
+| Timing test: chip, job ID, reported QPU seconds, `t_job` used | **open** | Kareem |
 | `s_row` (§3) | **open** | Kareem |
-| IBM account still active and the three chips listed (the platform showed a trial ending about 18 Nov) | **open** | Kareem |
 | `B` on the day of the job, and `n_per_family` from the §3 rule | **open** | Kareem |
-| Margin δ = 0.05, the 80% share of `B`, the 20-row minimum and the 100-row cap | proposed; agreed in review | all four |
-| Who writes `experiments/e6_hardware.py` | to agree | Nouran, Kareem |
-| Row list committed (§1 step 4), commit hash | after `n_per_family` | Nouran |
-| Gate 1 sign-off recorded in `docs/DECISIONS.md` and `CONTEXT.md` | planned Wed 30 Dec | Nouran |
+| Margin δ = 0.05, the 80% share of `B`, the 20-row minimum and the 100-row cap | agreed by Kareem (#131); the others in review | all four |
+| `experiments/e6_hardware.py` merged on `main` (§7) | **open** | Nouran writes, Kareem reviews |
+| Row list committed (§1 step 3), commit hash | after `n_per_family` | Nouran |
+| Gate 1 sign-off recorded in `docs/DECISIONS.md` and `CONTEXT.md` | **open** | Nouran |
 
 ## 9. Changes after this version
 
 | Date | Section | Change | Reason |
 |---|---|---|---|
 | 29 Dec 2026 | all | First draft, written before any E6 hardware row was run. **Disclosure:** the simulated E0 scores of `vqc` (protocol A, all folds, exact and 1,024 shots) had been seen; E6 compares the chip with the simulation of the same model on the same rows, so those scores do not enter any E6 measure | — |
+| 31 Dec 2026 | 2 | Calibration circuits on the same physical qubits as the chosen circuit; one order for the rules (best seed on each chip, then compare chips); a circuit with a missing gate or measurement error is rejected, and measurements count in the estimated success | Sheghaf's review of #131. No E6 hardware row had been run |
+| 31 Dec 2026 | header, 1, 3, 6, 8 | Timing test on 10 random input vectors, not dataset rows, after the Gate 1 sign-off, with `s_row` net of the fixed time per job (row draw step 1 and the timing-row questions of §8 removed); account check by Kareem; fallback without IBM access; Nouran writes the E6 script, Kareem reviews it; the reference to a version 3 of the Phase 2 plan removed (the plan on `main` is version 2, #121) | Kareem's review of #131. The timing test had not been run; no E6 hardware row had been run |
+| 31 Dec 2026 | 2, 3, 8 | Account check recorded (600 s left, `ibm_kingston` and `ibm_fez` listed, `ibm_marrakesh` not); an unlisted, offline or maintenance candidate is skipped and the S4 rule applies to the rest; with none left the job is held and this file amended | Kareem's comments on #131 (dashboard and Qiskit Runtime checks, 31 Dec). No QPU time had been used |
