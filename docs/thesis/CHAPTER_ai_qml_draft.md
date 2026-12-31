@@ -1,10 +1,11 @@
 # Quantum and classical models for leakage-aware intrusion detection — draft (Nouran)
 
-**Status:** draft of sections 1–5, 7 (method) and 8, written 4 Dec 2026 from `docs/thesis/OUTLINE_ai_qml.md`.
+**Status:** draft of sections 1–5, 7 and 8, written 4 Dec 2026 from `docs/thesis/OUTLINE_ai_qml.md`; section 7's
+fold-0 privacy results added Thu 31 Dec 2026.
 Section 6 (results) is filled after Gate 1 (18 Dec) from the E0 report.
 - **Background and method text** is meant to stay.
 - **Numbers** are marked with their source and status, as in the attacks-and-defences chapter:
-  *[checkpoint 1]*, *[DATA-4]*, *[Q-1]*, *[Q-1b, real rows]*, *[PRIV-3, #68]*, *[D9 check, fold 0]*. No E0 result
+  *[checkpoint 1]*, *[DATA-4]*, *[Q-1]*, *[Q-1b, real rows]*, *[PRIV-3, #68]*, *[D9 check, fold 0]*, *[PRIV-4, fold 0]*. No E0 result
   appears before section 6.
 - **References** marked † are to be checked against the bibliography before submission.
 
@@ -188,7 +189,146 @@ leakage when no privacy is applied (184 of 200 guesses correct) and finds none b
 (`vqc_lin` is not included), are trained at
 ε ∈ {∞, 8, 4, 1}, on protocol A fold 0 with 5 seeds (220 runs; plan fixed in `docs/notes/PRIV4_plan.md`
 before any run). The measured quantity is the accuracy *lost* to privacy at each ε against model size: whether
-a small circuit loses less, more or the same as classical models of its size. *Results after the runs finish.*
+a small circuit loses less, more or the same as classical models of its size. The fold-0 results follow; the
+other four folds are added for `vqc` and `mlp_p64` (Amendment 1 of the plan).
+
+### Results on fold 0 *[PRIV-4, fold 0]*
+
+Every number below comes from the 220 result files in `results/priv4_preliminary/runs/` and their summary
+(`results/priv4_preliminary/summary.md`, `python -m experiments.priv4_summary`; #69, #126). All 220 runs
+finished and none failed.
+
+**What ran.** Training used 150,748 rows (5,000 per attack type), δ = 10⁻⁶, clip norm C = 1 and expected batch
+256; the noise multiplier was 0.645 at ε = 8, 0.823 at ε = 4 and 2.012 at ε = 1. Each model kept its
+non-private learning rate from E0's fold-0 tuning (logistic regression from its own non-private tuning with the
+same 12-trial budget, since E0's logistic regression is scikit-learn). The ε = ∞ arm runs the same DP-SGD loop
+with no clipping and no noise, so the loss isolates clipping plus noise. The test block (9,355,117 rows) was
+scored once per run. "Lost" is the score at ε = ∞ minus the score at the given ε for the same seed, averaged
+over the 5 seeds, with a 95% t-interval; a positive number is a loss.
+
+**Table 7.1. Mean detection at 1% FPR (recall averaged over the 33 attack types).**
+
+| Model | Parameters | ε = ∞ | Lost at ε = 8 | Lost at ε = 4 | Lost at ε = 1 |
+|---|---|---|---|---|---|
+| `vqc` | 64 | 0.588 | 0.009 [−0.028, 0.045] | 0.021 [−0.036, 0.078] | 0.034 [−0.011, 0.079] |
+| `vqc_noent` | 120 | 0.622 | 0.011 [−0.010, 0.032] | 0.029 [−0.010, 0.069] | 0.056 [0.014, 0.098] |
+| `rff` | 4,104 | 0.630 | 0.010 [−0.001, 0.020] | 0.012 [0.000, 0.024] | 0.014 [0.008, 0.019] |
+| `logreg` | 72 | 0.625 | 0.009 [0.004, 0.015] | 0.009 [0.005, 0.013] | 0.008 [0.000, 0.016] |
+| `mlp_p64` | 59 | 0.623 | 0.023 [0.006, 0.040] | 0.015 [−0.002, 0.033] | 0.011 [−0.017, 0.038] |
+| `mlp_p120` | 127 | 0.637 | 0.021 [0.001, 0.041] | 0.008 [−0.008, 0.025] | 0.010 [−0.008, 0.028] |
+| `mlp_p128` | 127 | 0.613 | −0.008 [−0.031, 0.014] | −0.009 [−0.028, 0.009] | −0.016 [−0.032, 0.001] |
+| `mlp_p256` | 263 | 0.650 | 0.016 [0.001, 0.032] | 0.016 [−0.001, 0.034] | 0.037 [0.008, 0.067] |
+| `mlp_p512` | 518 | 0.655 | 0.015 [0.003, 0.028] | 0.021 [0.005, 0.036] | 0.022 [0.012, 0.031] |
+| `mlp_p1000` | 994 | 0.658 | 0.023 [0.010, 0.037] | 0.027 [0.017, 0.036] | 0.027 [0.018, 0.036] |
+| `mlp_p3000` | 3,000 | 0.662 | 0.063 [0.018, 0.108] | 0.051 [0.028, 0.075] | 0.536 [0.182, 0.890]* |
+
+\* Mostly a tie at the alarm threshold, not lost ranking ability; see "Threshold ties" below.
+`mlp_p120` and `mlp_p128` build the same network (127 parameters); E0 tuned them separately (different trial
+lists and chosen learning rates), so both are shown.
+
+**Table 7.2. Test 8-class macro-F1 (all rows).**
+
+| Model | Parameters | ε = ∞ | Lost at ε = 8 | Lost at ε = 4 | Lost at ε = 1 |
+|---|---|---|---|---|---|
+| `vqc` | 64 | 0.400 | 0.030 [−0.004, 0.063] | 0.023 [−0.022, 0.068] | 0.030 [−0.021, 0.081] |
+| `vqc_noent` | 120 | 0.420 | 0.016 [−0.017, 0.048] | 0.015 [−0.013, 0.043] | 0.055 [0.021, 0.090] |
+| `rff` | 4,104 | 0.459 | 0.027 [0.023, 0.031] | 0.027 [0.024, 0.031] | 0.032 [0.024, 0.040] |
+| `logreg` | 72 | 0.406 | 0.029 [0.023, 0.035] | 0.030 [0.024, 0.035] | 0.033 [0.017, 0.048] |
+| `mlp_p64` | 59 | 0.388 | 0.026 [−0.005, 0.057] | 0.014 [−0.013, 0.040] | 0.012 [−0.014, 0.038] |
+| `mlp_p120` | 127 | 0.432 | 0.038 [−0.018, 0.095] | 0.038 [0.001, 0.075] | 0.023 [−0.018, 0.065] |
+| `mlp_p128` | 127 | 0.421 | 0.033 [−0.023, 0.089] | 0.031 [−0.020, 0.082] | 0.032 [−0.007, 0.070] |
+| `mlp_p256` | 263 | 0.462 | 0.052 [0.028, 0.077] | 0.037 [0.000, 0.074] | 0.062 [0.034, 0.090] |
+| `mlp_p512` | 518 | 0.483 | 0.038 [0.000, 0.075] | 0.050 [0.012, 0.088] | 0.052 [0.012, 0.092] |
+| `mlp_p1000` | 994 | 0.493 | 0.053 [0.031, 0.075] | 0.049 [0.023, 0.074] | 0.076 [0.035, 0.117] |
+| `mlp_p3000` | 3,000 | 0.488 | 0.056 [0.014, 0.098] | 0.066 [0.024, 0.109] | 0.073 [0.028, 0.119] |
+
+Figures: `results/priv4_preliminary/summary_mean_detection_fpr_1pct.png` and `summary_c8_macro_f1.png` (loss
+against parameter count, one line per ε).
+
+**Detection costs little.** At ε = 8, every model except `mlp_p3000` loses at most 0.023 of mean detection; at
+ε = 1, at most 0.056 (`vqc_noent`). Logistic regression and RFF lose at most 0.014 at any ε, and `mlp_p128`
+loses nothing measurable at any ε.
+
+**Macro-F1 costs more, and more for larger networks.** On the MLP ladder, the F1 lost at ε = 1 grows from 0.012
+(59 parameters) to 0.073–0.076 (994 and 3,000 parameters); at ε = 8, from 0.026 to 0.053–0.056. Larger networks
+still score higher with privacy: at ε = 1, `mlp_p512` reaches 0.431 and RFF 0.428, against 0.376 for `mlp_p64`.
+
+**The VQC loses about as much as its size-matched MLP.** `vqc` loses 0.030, 0.023 and 0.030 of macro-F1 at
+ε = 8, 4 and 1, and 0.009, 0.021 and 0.034 of detection; every one of these intervals includes zero. `mlp_p64`
+loses 0.026, 0.014 and 0.012 of F1. The intervals overlap at every ε, so no difference between the circuit and
+its matched MLP is claimed from 5 seeds on one fold. With privacy their scores stay close: macro-F1 0.370 for
+`vqc` and 0.362 for `mlp_p64` at ε = 8, and 0.370 against 0.376 at ε = 1. The pilot is descriptive, as its plan
+fixed: it says nothing about whether a model leaks less (that is PREREG_MIA's question).
+
+**The loss barely depends on ε for the small models.** For `vqc` (0.030, 0.023, 0.030), RFF (0.027, 0.027,
+0.032) and logistic regression (0.029, 0.030, 0.033), going from ε = 8 to ε = 1 adds almost nothing to the F1
+lost. This suggests that clipping, which every private run has, accounts for most of the loss rather than the
+amount of noise. The pilot has no clipping-only arm, so this is not tested. C = 1 clipped 41–64% of per-sample
+gradients over training for every model except RFF (18–19%).
+
+**Privacy actually spent.** σ is set for 100 epochs and most runs stop earlier on validation, so the spent ε is
+below the target. RDP ε spent: target 8, median 4.81 (range 3.99–8.00); target 4, median 2.42 (1.97–3.99);
+target 1, median 0.51 (0.37–0.99). The PRV accountant gives lower values (medians 4.08, 2.02 and 0.48). The
+tables are labelled by target ε; each run's spent ε is in its result file.
+
+**Threshold ties.** For `mlp_p3000` at ε = 1, the 1% threshold is exactly 1.0 in 4 of 5 seeds: at least 1% of
+benign validation rows share the top score, an alarm needs a score above the threshold, so those runs detect
+nothing (the fifth seed detects 0.630). Its ROC-AUC is still 0.971 on average (0.955–0.988). The 0.536 is
+reported as the pre-specified measure gives it, with this note, as the E0 report does for the same tie in
+Random Forest.
+
+**Secondary measures.** On test rows with no twin in training (32.5% of fold 0's test rows), F1 losses are
+similar to those on all rows (`vqc` 0.047, 0.037, 0.045; `mlp_p64` 0.022, 0.009, −0.004). Detection at 0.1% FPR
+is not interpreted: the 0.1% threshold is exactly 1.0 in 32 of the 165 private runs and in none of the 55
+non-private runs, so its means mix real losses with ties.
+
+**Cross-check against E0** *[E0 final tables, 29 Dec]*. The plan (section 5) puts each model's E0 fold-0 seed-0
+test score beside its ε = ∞ arm as a check of the pipeline (`results/results_log.csv`, #127). Both use the same
+150,748 training rows, the same learning rate and the same scoring; they differ in the training loop (E0's
+`fit` on shuffled batches, PRIV-4's DP-SGD loop on Poisson batches), so equal seeds do not give equal runs and
+the check is for agreement, not identity. `logreg` has no E0 run.
+
+**Table 7.3. E0 fold 0, seed 0 beside the PRIV-4 ε = ∞ arm (mean over 5 seeds [range]).**
+
+| Model | Macro-F1, E0 | Macro-F1, ε = ∞ | Detection, E0 | Detection, ε = ∞ |
+|---|---|---|---|---|
+| `vqc` | 0.444 | 0.400 [0.370, 0.445] | 0.592 | 0.588 [0.543, 0.612] |
+| `vqc_noent` | 0.430 | 0.420 [0.407, 0.434] | 0.614 | 0.622 [0.618, 0.630] |
+| `rff` | 0.471 | 0.459 [0.455, 0.464] | 0.631 | 0.630 [0.624, 0.632] |
+| `mlp_p64` | 0.412 | 0.388 [0.365, 0.410] | 0.644 | 0.623 [0.607, 0.644] |
+| `mlp_p120` | 0.455 | 0.432 [0.407, 0.447] | 0.642 | 0.637 [0.629, 0.645] |
+| `mlp_p128` | 0.415 | 0.421 [0.404, 0.439] | 0.626 | 0.613 [0.606, 0.628] |
+| `mlp_p256` | 0.489 | 0.462 [0.442, 0.479] | 0.651 | 0.650 [0.639, 0.664] |
+| `mlp_p512` | 0.474 | 0.483 [0.448, 0.500] | 0.651 | 0.655 [0.643, 0.668] |
+| `mlp_p1000` | 0.503 | 0.493 [0.481, 0.510] | 0.655 | 0.658 [0.650, 0.666] |
+| `mlp_p3000` | 0.518 | 0.488 [0.454, 0.516] | 0.657 | 0.662 [0.655, 0.668] |
+
+Mean detection agrees: E0's seed-0 score is within 0.021 of the ε = ∞ mean for every model (+0.003 on average)
+and inside the five-seed range for 9 of 10 (`vqc_noent` is 0.004 below it). Macro-F1 agrees less closely: E0's
+seed-0 score is higher than the ε = ∞ mean for 8 of 10 models, by 0.016 on average and at most 0.044 (`vqc`),
+and above the five-seed range for 5 models (`rff`, `mlp_p64`, `mlp_p120`, `mlp_p256`, `mlp_p3000`) by at most
+0.010. Against the mean of E0's three fold-0 seeds the difference is 0.006 on average (higher for 6 of 10). No
+pipeline fault shows; whether the DP-SGD loop scores slightly lower F1 than E0's loop even without clipping or
+noise is not tested here. The losses in Tables 7.1 and 7.2 compare PRIV-4 runs with each other, so they do not
+depend on this difference.
+
+**Five folds (pending).** Table 7.4 (detection and macro-F1 lost for `vqc` and `mlp_p64` on folds 0–4) comes
+from the 160 runs of Amendment 1 (seeds averaged within each fold, then the corrected interval over folds, as in
+the E0 report). Due Fri 15 Jan; if a fold is missing then, the table names it instead of giving a number.
+
+### Limits of the privacy result
+
+- **One fold, 5 seeds.** Intervals are over seeds only; whether the pattern holds across time periods is what
+  folds 1–4 test.
+- **Example-level privacy only.** ε covers one row. 61.1% of rows have at least one exact copy (D8), so a record
+  that appears k times is protected only as a group of k, and k is unknown. No device- or site-level claim is
+  made (D13).
+- **The learning rate was chosen on non-private runs of the same fold** (D13). ε covers training at that learning
+  rate, not the choice of it.
+- **Simulation without shots.** Private circuits were trained and scored exactly; shot noise would add to the DP
+  noise (Q-1b: at most about 15% for `vqc` at 1,024 shots).
+- **No leak verdict.** The canary audit above checks the implementation; whether any model leaks is membership
+  inference, with Stage 1 an optional extra after the Gate 1 sign-off and the verdict (LiRA) in Phase 3.
 
 ## 8. Limits
 
