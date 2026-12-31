@@ -47,14 +47,14 @@ was also removed.
 **Shortcut features.** The same studies, and Kim (2026†), report that `IAT` carries information about the recording:
 LightGBM lost 13.8 points of macro-F1 over 34 classes without it, while small neural models lost at most 0.7. We could
 not reproduce the finding that `IAT` has only a few values on the per-capture files (chapter 3, section 5). We found a
-different shortcut in the same data, the packet-window size `Number`. Noura and Salman (2026) name both columns as
+different shortcut in the same data, the packet-window size `Number`. Noura and Salman (2026a) name both columns as
 recordings of the setup: `Number` in CICIoT2023 and `IAT` in CICIoMT2024.
 
 **Transfer to another dataset.** Mohammed-Baqir† trained XGBoost on one of CICIoT2023 and CICIoMT2024 and tested on the
 other. The 5-class macro-F1 fell from 0.929 and 0.944 within a dataset to 0.331 and 0.337 across them. This is the
 closest published reference for our protocol C.
 
-**Label errors.** Noura and Salman (2026, preprint) rebuilt CICIoT2023 and CICIoMT2024 from the packet captures. The
+**Label errors.** Noura and Salman (2026a, preprint) rebuilt CICIoT2023 and CICIoMT2024 from the packet captures. The
 published label is the name of the capture file. In 14 of 33 and 2 of 18 attack captures, most packets belong to
 records that their rules assign to the ordinary traffic of other devices. Chapter 3, section 9.3, compares this with
 our cleaning.
@@ -67,28 +67,32 @@ a reference for how much they inflate the score.
 
 **Published models.** QML-IDS (Abreu et al., 2024) compares three quantum models with classical ones on three
 datasets. On CICIoT2023, for the binary task, it reports F1 values of 78.92% for a variational circuit, 82.40% for a
-quantum SVM and 82.56% for a quantum convolutional network, against 82.70% for a classical SVM and 71.95% for Random
-Forest. Three points limit what can be concluded:
+quantum SVM and 82.56% for a quantum convolutional network, against 82.70% for a classical SVM, 78.52% for a CNN and
+71.95% for Random Forest. Three points limit what can be concluded:
 
 - The paper does not describe the split, the sampling or the number of qubits used.
 - Each quantum value is the best of five IBM backends, while each classical model has a single value.
 - Its Random Forest is far below the one in the dataset paper (binary F1 of 0.965), so the classical side may not have
   been tuned.
 
-da Silva et al. (2026†) compare a ResNet18 with an 8-qubit circuit of 32 parameters against its classical twin on a
-stratified 10% sample with five classes. The macro-F1 is 0.781 against 0.774 with frozen layers and 0.837 against
-0.840 in a second configuration. The paired differences are not significant after correction. Ciuonzo et al.
-(2026†) test hybrid models with 5 qubits on CICIoMT2024 and two other IoT datasets; the quantum model trails a
+da Silva et al. (2026) put an 8-qubit circuit with 32 parameters on top of a ResNet18 and compare it with the same
+network topped by a classical block of the same width, on a stratified 10% sample of CICIoT2023 with five classes. The
+macro-F1 is 0.781 against 0.774 with frozen layers and 0.837 against 0.840 in a second configuration. The paired
+differences are not significant after correction. XGBoost has the highest macro-F1 of all their models. Ciuonzo et al.
+(2026) test hybrid models with 5 qubits on CICIoMT2024 and two other IoT datasets; the quantum model trails a
 classical network by up to 3% F1 on the full data.
 
-**Audits of the claims.** Gillani et al. (2026†) tuned the classical baselines on four intrusion detection datasets,
-CICIoT2023 not among them. The best classical model was at least as good as the best 8-qubit model on all four, and they
-name QML-IDS as a case of under-tuned baselines. Fernández-Barrios et al. (2026) rebuilt false-alarm and detection
-rates from the confusion matrices of published papers. They could do this for only 5 of the 21 articles they included,
-and some of the results turned out to be adjusted on the test data or measured on training data.
+**Audits of the claims.** Gillani et al. (2026) tuned the classical baselines on four intrusion detection datasets,
+CICIoT2023 not among them. The best classical model was at least as good as the best 8-qubit model on all four, and
+they name QML-IDS as a case of under-tuned baselines. Two quantum results survive their false-discovery-rate
+correction: a quantum-kernel SVM beats its random-feature surrogate on AUPRC and ROC-AUC, and a 4-qubit hybrid detects
+more attacks than the best classical model at 1% false alarms on NSL-KDD. The second does not survive the stricter
+Holm correction. Fernández-Barrios et al. (2026) rebuilt false-alarm and detection rates from the confusion matrices
+of published papers. Only 5 of the 21 included articles gave enough to rebuild these rates (24 operating points), and
+some of the results turned out to be adjusted on the test data or measured on training data.
 
 **What theory says.** Schuld et al. (2021) showed that a circuit that encodes its inputs by rotations computes a
-Fourier series, whose frequencies are set by the encoding. Landman et al. (2022) used this to approximate such
+Fourier series, whose frequencies are set by the encoding. Landman et al. (2023) used this to approximate such
 circuits with classical random Fourier features. A quantum model should therefore be compared with a classical model
 of the same function class, and not only with a neural network.
 
@@ -106,9 +110,15 @@ server, which averages them (McMahan et al., 2017). Its weak point is data that 
 (Bagdasaryan et al., 2020). Robust rules replace the average by a coordinate-wise median or a trimmed mean (Yin et
 al., 2018). Fang et al. (2020) showed that attacks designed against such rules can still succeed.
 
-**Privacy.** Model updates can reveal information about the training data. DP-SGD limits what a model can reveal about
-a single record, by clipping gradients and adding noise (Abadi et al., 2016). Membership inference attacks measure
-what still leaks (Yeom et al., 2018; Carlini et al., 2022).
+**Federated intrusion detection on these datasets.** Noura and Salman (2026b, preprint) train a multilayer perceptron
+across CICIoT2023, CICIoMT2024 and CIC IIoT 2025, with each testbed as one or more sites, and score it on a time-block
+split. With six sites, federated averaging followed by one local epoch matches the sites' own models on average
+(macro-F1 0.928 against 0.929), but not on every testbed. One site that flips the sign of its update lowers federated
+averaging from 0.909 to 0.538 on the honest sites. The study has no quantum model.
+
+**Privacy.** Model updates can reveal information about the training data (Zhu et al., 2019). DP-SGD limits what a
+model can reveal about a single record, by clipping gradients and adding noise (Abadi et al., 2016). Membership
+inference attacks measure what still leaks (Yeom et al., 2018; Carlini et al., 2022).
 
 **Federated quantum models.** Chen and Yoo (2021) trained hybrid quantum–classical models in a federation and reported
 accuracy close to central training. For intrusion detection, a survey (Chaudhary et al., 2025) maps the field. The
@@ -116,11 +126,12 @@ published work that we found is small:
 
 - Abou El Houda et al. (2024†) propose a federated quantum IDS for consumer networks. We had no access to the paper
   and do not report its results.
-- Chaudhary et al. (2026†) train a federated quantum autoencoder for anomaly detection on their own IoT testbed. They
-  find its detection statistically indistinguishable from central quantum training.
+- Chaudhary et al. (2026, preprint) train a federated quantum autoencoder for anomaly detection on their own IoT
+  testbed. They describe its detection as statistically indistinguishable from central quantum training, on three
+  routers and without reporting a test.
 - QFLIDS (Akdi et al.†, a manuscript that is not peer-reviewed) uses a fixed 4-qubit kernel on samples of CICIoT2023
-  with three clients. The macro-F1 is 0.250 for the federated model and 0.181 for a central one. The authors claim no
-  quantum advantage.
+  with three clients. The macro-F1 is 0.250 for a federated linear classifier and 0.181 for a central SVC on the same
+  kernel features. The authors claim no quantum advantage.
 
 ## 5. Protecting the messages of a federation
 
@@ -135,10 +146,12 @@ candidates from before the final standards.
 
 **Post-quantum federated learning.** PQ-FLCom (Castiglione et al., 2026) adds ML-DSA-87 signatures, ML-KEM-512 and
 AES-256-GCM to a federation built with Flower. It is tested on image data, against an attacker who changes updates on
-the network. When the updates of 30% of the clients are flipped on the way, training fails without protection and
-reaches about 75% accuracy with signatures, because changed updates are rejected. PQS-BFL (Commey and Crosby, 2025,
-preprint) signs updates with ML-DSA-65 and records them on a simulated blockchain; signing takes about 0.65 ms on
-average. A signature has 3,309 bytes.
+the network; eavesdropping was not simulated. On Tiny ImageNet, when the signs of the updates of 30% of the clients are
+flipped on the way, training fails without protection and reaches about 75% accuracy with signatures, because changed
+updates are rejected. Its key exchange is ML-KEM-512 alone. Ours is a hybrid of ML-KEM-768 and X25519, designed to stay
+closed if only one of the two is broken. This is the main difference from our channel. PQS-BFL (Commey and Crosby,
+2025, preprint) signs updates with ML-DSA-65 and records them on a simulated blockchain, but does not encrypt them;
+signing takes about 0.65 ms on average. A signature has 3,309 bytes.
 
 **What this means for small models.** In both studies the models are large compared with ours: about 21,800 parameters
 and more in PQS-BFL, and a ResNet in PQ-FLCom. A model with 59 to 127 parameters has only a few hundred bytes of
@@ -155,19 +168,21 @@ Table 2.2 compares the closest work with this thesis.
 | Work | CICIoT2023 or CICIoMT2024 | Split by capture order | Quantum against same-size classical | Federated | Post-quantum channel |
 |---|---|---|---|---|---|
 | Aziz et al., 2026 | yes | yes | no | no | no |
-| Noura and Salman, 2026 | yes | yes | no | no | no |
+| Noura and Salman, 2026a | both | yes | no | no | no |
+| Noura and Salman, 2026b | both | yes (time blocks) | no | yes | no |
 | QML-IDS, 2024 | yes | not described | no | no | no |
-| da Silva et al., 2026† | yes | no | classical twin | no | no |
+| da Silva et al., 2026 | yes | no | classical twin | no | no |
 | QFLIDS† | yes | no | kernel against RBF kernel | yes | not stated |
 | PQ-FLCom, 2026 | no | — | no | yes | yes |
-| **This thesis** | both | yes | yes | yes | yes |
+| PQS-BFL, 2025 | no | — | no | yes | signatures only |
+| **This thesis** | both | yes | yes | yes | planned |
 
 We found no peer-reviewed federated quantum intrusion detector evaluated on CICIoT2023 or CICIoMT2024, and none with a
 split by capture time (last search 6 Dec 2026). This is a statement about what we found, not a claim to be first.
 
 The contribution of this thesis is therefore not a new record score. It is a test with rules fixed in advance: the
-same data, splits and tuning budget for quantum and classical models, in one federation, with attacks, privacy and a
-post-quantum channel measured beside the detection score.
+same data, splits and tuning budget for quantum and classical models, and separate experiments on federated training,
+attacks, record privacy and the cost of a post-quantum channel.
 
 ---
 
@@ -184,7 +199,10 @@ post-quantum channel measured beside the detection score.
 - L. Liu, G. Engelen, T. Lynar, D. Essam, W. Joosen. Error prevalence in NIDS datasets: a case study on CIC-IDS-2017
   and CSE-CIC-IDS-2018. *IEEE CNS* 2022. https://doi.org/10.1109/CNS56114.2022.9947235
 - H. N. Noura, O. Salman. IoT-PRISM: CICIoT2023, CICIoMT2024 and CIC IIoT 2025 rebuilt from their packet captures, with
-  sender-derived labels, leakage-controlled splits and flow features for intrusion detection. arXiv:2612.10484, 2026.
+  sender-derived labels, leakage-controlled splits and flow features for intrusion detection. arXiv:2612.10484, 2026
+  (2026a in the text).
+- H. N. Noura, O. Salman. When does federated intrusion detection help? Personalisation and robust aggregation under
+  cross-testbed heterogeneity. arXiv:2612.13972, 2026 (2026b in the text).
 - Abreu, Rothenberg, Abelém. QML-IDS: quantum machine learning intrusion detection system. *IEEE ISCC* 2024.
   arXiv:2410.16308.
 - R. Fernández-Barrios, I. Pastor-López, A. González-Santocildes, P. García Bringas. Reconstructing false alarm and
@@ -192,7 +210,18 @@ post-quantum channel measured beside the detection score.
 - M. Schuld, R. Sweke, J. J. Meyer. The effect of data encoding on the expressive power of variational quantum machine
   learning models. *Physical Review A* 103, 032430, 2021. arXiv:2008.08605.
 - J. Landman, S. Thabet, C. Dalyac, H. Mhiri, E. Kashefi. Classically approximating variational quantum machine
-  learning with random Fourier features. arXiv:2210.13200, 2022.
+  learning with random Fourier features. *ICLR* 2023. arXiv:2210.13200.
+- S. A. Gillani, M. S. A. Baig, S. M. Shah, A. Ali, H. Siddiqui. How quantum is the advantage? A fair, calibration- and
+  noise-aware benchmark and attribution audit of quantum machine learning for network intrusion detection.
+  arXiv:2608.18155, 2026.
+- D. Ciuonzo, I. Guarino, A. Nascita, A. Pescapè, V. Spadari. Operationalizing quantum machine learning for IoT network
+  intrusion detection. arXiv:2611.32314, 2026.
+- D. Chaudhary, S. Rajasegarar, S. R. Pokhrel. Modeling quantum federated autoencoder for anomaly detection in IoT
+  networks. arXiv:2603.22366, 2026.
+- R. C. C. da Silva, F. R. P. Mahlow, R. Scherer, F. F. Fanchini, J. P. Papa, K. A. P. da Costa. Hybrid
+  quantum-classical intrusion detection under severe class imbalance: a controlled comparison with a classical
+  counterpart. *SN Computer Science* 7, 842, 2026. https://link.springer.com/article/10.1007/s42979-026-05444-0
+- L. Zhu, Z. Liu, S. Han. Deep leakage from gradients. *NeurIPS* 2019. arXiv:1906.08935.
 - S. Y.-C. Chen, S. Yoo. Federated quantum machine learning. *Entropy* 23(4), 460, 2021.
 - D. Chaudhary, S. Rajasegarar, S. R. Pokhrel. Towards adapting federated & quantum machine learning for network
   intrusion detection: a survey. arXiv:2509.21389, 2025.
@@ -217,9 +246,5 @@ post-quantum channel measured beside the detection score.
 - Mohammed-Baqir, repository with manuscript:
   https://github.com/Mohammed-Baqir/Deep-Network-Intrusion-Detection-through-Data-Engineering
 - Kim, manuscript, 2026: https://github.com/homyungkim/leakage-aware-iiot-ids
-- da Silva et al., *SN Computer Science* 7, 842, 2026: https://link.springer.com/article/10.1007/s42979-026-05444-0
-- Ciuonzo et al., 2026: https://arxiv.org/pdf/2611.32314
-- Gillani et al., 2026: https://arxiv.org/pdf/2608.18155
 - Abou El Houda, Moudoud, Brik, Adil, *IEEE Transactions on Consumer Electronics* 70(4), 7121–7128, 2024 (not read)
-- Chaudhary, Rajasegarar, Pokhrel, 2026: https://arxiv.org/html/2603.22366v1
 - Akdi, Yalçınkaya, Işık, QFLIDS: https://github.com/ibo-akdi/QFLIDS

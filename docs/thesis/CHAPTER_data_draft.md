@@ -137,7 +137,7 @@ separates DDoS from DoS almost perfectly (Mohammed-Baqir†), and that models de
 at most 0.565 (0 = none, 1 = perfect) between families that share a window size, DDoS and DoS included *[DATA-1b]*.
 The audits may have used another release of the same capture; we could not confirm this. We remove `IAT` anyway: it
 changes the 8-class macro-F1 by at most 0.003 in every split we tried (decision D9). A later study reports that in
-CICIoMT2024 `IAT` behaves as a capture clock (Noura and Salman, 2026), which is one more reason not to use it.
+CICIoMT2024 `IAT` behaves as a capture clock (Noura and Salman, 2026a), which is one more reason not to use it.
 
 **`Tot sum` and `Rate`: kept, and named as a limitation.** Both are related to the window size, but they also separate
 families that share one, so they carry information about the traffic. A rule for this case was written before the
@@ -216,8 +216,10 @@ shared (Benign, DDoS, DoS, Recon, Spoofing), and 13 types match by name, benign 
 | **Total** | **8,775,013** |
 
 **Duplicates.** With all 37 features, 40.9% of the rows have an exact copy, and there are no cross-family conflicts
-*[DATA-8b]*. On the 35 model inputs, 13.3% of the rows in the dataset's own test files are identical to a training row
-of our site split; the share is 31.2% for DDoS-ICMP and zero for benign traffic *[FED-8]*.
+*[DATA-8b]*. In the federated site split built from CICIoMT2024 (35 model inputs), 13.3% of the rows in the dataset's
+own test files are identical to a training row of that split; the share is 31.2% for DDoS-ICMP and zero for benign
+traffic *[FED-8]*. This does not affect protocol C, whose models are trained on CICIoT2023 (section 9.2 counts the rows
+the two datasets share).
 
 **The result that needs an explanation.** The alarm threshold of each model is set for 1% false alarms on CICIoT2023
 validation traffic. On the benign traffic of CICIoMT2024 the same thresholds give between 9% and 53% false alarms,
@@ -235,10 +237,12 @@ Dec]*.
 | `mlp_p120` | 127 | 0.724 | 29.4% |
 | `rff` | 4,104 | 0.691 | 52.7% |
 
-The three models with the highest recall also raise the most false alarms, and the spread between folds is large. The
-family scores fall as well: the 8-class macro-F1 goes from 0.43–0.50 under protocol A to 0.04–0.14 for these models.
-These numbers cannot be compared with those of protocols A and B. This happens for quantum and classical models alike,
-so the reason must be looked for in the data.
+The three models with the highest recall also raise the most false alarms, and the spread between folds is large (each
+fold's models are scored on the same CICIoMT2024 rows, so this is spread between models, not sampling error). The family
+scores fall as well: the 8-class macro-F1 goes from 0.426–0.495 under protocol A to 0.041–0.137 under protocol C for
+these models. Under protocol C it averages only the five shared families that have rows, so it is not the same average
+as under A, and the two cannot be compared directly. The fall appears for quantum and classical models alike, which
+points to the change of data rather than to the model type.
 
 ## 9. Three data checks
 
@@ -266,14 +270,20 @@ rows, because the shared rows are not marked yet.
 ### 9.3 Label errors
 
 Both datasets take the label from the name of the capture file, so every row recorded during an attack is labelled as
-that attack, including the ordinary traffic of other devices. Noura and Salman (2026) rebuilt both datasets from the
+that attack, including the ordinary traffic of other devices. Noura and Salman (2026a) rebuilt both datasets from the
 packet captures and derived labels from the sender of each packet. In 14 of the 33 CICIoT2023 attack captures and 2
 of the 18 CICIoMT2024 captures, most packets belong to records that their rules assign to the ordinary traffic of
 other devices. For the XSS capture the share is about 98%. They also note that the difference between DoS and DDoS
 follows the file name and not the number of attacking machines, which agrees with the conflicts of section 4.
 
-Their labels come from rules and were not verified independently, apart from an audit of a sample. The authors state
-that the published tables cannot be repaired, because a row does not record which packets it was made from.
+Their labels come from rules and were not verified independently; an audit of 782 sampled records by language-model
+reviewers bounds their error. Their records are one-second flow records that they rebuilt from the packets, not the rows
+of CICIoT2023, so the number of our rows in each capture cannot be read from their counts. The authors state that the
+published tables cannot be repaired, because a row does not record which packets it was made from.
+
+They also report that correcting the labels lowers the benign false-alarm rate on CICIoMT2024 from 8.11% to 0.36%, for a
+model on the published features. Their features and splits differ from ours. For Table 3.4 this is a possible reason to
+check, not a cause that we have shown.
 
 What our cleaning does about this:
 
@@ -311,7 +321,7 @@ rest on them.
   https://unb.ca/cic/datasets/iomt-dataset-2024.html (DOI still to be added)
 - H. N. Noura, O. Salman. IoT-PRISM: CICIoT2023, CICIoMT2024 and CIC IIoT 2025 rebuilt from their packet captures, with
   sender-derived labels, leakage-controlled splits and flow features for intrusion detection. arXiv:2612.10484, 2026
-  (preprint). https://arxiv.org/abs/2612.10484
+  (preprint; 2026a, as in chapter 2). https://arxiv.org/abs/2612.10484
 - B. Aziz, E. H. Makiyah, U. Oragwu. Leakage-controlled attack classification with cyber kill chain stage mapping for
   IoT devices in SOHO environments. *Electronics* 15(22), 5421, 2026. https://www.mdpi.com/2079-9292/15/22/5421
 - † Mohammed-Baqir. Deep network intrusion detection through data engineering. GitHub repository with manuscript.
