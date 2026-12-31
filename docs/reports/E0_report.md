@@ -1,8 +1,8 @@
 # E0 report: does a small VQC beat classical models of the same size on CICIoT2023?
 
-**FQML-NIDS · Gate 1, Wed 30 Dec 2026 · Owner: Nouran · Tables: Sheghaf (EVAL-4) · Data: Ganna · Review: Kareem**
-**Status: DRAFT (29 Dec). Every number from the E0 tables was checked against the final tables of 29 Dec (#127, all 705 runs).
-Two `{{…}}` are left, both in the changes table: they record approvals.**
+**FQML-NIDS · Gate 1, # 2026 · Owner: Nouran · Tables: Sheghaf (EVAL-4) · Data: Ganna · Review: Kareem**
+**Status: final for the Gate 1 sign-off (#). Every number from the E0 tables was checked against the final tables of
+29 Dec (#127, all 705 runs). Every change in the table below is approved or superseded.**
 
 ## Summary
 
@@ -89,8 +89,8 @@ file each; every table is generated from those files by script.
 | 3 Dec 2026 | Protocol C runs only if CICIoMT2024 is ready by 11 Dec; otherwise it moves to Phase 2 | superseded: the date passed; see the 14 and 19 Dec rows |
 | 14 Dec 2026 | Protocol C cut-off moved to Wed 16 Dec 12:00 | superseded: the date passed with #101 open |
 | 19 Dec 2026 | **Amendment made after protocol C scoring began:** cut-off Wed 23 Dec 2026, 12:00 Cairo time (UTC+2); C is in the report if #101 is merged and all 90 C runs are finished, whatever the scores; the "C-features" fallback is not used and DATA-9 is deferred | recorded: approved by Kareem, Sheghaf and Ganna on #102 (author Nouran), merged 22 Dec |
-| 24 Dec 2026 | **Made after protocol C scoring began:** under C, n_test in the variance term counts the CICIoMT2024 test rows of the five shared families only (not MQTT), and n_train is the training block of the scored protocol A run | {{proposed in #119 / approved by all four}} |
-| 3 Dec 2026 | Below the smallest ladder model, the size reads "below `mlp_p64` (59 parameters)" (wording only) | {{approved / not approved}} |
+| 24 Dec 2026 | **Made after protocol C scoring began:** under C, n_test in the variance term counts the CICIoMT2024 test rows of the five shared families only (not MQTT), and n_train is the training block of the scored protocol A run | approved by all four, merged with #119 (30 Dec) |
+| 3 Dec 2026 | Below the smallest ladder model, the size reads "below `mlp_p64` (59 parameters)" (wording only) | approved by all four in #73 |
 
 Two facts found after the final version change no rule: `mlp_p64` has 59 parameters, not 64, and `mlp_p120` and
 `mlp_p128` are the same 127-parameter network (both are kept, as pre-registered; see section 3).
