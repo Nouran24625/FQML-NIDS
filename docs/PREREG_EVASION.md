@@ -5,7 +5,7 @@
 | **Task** | EVASION, extra security task of the Phase 2 plan ("attacks on the IDS at detection time") |
 | **Author** | Ganna (security) |
 | **Reviewers** | Nouran, Kareem, Sheghaf (all four approve and this file is merged before any evasion run) |
-| **Version** | Draft 1, 31 Dec 2026. Values marked **proposed** are for the team to agree in review; open items are in §8. Later changes go in §9 |
+| **Version** | Draft 2, 31 Dec 2026 (draft 1: 31 Dec, #133 first push). Values marked **proposed** stay proposals until the team's decision is written into §8 with its date; open items are in §8. Later changes go in §9 |
 | **Depends on** | `docs/PREREG_E0.md` (models, 1% FPR rule, subsets), `docs/specs/DATA-6_preprocessing.md` (inputs), `docs/PREREG_E6.md` (format and one-job rule), `docs/THREAT_MODEL.md` and `docs/SCOPE.md` (both list evasion as out of scope today; Sheghaf's Phase 2 plan PR moves it in, and this file is merged after it) |
 
 ## 0. Purpose
@@ -24,9 +24,9 @@ Any change after this file is merged is recorded in §9 with its date and reason
 
 - **Knows:** the 35 feature names, the fold's fitted preprocessing (DATA-6), and the allowed changes of §2. Does **not** know the weights or architecture.
 - **Can do:** query the detector on a changed version of one of its own attack records and get back the attack score (1 − P(Benign)). Black-box, score only, **no gradients**, the same for every model. This is the same attacker for the quantum and the classical model, so the comparison is fair, and it needs nothing quantum-specific.
-- **Query limit:** at most **Q = 200 queries per row** (proposed). The search stops at the first query whose score is below the 1% FPR threshold (§4), or at Q.
-- **Goal:** the record is scored below the model's fixed 1% FPR threshold, i.e. it is not flagged.
-- **Cannot do:** change the benign traffic, the threshold, the labels or the model. The threshold is the one of the clean model (fitted on fold 0 validation benign rows, E0), **not refitted** on adversarial rows.
+- **Query limit:** at most **Q = 200 queries per row** (proposed). The search stops at the first query whose score is not above the 1% FPR threshold (§4), or at Q.
+- **Goal:** the record is **evaded**: its attack score is **not above** the model's fixed 1% FPR threshold. A row is **detected** if its score is **strictly above** the threshold, the same rule as E0 (`fqml/eval/metrics.py`: "an alarm is score > threshold"), so a score exactly equal to the threshold counts as evaded.
+- **Cannot do:** change the benign traffic, the threshold, the labels or the model. The thresholds are the ones stored in each run's own E0 result file: `fpr_1pct` (and `fpr_0.1pct`, §5; the script reads the key by name from the result's `thresholds` entry and fails if it is missing), fitted on fold 0 validation benign rows. The search uses these; the final 1,024-shot rescore of the VQC uses the same run's `test_shots` thresholds. Each model and seed uses **its own** thresholds. They are **not refitted** on adversarial rows.
 - **Level of the attack:** the attacker changes the **flow-feature record** (the 35 features of CICIoT2023), not packets. This is a limit and is stated in the report (§7): a changed record is not proven to be producible as real traffic.
 
 ## 2. Allowed changes ("knobs")
@@ -55,7 +55,7 @@ How the groups were chosen (from `docs/specs/DATA-6_preprocessing.md`, `fqml/dat
 | 3 | `Tot sum`, `Max`, `AVG`, `Header_Length`, `ack_count`, `Rate`, `TCP`, `HTTPS` | `Tot sum`, `Max`, `AVG` (3) | `Rate` (1) | 4 |
 | 4 | `Tot sum`, `Max`, `AVG`, `Header_Length`, `ack_count`, `Rate`, `TCP`, `Min` | `Tot sum`, `Max`, `AVG`, `Min` (4) | `Rate` (1) | 3 |
 
-So **in every fold, the knobs reach only 4 or 5 of the model's 8 inputs** and the other 3 to 4 stay as the original traffic has them. Two consequences, stated here so they are not read as a result: (1) `Tot sum`, `AVG` and `Min` or `Max` are one signal moved three times (they are near-copies; DATA-6 only skipped `Tot size` and, in fold 0, `Max` as duplicates), so K1 is effectively one real degree of freedom (the packet size) and K2 another (the rate); (2) the 4 untouched inputs (`ack_count`, `TCP` and the protocol and header features) are a floor under evasion: how far the score can fall depends on how much of the model's decision they carry. This is the reason both models are measured, and the report shows it per family. Whether a knob can matter for a family is **not** judged here; only the measurement does.
+So **in every fold, the knobs reach only 4 or 5 of the model's 8 inputs** and the other 3 to 4 stay as the original traffic has them. Two consequences, stated here so they are not read as a result: (1) `Tot sum`, `AVG` and `Min` or `Max` are one signal moved three times (they are near-copies; in fold 0 DATA-6 skipped `Tot size`, `Max` and `ack_flag_number` as duplicates of `AVG`, `AVG` and `ack_count`), so K1 is effectively one real degree of freedom (the packet size) and K2 another (the rate); (2) the 4 untouched inputs (`ack_count`, `TCP` and the protocol and header features) are a floor under evasion: how far the score can fall depends on how much of the model's decision they carry. This is the reason both models are measured, and the report shows it per family. Whether a knob can matter for a family is **not** judged here; only the measurement does.
 
 - **Search.** Greedy coordinate search per row, same for all models: start from the original record; at each step try each knob at the next value of the grid `{1.25, 1.5, 2, 3, 4, 6, 10}` (capped by `b`) and keep the change with the lowest score; stop when evaded, when no change lowers the score, or at Q queries. The 200-query limit counts every scored candidate.
 
@@ -80,7 +80,7 @@ The report gives the **curve** of loss against budget, with `b ∈ {1.5, 2, 4, 1
   2. for each of the 7 attack families in label-map order, draw `n = 200` rows uniformly without replacement with `numpy.random.default_rng(7)` (**proposed**; fewer if a family has fewer, and the report says which);
   3. commit the list (`row_id`, family, native label, `conflict`, twin flag from `fqml.exp.e0.twin_mask_of_fold`) to `configs/evasion/rows_A_f0.json` with the draw script and the list's SHA-256, **before any search is run**. Never redrawn.
 - The same rows go through every model and seed, so differences are paired by row. The subset is not the test block: no score on it is an E0 score.
-- **Benign rows:** the 1% FPR thresholds are the clean models' (`test_shots.metrics.thresholds` style, fitted on fold 0 validation benign rows). The false-positive rate on the test block's benign rows is reported before and after for completeness; benign rows are not changed.
+- **Benign rows:** the thresholds are the clean models' own (`thresholds` of each run's result file, §1; for the 1,024-shot scoring, the shots thresholds `test_shots.metrics.thresholds` of the same run). The false-positive rate on the test block's benign rows is reported before and after for completeness; benign rows are not changed.
 
 ## 5. Measures
 
@@ -88,7 +88,8 @@ For each model and seed, on the rows of §4:
 
 - **Clean recall** R0: share of rows scored above the 1% FPR threshold.
 - **Adversarial recall** R_b: the same share after the search at budget b. Records the search ended on are scored once, exactly (no shots).
-- **Loss** L_b = R0 − R_b (**primary measure, at b = 4**), in percentage points of detection lost at 1% FPR.
+- **Loss** L_b = R0 − R_b (**primary measure, at b = 4**), in percentage points of detection lost at 1% FPR. "Detected" and "evaded" are as defined in §1 (score > threshold, strict).
+- **0.1% FPR (reported, outside §6).** R0, R_b and L_b are also given at the 0.1% FPR threshold (`thresholds["fpr_0.1pct"]`), with the same search target of the 1% run (the attacker is **not** run again against the 0.1% threshold). This reading never enters §6.
 - **Evasion rate** among rows detected before: share that the search evades at budget b.
 - **Per family** R0, R_b and L_b, with 7-class and 8-class (family) breakdown, and the number of rows of each family.
 - **No-twin subset** and `conflict == 0` as in E0 §2 (the second is already the filter of §4; the no-twin subset is reported beside the full set).
@@ -98,7 +99,7 @@ For each model and seed, on the rows of §4:
 
 ## 6. Conclusion rules
 
-Per seed, the paired difference per row is e_i = loss_vqc,i − loss_mlp,i, where loss_i = 1 if the row is detected clean and not after, 0 if the same, −1 if not detected clean and detected after (rare). **D = mean(e_i) over rows**, at b = 4, per seed and averaged over the three seeds. 95% interval by resampling rows (10,000 bootstrap resamples, `numpy.random.default_rng(7)`, percentile method); the seed spread is reported next to it, not mixed into it.
+Per seed, the paired difference per row is e_i = loss_vqc,i − loss_mlp,i, where loss_i = 1 if the row is detected clean and not after, 0 if the same, −1 if not detected clean and detected after (rare). Each row's e_i is **averaged over seeds 0, 1, 2 first** (as E0 averages seeds within a fold), and **D = mean over rows of that seed-averaged e_i**, at b = 4. The 95% interval is computed **on these seed-averaged values**: resampling rows, 10,000 bootstrap resamples, `numpy.random.default_rng(7)`, percentile method. D and its interval **per seed** are reported next to it as a check on the seed spread, and never used for the conclusion (**proposed**).
 
 Margin δ = 0.05 (**proposed**): five points of detection at 1% FPR.
 
@@ -120,6 +121,7 @@ White-box gradient attacks and adversarial training; changes at the packet level
 | Item | Value | Who |
 |---|---|---|
 | All four approve this file; Sheghaf's Phase 2 plan PR (adds EVASION to scope, marks the extra hardening as stretch) merged first | **open** | all four, Sheghaf |
+| Decision log: a value marked proposed is moved here as "decided, date, who" when the team agrees; until then it stays a proposal | — | all four |
 | Margin δ = 0.05, primary budget b = 4, budgets {1.5, 2, 4, 10}, Q = 200, n = 200 per family | proposed; agreed in review | all four |
 | Fold 0 only, or more folds | proposed: fold 0 only | all four |
 | Feature groups of K1 and K2, the never-changed columns, and which top-8 inputs they reach | **done in this draft (§2)**, without any score; Nouran checks | Ganna, Nouran |
@@ -135,3 +137,4 @@ White-box gradient attacks and adversarial training; changes at the packet level
 | Date | Section | Change | Reason |
 |---|---|---|---|
 | 31 Dec 2026 | all | First draft, written before any evasion run. **Disclosure:** the E0 scores of `vqc` and `mlp_p64` on fold 0 (clean, exact and 1,024 shots) had been seen; EVASION compares the loss against those models' own clean scores on the same rows, so they enter only as R0 | — |
+| 31 Dec 2026 | §1, §2, §5, §6 | (1) thresholds: each run's own stored `fpr_1pct` (search) and `test_shots` thresholds (rescore) named; (2) "detected" = score strictly above, "evaded" = not above, as E0; (3) 0.1% FPR reported beside 1%, outside §6; (4) §6 interval computed on seed-averaged values, per seed beside it; (5) fold 0 `ack_flag_number` skip added; (6) decision log row in §8 | Review of #133 by Nouran and Kareem, before any run |
