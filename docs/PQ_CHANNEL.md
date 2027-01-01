@@ -137,6 +137,9 @@ site, and forcing a weaker mode. Every rejection raises a `SecurityError` and cl
 - `python -m experiments.e7_link_attacks`: fourteen attacks by a man in the middle → `results/e7/attacks.md`.
 - `python -m spikes.s6_pq_overhead` (about a minute): handshake time and bytes, bytes per model message,
   send/receive time for 64, 10k and 1M parameters, per setting → `results/spikes/S6_pq_overhead.json`.
+- `formal/` (`formal/README.md`): a formal proof of the handshake with ProVerif, part 1: the keys and models stay
+  secret, and each side knows who the other is. It assumes perfect cryptography and checks a model of the code, not the
+  code itself → `results/e7/proof.md`.
 - `tests/test_pq_channel.py`: every mode; tampering, replay, reordering, unknown/impostor keys,
   downgrade, man-in-the-middle edits, stale models; interoperability with OpenSSL's ML-KEM / ML-DSA.
   Without liboqs (outside Docker) the post-quantum tests are skipped; classical and none still run.
