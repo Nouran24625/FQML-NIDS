@@ -72,9 +72,28 @@ request accepts whole-family sites as a split of the grid.
 3. No other Phase 2 run starts before the sign-off without another pull request that all four approve. The
    privacy runs on folds 1–4, FED-8, membership-inference Stage 1 and the hardware run (E6) wait for it.
    Work of the Phase 2 plan that reports no detection score may go ahead, internal too: the "record now, decrypt later"
-   experiment, the TLS 1.3 comparison, the formal proof, and the channel cost and the 14 link attacks on real federated
-   messages (Sheghaf), the feature check and the shared-records count (Ganna).
+   experiment, the TLS 1.3 comparison, the formal proof, and the channel cost (Sheghaf), the 14 link attacks on real federated
+   messages, the feature check and the shared-records count (Ganna).
 4. If Gate 1 does not pass, none of these results is used until the item that failed is fixed.
+
+## Phase 2: the security part
+
+The security part of Phase 2 — who attacks what, the five channel fixes, and the security self-test tool — is
+in `docs/PHASE2_SECURITY.md`. It is extra work on top of the deliverables above and removes nothing. In scope,
+pending that pull request:
+
+- **Channel (Sheghaf):** the post-quantum channel with its ProVerif proof, the TLS 1.3 comparison, "record now,
+  decrypt later", the channel cost, and the stolen-key attack; five fixes to the channel.
+- **The 14 link attacks on real federated messages (Ganna);** the malicious-site attacks and the median and
+  trimmed-mean defences (Kareem).
+- **Evasion (Ganna):** attack traffic crafted to get past the trained detector, on the Phase 1 models, pending
+  its pre-registration (#133, approved by all four and merged before any run). This moves evasion from out of
+  scope in `docs/THREAT_MODEL.md` into scope.
+- **The security self-test tool (Sheghaf):** runs the link attacks and the detector attacks against the running
+  system and reports each as handled or not.
+
+The lab environment for the tool (extending `demo/lab`, or EVE-NG) is decided with the team; the "out" entry
+below for the demo and EVE-NG is unchanged until then.
 
 ## Out (not planned; added back only by an all-four pull request)
 

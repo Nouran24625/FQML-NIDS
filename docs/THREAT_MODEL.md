@@ -18,10 +18,12 @@ it has seen); **(b)** the detector's ability to flag each attack family, not onl
 | **Curious server** (honest but curious: runs the protocol correctly) | every client's update every round, client row counts, the global model | nothing | learn about a site's data from its updates | membership inference, plan only (PRIV-5); pilot after Phase 1 |
 | **Outsider on the link** | client–server messages | can drop, replay, alter, or store them to decrypt later | read or tamper with updates | post-quantum channel D15 (`docs/PQ_CHANNEL.md`); measured in E7 |
 | **Outsider with the final model** (black-box queries) | the model's scores | nothing | membership inference on the released model | same pilot as above |
+| **Evading attacker** (crafts its own attack traffic) | the detector's public behaviour (black-box) | its own attack traffic, e.g. packet size and timing, within what keeps the attack working | get its attack past the detector | no; Phase 2, EVASION pre-registration (#133) |
 
 **Out of scope** (stated so no result is read as covering them): a server that deviates from the protocol; Sybil
 attacks beyond 20% of clients; backdoor triggers; model-replacement or scaling attacks on the weights (Phase 3,
-hook in `docs/ATTACKS.md` §4); gradient inversion; attack traffic crafted to evade the trained detector.
+hook in `docs/ATTACKS.md` §4); gradient inversion. (Evasion — attack traffic crafted to get past the trained detector — is now in scope for
+Phase 2: see the evading attacker above and `docs/PHASE2_SECURITY.md`.)
 
 ## 3. Defences and what each answers
 
@@ -33,6 +35,11 @@ hook in `docs/ATTACKS.md` §4); gradient inversion; attack traffic crafted to ev
 
 No defence here covers a malicious client that the robust aggregator cannot tell from honest non-IID clients; §4
 explains why this case is the expected one under the sites split.
+
+**Security self-test tool (Phase 2, `docs/PHASE2_SECURITY.md`).** The link attacks
+(`experiments/e7_link_attacks.py`, lifted to a live man-in-the-middle in the lab) and the evasion and detector
+attacks are run against the running system by one tool that reports each as handled or not. It tests the
+channel and the detector against the attackers above; it is not itself a defence.
 
 ## 4. Three answers
 
