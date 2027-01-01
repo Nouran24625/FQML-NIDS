@@ -7,7 +7,7 @@
 | **Sends the job** | Kareem (owner of the IBM account, `docs/ACCOUNTS.md`); he also runs the timing test (§3) |
 | **Writes the E6 script** | Nouran (`experiments/e6_hardware.py`, it loads the E0 weights and rows); reviewer Kareem |
 | **Reviewers** | Kareem, Sheghaf, Ganna (all four approve before the job) |
-| **Version** | Draft, 29 Dec 2026; revised 31 Dec after Sheghaf's and Kareem's reviews of #131. The rules are merged first; the values still open in §8 are added afterwards in a follow-up pull request that changes only §8 and §9, before the row list is drawn. Later changes go in §9 |
+| **Version** | Draft, 29 Dec 2026; revised 31 Dec after Sheghaf's and Kareem's reviews of #131. The rules and the reviewed E6 script are merged first; the values known only later come in the order of §8 (timing test, then a follow-up pull request that changes only §8 and §9, then the row draw, then the job). Later changes go in §9 |
 | **Depends on** | D6, D7 (circuit v2, chain, transpiling), E5 (1,024 shots at test time), D8a, D9, DATA-6, `docs/PREREG_E0.md` (the model and its thresholds), D14 (records), `docs/SCOPE.md` (minimum thesis item 4; the hardware run waits for the Gate 1 sign-off, #122 rule 3) |
 
 ## 0. Purpose
@@ -28,7 +28,7 @@ Any change after this file is merged is recorded in §9 with its date and reason
 - **Rows: drawn once, from the protocol A fold 0 test block.**
   1. Keep one row per distinct 8-feature input vector (the one with the lowest `row_id`), so no circuit runs twice.
   2. For each of the 8 families in label-map order, draw `n_per_family` rows uniformly without replacement with `numpy.random.default_rng(6)`, one generator for the whole draw, families in that order. A family with fewer distinct input vectors than `n_per_family` gives all of them; no other family gets more rows in its place, the unused QPU time is kept, and the count per family is reported. If this brings the total below 160 rows, E6 is a pilot (§3).
-  3. Commit the list (`row_id`, family, native label, `conflict`, twin flag from `fqml.exp.e0.twin_mask_of_fold`) to `configs/e6/rows_A_f0.json`, with the draw script and the list's SHA-256 in the same commit, **before the job is sent**. The list is never redrawn.
+  3. Nouran draws **once**, after the §8 and §9 update with `n_per_family` is merged, and commits the list (`row_id`, family, native label, `conflict`, twin flag from `fqml.exp.e0.twin_mask_of_fold`) to `configs/e6/rows_A_f0.json`, with the draw script and the list's SHA-256 in the same commit, **before the job is sent**. That commit's hash is recorded once it exists (§8 step 4). The list is never redrawn.
 - **Run order on the chip.** The rows are shuffled with `numpy.random.default_rng(6)` (after the draw), so slow drift during the job does not fall on one family.
 - **Equal rows per family** is chosen because the main measure (§4) is agreement between hardware and simulation, and each family's readout qubit should be tested on the same number of rows. The subset is therefore not the test block: no score on it is an E0 score or is compared with one.
 
@@ -51,7 +51,7 @@ The IBM Open plan gives 10 minutes (600 s) of QPU time per rolling 28 days, shar
 
 - **Timing test.** Run after the Gate 1 sign-off is recorded, like the job itself (#122, rule 3), on the circuit that the §2 rule picks that day, at 1,024 shots, in one job: **10 input vectors drawn uniformly from [0, π]⁸** with `numpy.random.default_rng(6)`, no dataset row. QPU time depends on the shots and the circuit, not on the input angles, so no CICIoT2023 row runs on a chip before the E6 job. The outputs of the timing test are not used for anything.
 - `s_row` = QPU seconds per row at 1,024 shots: `(usage − t_job) / 10`, with `usage` the timing job's reported QPU seconds and `t_job` the fixed time per job in IBM's run-time estimate (2 s, as Kareem reads IBM's guide in his review of #131), so that the fixed cost is not spread over 10 rows. **Open: Kareem's result.**
-- `B` = QPU seconds left on the instance **after the timing test**, read on the platform when `n_per_family` is set. It is read again just before the job is sent: if the balance then cannot pay for the rows already drawn under the 80% share, the job waits until the 28-day window has room, and the rows are not redrawn. **Open.**
+- `B` = QPU seconds left on the instance **after the timing test**, read on the platform when `n_per_family` is set. Kareem reads it again just before the job is sent and records that reading with the job (§8 step 5): if the balance then cannot pay for the rows already drawn under the 80% share, the job waits until the 28-day window has room, and the rows are not redrawn. **Open.**
 - The job may use at most 80% of `B`, so that an underestimated `s_row` does not leave the job cut off. The 4 calibration circuits count as 4 rows, and the job's fixed time `t_job` is taken off first.
 - **Rule:** `n_per_family = min(100, floor(((0.8 · B − t_job) / s_row − 4) / 8))`. With IBM's estimate (`s_row` about 0.36 s) and the full 600 s left, the rule gives the cap of 100; it still gives 100 if a row takes 1.6 times as long, and 82 at twice as long. The value of `n_per_family`, `s_row` and `B` are written into this file (§8) before the list of rows is drawn.
 - **Hold.** If the timing job's usage is at most `t_job` (so `s_row` is not positive), or the rule gives fewer than 1 row per family, the job is held and this file is amended before anything is sent. Neither case is a pilot.
@@ -98,7 +98,7 @@ Margin δ = 0.05: the chip may change the model's answer on at most 5 more rows 
 | Upper end < 0 | The chip changes the model's answers detectably **less** often than 1,024 simulated shots do. Before this is stated, the script and the shot arm are checked for an error; the report states it as found, with no effect of the hardware beyond shot noise. |
 | Lower end ≤ 0 ≤ upper end, and upper end < δ | On [chip], the upper bound on the excess disagreement is below δ: the model's predictions match the simulation within δ, with no detectable effect of the hardware beyond shot noise. |
 | Lower end > 0, and upper end < δ | The hardware changes some predictions, detectably but by less than δ. |
-| Lower end ≥ δ | The hardware changes the model's predictions by more than δ beyond shot noise. |
+| Lower end ≥ δ | The hardware changes the model's predictions by at least δ beyond shot noise. |
 | Any other interval (it contains δ) | Inconclusive at this number of rows. |
 
 H-ro gets the same calculation and is reported beside H-raw; it cannot change the conclusion. In a pilot (§3), no row of this table is stated. Each conclusion holds for one model, one chip and one day; the report says so and does not generalise to other models, chips or Quantum Inspire's Tuna-17.
@@ -113,14 +113,20 @@ H-ro gets the same calculation and is reported beside H-raw; it cannot change th
 
 ## 7. Records
 
-- The E6 script (`experiments/e6_hardware.py`, with tests) is merged on `main` before the job, through its own pull request with a reviewer from another area. The job is sent from a clean checkout of that commit.
+- The E6 script (`experiments/e6_hardware.py`, with tests) is merged on `main` before the job, through its own pull request with a reviewer from another area. The job is sent from a clean checkout of one commit that holds both the approved script and the frozen row list (§1 step 3).
 - The IBM token comes from an environment variable only (`docs/ACCOUNTS.md`); it is never in code, a log or a result.
 - Results in `results/e6/`: one result file with the commit, the weights SHA-256, the row list SHA-256, the chip, layout and calibration snapshot, the raw counts of every row and calibration circuit, the job ID and QPU seconds, and every arm of §4. The simulation arms are computed by the same script from the same row list.
 - Results stay internal until the Gate 1 sign-off is recorded (`docs/SCOPE.md`, #122); E6 runs after it in any case.
 
 ## 8. Values added after this file is merged
 
-These values are only known later. Each is added in a follow-up pull request that changes only this section and §9, logged with its date in §9, before the row list is drawn (Ganna's review of #131), so that approving the rules does not wait for them.
+Approving the rules does not wait for the values that are only known later (Ganna's and Kareem's reviews of #131). The steps come in this order:
+
+1. This file and the reviewed E6 script (`experiments/e6_hardware.py`) are merged. Once the Gate 1 sign-off is recorded in `docs/DECISIONS.md` and `CONTEXT.md`, Kareem runs the timing test on synthetic inputs (§3).
+2. **Before the draw**, a follow-up pull request that changes only this section and §9 adds the timing result, `s_row`, `B` after the timing test and `n_per_family`, logged with its date in §9, and is merged.
+3. Nouran draws the rows once and commits the list and its SHA-256 (§1 step 3), in a clean commit that holds both the approved script and the frozen list. The job is sent from that commit.
+4. The commit hash of step 3 is recorded once it exists: in the E6 result file, and in §9 with the next change.
+5. Kareem reads the balance again just before submission and records it with the job, in the result file. If it is not enough, the job waits until the 28-day window has room, without redrawing the rows.
 
 | Item | Value | Who |
 |---|---|---|
@@ -128,11 +134,12 @@ These values are only known later. Each is added in a follow-up pull request tha
 | Timing test date, after the Gate 1 sign-off is recorded | **open** | Kareem |
 | Timing test: chip, job ID, reported QPU seconds, `t_job` used | **open** | Kareem |
 | `s_row` (§3) | **open** | Kareem |
-| `B` after the timing test, `n_per_family` from the §3 rule, and the balance checked again before the job | **open** | Kareem |
+| `B` after the timing test and `n_per_family` from the §3 rule (step 2) | **open** | Kareem |
+| Balance read just before submission (step 5, recorded with the job) | **open** | Kareem |
 | Margin δ = 0.05, the 80% share of `B`, the 20-row minimum and the 100-row cap | agreed by Kareem and Ganna (#131); Sheghaf in review | all four |
-| `experiments/e6_hardware.py` merged on `main` (§7) | **open** | Nouran writes, Kareem reviews |
-| Row list committed (§1 step 3), commit hash | after `n_per_family` | Nouran |
-| Gate 1 sign-off recorded in `docs/DECISIONS.md` and `CONTEXT.md` | **open** | Nouran |
+| `experiments/e6_hardware.py` merged on `main` (§7, step 1) | **open** | Nouran writes, Kareem reviews |
+| Row list commit hash (step 4, recorded after the commit exists) | after the draw | Nouran |
+| Gate 1 sign-off recorded in `docs/DECISIONS.md` and `CONTEXT.md` (before step 1's timing test) | **open** | Nouran |
 
 ## 9. Changes after this version
 
@@ -143,3 +150,4 @@ These values are only known later. Each is added in a follow-up pull request tha
 | 31 Dec 2026 | header, 1, 3, 6, 8 | Timing test on 10 random input vectors, not dataset rows, after the Gate 1 sign-off, with `s_row` net of the fixed time per job (row draw step 1 and the timing-row questions of §8 removed); account check by Kareem; fallback without IBM access; Nouran writes the E6 script, Kareem reviews it; the reference to a version 3 of the Phase 2 plan removed (the plan on `main` is version 2, #121) | Kareem's review of #131. The timing test had not been run; no E6 hardware row had been run |
 | 31 Dec 2026 | 2, 3, 8 | Account check recorded (600 s left, `ibm_kingston` and `ibm_fez` listed, `ibm_marrakesh` not); an unlisted, offline or maintenance candidate is skipped and the S4 rule applies to the rest; with none left the job is held and this file amended | Kareem's comments on #131 (dashboard and Qiskit Runtime checks, 31 Dec). No QPU time had been used |
 | 1 Jan 2027 | header, 1, 3, 5, 8 | §5: an interval wholly below 0 gets its own row, and the match row reads as an upper bound below δ; §3: hold (not a pilot) if the timing usage is at most `t_job` or the rule gives fewer than 1 row per family; `B` is the balance after the timing test, checked again before the job without redrawing rows; §1: a family with too few distinct inputs gives all it has; §8: its values come in a follow-up pull request after the rules are merged | Kareem's and Ganna's comments on #131 (31 Dec). The timing test had not been run; no E6 hardware row had been run |
+| 1 Jan 2027 | header, 1, 3, 5, 7, 8 | The order written out in §8 (rules and script merged; Gate 1 recorded, then the timing test; §8 and §9 update before the draw; one draw and a clean commit with script and list; commit hash recorded after it exists; balance read again and recorded with the job); §5: "at least δ" where the lower end is ≥ δ | Kareem's review of #131 (1 Jan). The timing test had not been run; no E6 hardware row had been run |
