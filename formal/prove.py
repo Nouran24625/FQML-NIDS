@@ -4,7 +4,8 @@
     docker run --rm -v "$PWD":/workspace --user "$(id -u):$(id -g)" fqml-proverif python3 formal/prove.py
 
 Writes results/e7/proof.json and proof.md. Each query of channel.pv has a name here (QUERIES, in the order of the
-file). The expected answers were written down before the first run; the script fails if one differs.
+file). The script fails if an answer is not the expected one; formal/README.md says what was changed after the
+first runs.
 
 Why weakened copies: a proof of a model with a mistake in it can succeed for the wrong reason. Each copy removes one
 protection, by editing the text of channel.pv, and ProVerif must then find the attack.

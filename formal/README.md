@@ -27,6 +27,16 @@ docker run --rm -v "$PWD":/workspace --user "$(id -u):$(id -g)" fqml-proverif py
 - The model follows the code by hand. `tests/test_formal_model.py` fails if a handshake field is added or removed in
   `channel.py`, as a reminder to update the proof.
 
+## Changed after the first runs
+
+- The expected answers were written before the first run. The query on the two session keys was then split into S3 to S6,
+  and the expected lists were split with it.
+- In the first version the server sent signed models only to honest sites, so ProVerif found no stolen update (S2) when the
+  site skips the server's signature. Now the attacker's own sites get signed models too, as they would in a real run,
+  and the attack is found.
+- A sixth weakened copy was dropped: "the server signs only its own message, not the whole handshake". ProVerif had not
+  finished it after about two minutes, when it was stopped. So this proof does not show that this protection is needed.
+
 ## What it does not cover
 
 - **Part 2 (15 Jan):** old sessions if an identity key leaks later, downgrade between settings, and the case where only one of
