@@ -1,0 +1,434 @@
+{
+ "format": "fqml-e7-record-decrypt-later/1",
+ "status": "done",
+ "params": {
+  "model": "vqc",
+  "split": "sites",
+  "sites": 10,
+  "rounds": 20,
+  "local_steps": 5,
+  "batch": 64,
+  "lr": 0.003,
+  "rows_per_type": 200,
+  "seed": 0
+ },
+ "data": "synthetic",
+ "visible": {
+  "none": {
+   "sites": [
+    "site-01",
+    "site-02",
+    "site-03",
+    "site-04",
+    "site-05",
+    "site-06",
+    "site-07",
+    "site-08",
+    "site-09",
+    "site-10"
+   ],
+   "server": "server",
+   "settings": "NONE: no encryption, no signatures (baseline only)",
+   "messages": 630,
+   "bytes": 472650,
+   "update_message_bytes": [
+    485
+   ]
+  },
+  "classical": {
+   "sites": [
+    "site-01",
+    "site-02",
+    "site-03",
+    "site-04",
+    "site-05",
+    "site-06",
+    "site-07",
+    "site-08",
+    "site-09",
+    "site-10"
+   ],
+   "server": "server",
+   "settings": "classical: X25519 -> HKDF-SHA-256 -> AES-256-GCM; signatures Ed25519",
+   "messages": 630,
+   "bytes": 530080,
+   "update_message_bytes": [
+    602
+   ]
+  },
+  "default": {
+   "sites": [
+    "site-01",
+    "site-02",
+    "site-03",
+    "site-04",
+    "site-05",
+    "site-06",
+    "site-07",
+    "site-08",
+    "site-09",
+    "site-10"
+   ],
+   "server": "server",
+   "settings": "post-quantum: ML-KEM-768 + X25519 (hybrid) -> HKDF-SHA-256 -> AES-256-GCM; signatures ML-DSA-65",
+   "messages": 630,
+   "bytes": 1949210,
+   "update_message_bytes": [
+    3849
+   ]
+  },
+  "cnsa2": {
+   "sites": [
+    "site-01",
+    "site-02",
+    "site-03",
+    "site-04",
+    "site-05",
+    "site-06",
+    "site-07",
+    "site-08",
+    "site-09",
+    "site-10"
+   ],
+   "server": "server",
+   "settings": "post-quantum: ML-KEM-1024 -> HKDF-SHA-384 -> AES-256-GCM; signatures ML-DSA-87",
+   "messages": 630,
+   "bytes": 2523970,
+   "update_message_bytes": [
+    5167
+   ]
+  }
+ },
+ "results": [
+  {
+   "settings": "none",
+   "case": "today",
+   "outcome": "OPENS",
+   "keys_held": {},
+   "connections": 10,
+   "connections_opened": 10,
+   "models_sent": 410,
+   "models_read_exactly": 410,
+   "missing": [],
+   "keys_tried": 0,
+   "expected": "OPENS"
+  },
+  {
+   "settings": "none",
+   "case": "stolen",
+   "outcome": "OPENS",
+   "keys_held": {},
+   "connections": 10,
+   "connections_opened": 10,
+   "models_sent": 410,
+   "models_read_exactly": 410,
+   "missing": [],
+   "keys_tried": 0,
+   "expected": "OPENS"
+  },
+  {
+   "settings": "none",
+   "case": "quantum",
+   "outcome": "OPENS",
+   "keys_held": {},
+   "connections": 10,
+   "connections_opened": 10,
+   "models_sent": 410,
+   "models_read_exactly": 410,
+   "missing": [],
+   "keys_tried": 0,
+   "expected": "OPENS"
+  },
+  {
+   "settings": "none",
+   "case": "mlkem",
+   "outcome": "OPENS",
+   "keys_held": {},
+   "connections": 10,
+   "connections_opened": 10,
+   "models_sent": 410,
+   "models_read_exactly": 410,
+   "missing": [],
+   "keys_tried": 0,
+   "expected": "OPENS"
+  },
+  {
+   "settings": "none",
+   "case": "everything",
+   "outcome": "OPENS",
+   "keys_held": {},
+   "connections": 10,
+   "connections_opened": 10,
+   "models_sent": 410,
+   "models_read_exactly": 410,
+   "missing": [],
+   "keys_tried": 0,
+   "expected": "OPENS"
+  },
+  {
+   "settings": "classical",
+   "case": "today",
+   "outcome": "stays closed",
+   "keys_held": {},
+   "connections": 10,
+   "connections_opened": 0,
+   "models_sent": 410,
+   "models_read_exactly": 0,
+   "missing": [
+    "X25519 secret"
+   ],
+   "keys_tried": 20,
+   "expected": "stays closed"
+  },
+  {
+   "settings": "classical",
+   "case": "stolen",
+   "outcome": "stays closed",
+   "keys_held": {
+    "identity": 11
+   },
+   "connections": 10,
+   "connections_opened": 0,
+   "models_sent": 410,
+   "models_read_exactly": 0,
+   "missing": [
+    "X25519 secret"
+   ],
+   "keys_tried": 130,
+   "expected": "stays closed"
+  },
+  {
+   "settings": "classical",
+   "case": "quantum",
+   "outcome": "OPENS",
+   "keys_held": {
+    "ed25519": 11,
+    "x25519": 20
+   },
+   "connections": 10,
+   "connections_opened": 10,
+   "models_sent": 410,
+   "models_read_exactly": 410,
+   "missing": [],
+   "keys_tried": 10,
+   "expected": "OPENS"
+  },
+  {
+   "settings": "classical",
+   "case": "mlkem",
+   "outcome": "stays closed",
+   "keys_held": {},
+   "connections": 10,
+   "connections_opened": 0,
+   "models_sent": 410,
+   "models_read_exactly": 0,
+   "missing": [
+    "X25519 secret"
+   ],
+   "keys_tried": 20,
+   "expected": "stays closed"
+  },
+  {
+   "settings": "classical",
+   "case": "everything",
+   "outcome": "OPENS",
+   "keys_held": {
+    "ed25519": 11,
+    "x25519": 20
+   },
+   "connections": 10,
+   "connections_opened": 10,
+   "models_sent": 410,
+   "models_read_exactly": 410,
+   "missing": [],
+   "keys_tried": 10,
+   "expected": "OPENS"
+  },
+  {
+   "settings": "default",
+   "case": "today",
+   "outcome": "stays closed",
+   "keys_held": {},
+   "connections": 10,
+   "connections_opened": 0,
+   "models_sent": 410,
+   "models_read_exactly": 0,
+   "missing": [
+    "ML-KEM secret",
+    "X25519 secret"
+   ],
+   "keys_tried": 20,
+   "expected": "stays closed"
+  },
+  {
+   "settings": "default",
+   "case": "stolen",
+   "outcome": "stays closed",
+   "keys_held": {
+    "identity": 11
+   },
+   "connections": 10,
+   "connections_opened": 0,
+   "models_sent": 410,
+   "models_read_exactly": 0,
+   "missing": [
+    "ML-KEM secret",
+    "X25519 secret"
+   ],
+   "keys_tried": 130,
+   "expected": "stays closed"
+  },
+  {
+   "settings": "default",
+   "case": "quantum",
+   "outcome": "stays closed",
+   "keys_held": {
+    "x25519": 20
+   },
+   "connections": 10,
+   "connections_opened": 0,
+   "models_sent": 410,
+   "models_read_exactly": 0,
+   "missing": [
+    "ML-KEM secret"
+   ],
+   "keys_tried": 220,
+   "expected": "stays closed"
+  },
+  {
+   "settings": "default",
+   "case": "mlkem",
+   "outcome": "stays closed",
+   "keys_held": {
+    "mlkem": 10
+   },
+   "connections": 10,
+   "connections_opened": 0,
+   "models_sent": 410,
+   "models_read_exactly": 0,
+   "missing": [
+    "X25519 secret"
+   ],
+   "keys_tried": 120,
+   "expected": "stays closed"
+  },
+  {
+   "settings": "default",
+   "case": "everything",
+   "outcome": "OPENS",
+   "keys_held": {
+    "x25519": 20,
+    "mlkem": 10
+   },
+   "connections": 10,
+   "connections_opened": 10,
+   "models_sent": 410,
+   "models_read_exactly": 410,
+   "missing": [],
+   "keys_tried": 10,
+   "expected": "OPENS"
+  },
+  {
+   "settings": "cnsa2",
+   "case": "today",
+   "outcome": "stays closed",
+   "keys_held": {},
+   "connections": 10,
+   "connections_opened": 0,
+   "models_sent": 410,
+   "models_read_exactly": 0,
+   "missing": [
+    "ML-KEM secret"
+   ],
+   "keys_tried": 20,
+   "expected": "stays closed"
+  },
+  {
+   "settings": "cnsa2",
+   "case": "stolen",
+   "outcome": "stays closed",
+   "keys_held": {
+    "identity": 11
+   },
+   "connections": 10,
+   "connections_opened": 0,
+   "models_sent": 410,
+   "models_read_exactly": 0,
+   "missing": [
+    "ML-KEM secret"
+   ],
+   "keys_tried": 130,
+   "expected": "stays closed"
+  },
+  {
+   "settings": "cnsa2",
+   "case": "quantum",
+   "outcome": "stays closed",
+   "keys_held": {},
+   "connections": 10,
+   "connections_opened": 0,
+   "models_sent": 410,
+   "models_read_exactly": 0,
+   "missing": [
+    "ML-KEM secret"
+   ],
+   "keys_tried": 20,
+   "expected": "stays closed"
+  },
+  {
+   "settings": "cnsa2",
+   "case": "mlkem",
+   "outcome": "OPENS",
+   "keys_held": {
+    "mlkem": 10
+   },
+   "connections": 10,
+   "connections_opened": 10,
+   "models_sent": 410,
+   "models_read_exactly": 410,
+   "missing": [],
+   "keys_tried": 10,
+   "expected": "OPENS"
+  },
+  {
+   "settings": "cnsa2",
+   "case": "everything",
+   "outcome": "OPENS",
+   "keys_held": {
+    "mlkem": 10
+   },
+   "connections": 10,
+   "connections_opened": 10,
+   "models_sent": 410,
+   "models_read_exactly": 410,
+   "missing": [],
+   "keys_tried": 10,
+   "expected": "OPENS"
+  }
+ ],
+ "unexpected": [],
+ "environment": {
+  "machine": "vm",
+  "platform": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
+  "python": "3.13.18",
+  "packages": {
+   "torch": "2.16.0",
+   "numpy": "2.5.5",
+   "pandas": "3.1.2",
+   "scikit-learn": "1.10.0",
+   "xgboost": "3.5.0",
+   "pyarrow": "27.0.0",
+   "pennylane": "0.45.1"
+  },
+  "lock_sha256": "b0042d647e98ffd1f0879bc2853a4cebd128b1d22129d0933278b9fcf101cb91",
+  "git": {
+   "commit": "113edbc8b97d617c2d64b3208b2c6159b354fbe9",
+   "dirty": false,
+   "changed": []
+  },
+  "device": "cpu",
+  "threads": 1,
+  "slurm": {}
+ },
+ "finished": "2026-12-29T11:00:33+0000"
+}
