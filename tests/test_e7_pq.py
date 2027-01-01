@@ -118,3 +118,21 @@ def test_attacks_on_the_link(name):
     assert "| read the weights |" in attacks.to_markdown(res, [name])
     if name == "none":                                       # the check can see both directions when nothing is sealed
         assert res["results"][0]["reason"] == "read the global models and the site's updates"
+
+
+def test_attacks_on_the_messages_of_a_federated_run(tmp_path, monkeypatch):
+    """--keep-messages keeps what the run sent, and the same attacks run on it with the same outcomes."""
+    monkeypatch.setattr(attacks, "REAL", {})
+    kept = tmp_path / "messages.npz"
+    few = {**QUICK, "sites_per_round": 3, "rounds": 3}
+    r = e7.run("mlp_p64", "classical", out=tmp_path, keep_messages=kept, **few)
+    assert attacks.use_messages(kept) == r["run_id"]
+    start = {n: p.detach().numpy() for n, p in e7._build({"model": "mlp_p64", "n_in": 8, "n_classes": 8, "seed": 0,
+                                                          "dtype": "float32"}).named_parameters()}
+    assert all(np.array_equal(attacks.model(0)[n], v) for n, v in start.items())     # round 0 is the first model
+    assert not any(np.array_equal(attacks.model(10)[n], v) for n, v in start.items())
+    for name in ("none", "classical"):
+        res = attacks.run_all([name], log=lambda m: None)
+        assert res["unexpected"] == []
+    with pytest.raises(SystemExit, match="every site in every round"):
+        e7.run("mlp_p64", "classical", out=tmp_path / "x", keep_messages=kept, **QUICK)
