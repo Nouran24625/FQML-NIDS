@@ -118,3 +118,37 @@ def test_attacks_on_the_link(name):
     assert "| read the weights |" in attacks.to_markdown(res, [name])
     if name == "none":                                       # the check can see both directions when nothing is sealed
         assert res["results"][0]["reason"] == "read the global models and the site's updates"
+
+
+def test_attacks_on_the_messages_of_a_federated_run(tmp_path, monkeypatch):
+    """--keep-messages keeps what the run sent, and the same attacks run on it with the same outcomes."""
+    monkeypatch.setattr(attacks, "REAL", {})
+    kept = tmp_path / "messages.npz"
+    few = {**QUICK, "sites_per_round": 3, "rounds": 3}
+    r = e7.run("mlp_p64", "classical", out=tmp_path, keep_messages=kept, **few)
+    assert attacks.use_messages(kept) == r["run_id"]
+    start = {n: p.detach().numpy() for n, p in e7._build({"model": "mlp_p64", "n_in": 8, "n_classes": 8, "seed": 0,
+                                                          "dtype": "float32"}).named_parameters()}
+    assert all(np.array_equal(attacks.model(0)[n], v) for n, v in start.items())     # round 0 is the first model
+    assert not any(np.array_equal(attacks.model(10)[n], v) for n, v in start.items())
+    for name in ("none", "classical"):
+        res = attacks.run_all([name], log=lambda m: None)
+        assert res["unexpected"] == []
+    with pytest.raises(SystemExit, match="every site in every round"):
+        e7.run("mlp_p64", "classical", out=tmp_path / "x", keep_messages=kept, **QUICK)
+
+
+def test_loop_drift_compares_both_modes_and_the_stored_run(tmp_path):
+    """experiments.e7_loop_drift: batched against sequential by rounds, and the sequential result against a run file."""
+    from experiments import e7_loop_drift as d
+    small = dict(model="mlp_p64", rounds=2, local_steps=2, batch=8, rows_per_type=10)
+    r = d.drift(**small)
+    assert [x["rounds"] for x in r["by_rounds"]] == [1, 2]
+    assert all(x["batched_vs_sequential_max_weight_diff"] < 1e-10 for x in r["by_rounds"])
+    rid = e7.run_id("mlp_p64", "default", "lan", "synthetic", "sites", "A", 0, 0, 2, 10, "float64")
+    (tmp_path / "runs").mkdir()
+    (tmp_path / "runs" / f"{rid}.json").write_text(json.dumps(
+        {"run_id": rid, "final_sha256": r["sequential_sha256"], "against_batched_loop": {"max_weight_diff": 0.0}}))
+    r = d.drift(**small, out=tmp_path)
+    assert r["process_run_equals_sequential_bit_for_bit"] is True
+    assert "bit for bit" in d.to_markdown(r)

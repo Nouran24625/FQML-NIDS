@@ -6,6 +6,7 @@ Reviewers: Kareem, Nouran.
     python -m experiments.e7_pq_federated run --model vqc --settings default --check-loop    # float64, batched loop
     python -m experiments.e7_pq_federated grid                                               # every setting and model
     python -m experiments.e7_pq_federated summary                                            # tables and chart
+    python -m experiments.e7_pq_federated run --data ciciot2023 --keep-messages FILE.npz     # for e7_link_attacks
 
 One `run` starts one server process and one process per site (docs/PQ_BENCHMARK_PLAN.md section 3). Every site has only
 its own rows, its own secret key and the server's public key. Each round the server signs and sends the global model,
@@ -69,6 +70,7 @@ UNSIGNED_UPDATES = ("sessionupd",)
 LINKS = {"lan": None, "wan": {"rtt_ms": 50.0, "mbit": None}, "slow": {"rtt_ms": 200.0, "mbit": 1.0}}
 MODELS = ("vqc", "mlp_p64", "mlp_p3000", "mlp_large")
 LR = {"vqc": 0.003}
+KEEP_ROUNDS = 3                           # --keep-messages: the rounds kept
 WAIT = 600.0                              # seconds a party waits for the next message: a round of local training
 
 
@@ -153,7 +155,7 @@ def serve(job_dir: Path):
     params = {n: p.detach().clone() for n, p in _build(job).named_parameters()}
     rng, sizes = np.random.default_rng(job["seed"]), job["sizes"]
     meta = {"run": job["run_token"]}
-    rounds = []
+    rounds, kept = [], {}
     with Listener(cfg, me, trust, port=0, timeout=WAIT) as lst:
         (job_dir / "port.tmp").write_text(str(lst.address[1]))
         (job_dir / "port.tmp").rename(job_dir / "port")
@@ -171,6 +173,9 @@ def serve(job_dir: Path):
                 link.send_model(params, round=r, purpose="global", meta=meta)
             updates = [_recv_update(links[k], job, r) for k in chosen]
             seconds = time.perf_counter() - t0
+            if job["keep"] and r < KEEP_ROUNDS:                       # after the clock: the times stay the same
+                kept |= {f"global.{r}.{n}": v.numpy().copy() for n, v in params.items()}
+                kept |= {f"update.{r}.{n}": np.array(v) for n, v in updates[0].items()}
             stacked = {n: torch.stack([torch.from_numpy(u[n]) for u in updates]) for n in params}
             # weights by the row counts registered for each site, not by a number the site sends along
             params = fedavg(stacked, torch.as_tensor([sizes[k] for k in chosen], dtype=dtype))
@@ -188,6 +193,8 @@ def serve(job_dir: Path):
         for link in links:
             link.close()
     np.savez(job_dir / "final.npz", **{n: v.numpy() for n, v in params.items()})
+    if job["keep"]:
+        np.savez(job_dir / "messages.npz", **kept)
     (job_dir / "server.json").write_text(json.dumps(out))
 
 
@@ -346,7 +353,9 @@ def _check_same_run(stored, asked, path):
 
 def run(model="vqc", settings="default", link="lan", *, dataset="synthetic", split="sites", protocol="A", fold=0,
         seed=0, sites=10, sites_per_round=None, rounds=20, local_steps=50, batch=64, lr=None, rows_per_type=None,
-        dtype="float32", check_loop=False, out=OUT, force=False, log=print) -> dict:
+        dtype="float32", check_loop=False, out=OUT, force=False, keep_messages=None, log=print) -> dict:
+    """`keep_messages`: a file for the weights that the first KEEP_ROUNDS rounds carried to and from site-01, which
+    experiments.e7_link_attacks can attack. Needs every site in every round."""
     from fqml.exp.results import environment, now, read_json, write_json
     from fqml.fl.equivalence import sqrt_class_weights
     if settings not in SETTINGS or link not in LINKS:
@@ -358,7 +367,11 @@ def run(model="vqc", settings="default", link="lan", *, dataset="synthetic", spl
     rows_per_type = rows_per_type or (200 if dataset == "synthetic" else 5000)
     sites_per_round = sites_per_round or sites
     lr = lr or LR.get(model, 0.01)
+    if keep_messages and (sites_per_round < sites or rounds < KEEP_ROUNDS):
+        raise SystemExit(f"--keep-messages needs every site in every round, and at least {KEEP_ROUNDS} rounds")
     if _finished(path) and not force:
+        if keep_messages:
+            raise SystemExit(f"{path} is finished; --keep-messages needs a new run: use another --out, or --force")
         stored = read_json(path)
         _check_same_run(stored, {"local_steps": local_steps, "batch": batch, "lr": lr, "rows_per_type": rows_per_type,
                                  "sites_per_round": sites_per_round}, path)
@@ -372,7 +385,7 @@ def run(model="vqc", settings="default", link="lan", *, dataset="synthetic", spl
     job = {"model": model, "settings": settings, "n_in": X.shape[1], "n_classes": k, "seed": seed, "dtype": dtype,
            "sizes": [len(p) for p in parts], "sites_per_round": sites_per_round, "rounds": rounds,
            "local_steps": local_steps, "batch": batch, "lr": lr, "class_weights": w.tolist(),
-           "run_token": f"{rid}/{secrets.token_hex(8)}"}
+           "run_token": f"{rid}/{secrets.token_hex(8)}", "keep": bool(keep_messages)}
     tmp = Path(tempfile.mkdtemp(prefix="e7-"))
     procs, relay_proc = [], None
     env = {**os.environ, "OMP_NUM_THREADS": "1", "PYTHONPATH": str(ROOT)}
@@ -413,6 +426,10 @@ def run(model="vqc", settings="default", link="lan", *, dataset="synthetic", spl
         reports = [json.loads((tmp / n / "report.json").read_text()) for n in names]
         with np.load(tmp / "final.npz") as z:
             final = {n: z[n] for n in z.files}
+        if keep_messages:
+            Path(keep_messages).parent.mkdir(parents=True, exist_ok=True)
+            with np.load(tmp / "messages.npz") as z:
+                np.savez(keep_messages, run_id=rid, **{n: z[n] for n in z.files})
     finally:
         for p in [*procs, *([relay_proc] if relay_proc else [])]:
             if p.poll() is None:
@@ -614,6 +631,8 @@ def main(argv=None):
             p.add_argument("--settings", default="default", choices=tuple(SETTINGS))
             p.add_argument("--link", default="lan", choices=tuple(LINKS))
             p.add_argument("--check-loop", action="store_true", help="float64, compared with run_fedavg")
+            p.add_argument("--keep-messages", default=None, metavar="NPZ",
+                           help="keep the weights sent to and from site-01 in the first rounds, for e7_link_attacks")
         else:
             p.add_argument("--models", default=",".join(MODELS))
             p.add_argument("--settings", default=",".join(SETTINGS))

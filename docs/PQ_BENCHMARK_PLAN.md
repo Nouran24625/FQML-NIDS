@@ -41,11 +41,22 @@ E7 after Gate 1, and the benchmark of section 3 starts only once Gate 1 is signe
 4. **The server no longer waits on a silent client** (`Listener.accept_sites`; before, one connection that said nothing
    held up every site behind it for up to 60 s).
 
+**Done on 1 Jan, on CICIoT2023 rows, on Sheghaf's laptop** (internal until the sign-off, `results/e7_ciciot2023/`):
+1. **The same 44 runs** (commit `a1c72ea`, clean checkout): protocol A, fold 0, whole-family sites, 50 local steps.
+   Bytes per round are those of the synthetic runs plus 20: the run ID in each signed model is one character longer.
+   `default` costs 78,070 bytes per round for `vqc` (15.25× the bare weights) and 1.01× for `mlp_large`. The
+   channel changes no weight: all 36 runs with another setting end with exactly the weights of the `none` run.
+2. **The batched-loop check fails for `mlp_large`** (1.6e-5 against the tolerance 1e-7), and is reported as failed.
+   The cause is the batched loop itself, not the processes or the channel (`experiments/e7_loop_drift.py`, commit
+   `2c00143`, `loop_drift.md`): its batched and sequential modes differ by 1.1e-14 after 1 round, 3.5e-13 after 5 and
+   1.6e-5 after 20, and the process run equals the sequential mode bit for bit. The tolerance of D3 was measured on
+   fewer steps. The other three models pass.
+3. **The 14 link attacks on the messages of a federated run** (`--keep-messages`, the first three rounds of site-01
+   in the `vqc` `default` run): the same outcomes as on synthetic messages (`attacks.md`).
+
 **Still missing, in order of importance:**
-1. **The same runs on CICIoT2023 rows and on the workstation or a laptop**, where times can be reported:
-   `python -m experiments.e7_pq_federated grid --data ciciot2023 --local-steps 50 --out results/e7_ciciot2023`. Bytes
-   will not change; times will. Until then nothing here is a reported result, and the project still does not say
-   "post-quantum secured federation" (SCOPE).
+1. **The workstation.** Bytes will not change; times will. Until the sign-off nothing here is a reported result, and
+   the project still does not say "post-quantum secured federation" (SCOPE).
 2. **S6 on `main`.** The runs are done, three on a laptop (Docker) and three on the workstation, with the same byte
    counts on both; the files are on the branch `pq/s6-workstation-results`, in a PR of their own (section 2).
 3. **Packet loss.** `wan` and `slow` are emulated by a relay (delay and rate). The 1% loss profile needs `tc netem`,
