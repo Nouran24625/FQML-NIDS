@@ -3,6 +3,7 @@ qiskit-ibm-runtime's fake backends (calibration snapshots, no account), and the 
 run on the logical circuit."""
 import json
 import math
+from decimal import Decimal
 from types import SimpleNamespace
 
 import numpy as np
@@ -26,7 +27,7 @@ def test_s_row_takes_the_fixed_time_off():
         e6.s_row_from(1.5)
     with pytest.raises(e6.Hold):
         e6.s_row_from(2.0)                                         # exactly 2 s: no per-row time either
-    assert e6.job_seconds(800, 0.36) == pytest.approx(2 + 0.36 * 804)
+    assert e6.job_seconds(800, 0.36) == Decimal("291.44")
 
 
 def test_timing_inputs_are_random_vectors_not_rows():
@@ -44,7 +45,7 @@ def test_check_can_submit():
     with pytest.raises(e6.Hold, match="80%"):
         e6.check_can_submit(n_rows=1000, budget_seconds=600, s_row=0.5, git=clean)
     ok = e6.check_can_submit(n_rows=800, budget_seconds=600, s_row=0.36, git=clean)
-    assert ok["expected_qpu_seconds"] <= ok["limit_qpu_seconds"] == 480
+    assert Decimal(ok["expected_qpu_seconds"]) <= Decimal(ok["limit_qpu_seconds"]) == 480
 
 
 # ---- §1: the draw -----------------------------------------------------------------------------------------------
@@ -69,8 +70,9 @@ def test_distinct_inputs_keep_the_lowest_row_id():
 
 def test_draw_is_fixed_equal_per_family_and_shuffled():
     row_ids, X, y = _block()
-    picked, order = e6.draw_rows(row_ids, X, y, 3, 5)
-    again, order2 = e6.draw_rows(row_ids, X, y, 3, 5)
+    picked, order, counts = e6.draw_rows(row_ids, X, y, 3, 5)
+    again, order2, _ = e6.draw_rows(row_ids, X, y, 3, 5)
+    assert counts == [5, 5, 5]
     assert np.array_equal(picked, again) and np.array_equal(order, order2)
     assert list(np.bincount(y[picked])) == [5, 5, 5]
     assert list(y[picked]) == sorted(y[picked])                    # draw order: families in label-map order
@@ -81,8 +83,8 @@ def test_draw_is_fixed_equal_per_family_and_shuffled():
     pools = [np.flatnonzero(y == f) for f in range(3)]
     expect = np.concatenate([p[rng.choice(len(p), 5, replace=False)] for p in pools])
     assert np.array_equal(picked, expect)
-    with pytest.raises(e6.Hold, match="fewer than"):
-        e6.draw_rows(row_ids, X, y, 3, 31)
+    short, _, counts = e6.draw_rows(row_ids, X, y, 3, 31)          # every family short: all 30 of each
+    assert counts == [30, 30, 30] and sorted(short) == list(range(90))
 
 
 def test_rows_digest_detects_an_edit(tmp_path):
@@ -104,7 +106,8 @@ def test_wilson_half_widths_match_the_prereg_table():
         assert (hi - lo) / 2 == pytest.approx(half, abs=0.0015)
 
 
-@pytest.mark.parametrize("lo,hi,case", [(-0.01, 0.03, "match"), (0.0, 0.049, "match"), (0.01, 0.04, "small"),
+@pytest.mark.parametrize("lo,hi,case", [(-0.09, -0.01, "negative"), (-0.02, 0.0, "match"), (0.0, 0.0, "match"),
+                                        (-0.01, 0.03, "match"), (0.0, 0.049, "match"), (0.01, 0.04, "small"),
                                         (0.05, 0.09, "large"), (0.06, 0.2, "large"), (-0.01, 0.06, "inconclusive"),
                                         (0.02, 0.07, "inconclusive")])
 def test_conclusion_table(lo, hi, case):
@@ -181,7 +184,7 @@ def test_analyse_arms_when_the_chip_equals_the_simulation():
                           cal_end=perfect, scale=w["scale"], bias=w["bias"],
                           thresholds={"fpr_1pct": 0.5, "fpr_0.1pct": 0.9}, chip="ibm_fez", n_per_family=20,
                           n_boot=500)
-    assert n20["conclusion"]["case"] == "match" and "ibm_fez" in n20["conclusion"]["text"]
+    assert n20["pilot"] and n20["conclusion"]["case"] is None     # 20 asked, but 40 rows in total: a pilot
 
 
 # ---- §2: the strict estimate --------------------------------------------------------------------------------------
@@ -453,6 +456,7 @@ def test_row_list(pipeline):
     assert e6.read_rows_file(pipeline["rows"])["sha256"] == c["sha256"]
     assert all(isinstance(r["twin"], bool) and r["native_label"] in data.label_ranges for r in c["rows"])
     assert len({r["row_id"] for r in c["rows"]}) == 24
+    assert c["rows_per_family"] == {f: 3 for f in data.families} and c["total_rows"] == 24 and c["pilot"] is True
 
 
 def test_draw_rows_command_never_overwrites(pipeline, monkeypatch):
@@ -492,6 +496,17 @@ def test_submit_refuses_a_dirty_checkout(pipeline, monkeypatch):
                 service_factory=lambda: _StubService(backends), sampler_factory=_no_ibm)
 
 
+@pytest.mark.parametrize("s_row", ["0", "-1", "nan"])
+def test_bad_s_row_stops_before_the_sampler(pipeline, monkeypatch, s_row):
+    _patch_data(monkeypatch, pipeline)
+    backends, _ = e6.fake_backends()
+    monkeypatch.setattr(e6, "git_state", lambda: {"commit": "x", "dirty": False})
+    with pytest.raises(e6.Hold, match="s_row"):
+        e6.main(["run", "--backends", "ibm", "--submit", "--budget-seconds", "600", "--s-row", s_row,
+                 "--rows", str(pipeline["rows"]), *pipeline["args"]],
+                service_factory=lambda: _StubService(backends), sampler_factory=_no_ibm)
+
+
 def test_full_run_with_a_stub_chip(pipeline, monkeypatch):
     """--submit with a stand-in service and sampler: the one job holds 2 + 1 + 2 PUBs in that order, the raw file
     and the result are written, and a perfect chip shows no excess disagreement."""
@@ -527,3 +542,106 @@ def test_budget_that_cannot_fit_one_row_per_family_holds():
     row_ids, X, y = _block()
     with pytest.raises(e6.Hold, match="at least 1"):
         e6.draw_rows(row_ids, X, y, 3, 0)
+
+
+# ---- Kareem's review of #135 (1 Jan 2027): regression tests ---------------------------------------------------------
+def _families(per_family, seed=1):
+    """Distinct inputs per family: family f gets per_family[f] rows, plus a duplicate of its first row."""
+    rng = np.random.default_rng(seed)
+    y = np.concatenate([np.full(n + 1, f) for f, n in enumerate(per_family)])
+    X = rng.uniform(0, np.pi, (len(y), 8)).astype(np.float32)
+    start = 0
+    for n in per_family:                                           # the extra row repeats the family's first row
+        X[start + n] = X[start]
+        start += n + 1
+    return np.arange(len(y)) * 2 + 10, X, y
+
+
+def test_one_short_family_gives_159_rows_and_a_pilot():
+    row_ids, X, y = _families([20, 20, 20, 19, 20, 20, 20, 20])
+    picked, order, counts = e6.draw_rows(row_ids, X, y, 8, 20)
+    assert counts == [20, 20, 20, 19, 20, 20, 20, 20] and len(picked) == 159 and len(order) == 159
+    assert e6.is_pilot(20, 159) and not e6.is_pilot(20, 160) and e6.is_pilot(19, 152)
+    # the short family gives all its distinct rows and draws nothing; the families after it get the same rows as
+    # when no family is short (a family with exactly n gives all of them too, through the draw)
+    full_ids, full_X, full_y = _families([20, 20, 20, 21, 20, 20, 20, 20])
+    assert set(y[picked]) == set(range(8)) and np.bincount(y[picked]).tolist() == counts
+    rows3 = picked[y[picked] == 3]
+    assert sorted(row_ids[rows3]) == sorted(row_ids[e6.distinct_inputs(row_ids, X)][y[e6.distinct_inputs(row_ids, X)] == 3])
+    full, _, full_counts = e6.draw_rows(full_ids, full_X, full_y, 8, 20)
+    assert full_counts == [20] * 8 and len(full) == 160 and not e6.is_pilot(20, len(full))
+
+
+def test_pilot_uses_the_actual_total_in_the_analysis():
+    pytest.importorskip("torch")
+    from fqml.quantum.torch_sim import TorchVQC
+    net = TorchVQC(8, 8, 3, seed=2)
+    w = e6.model_weights(net)
+    fams = ["Benign", "DDoS", "DoS", "Recon", "Web", "BruteForce", "Spoofing", "Mirai"]
+    perfect = [{"00000000": 1024}, {"11111111": 1024}]
+    for rows, stated in ((159, False), (160, True)):
+        X = np.random.default_rng(3).uniform(0, np.pi, (rows, 8)).astype(np.float32)
+        z = e6.exact_expz(net, X)
+        out = e6.analyse_arms(y=np.arange(rows) % 8, families=fams, z_exact=z, z_shots=[z], z_raw=z,
+                              cal_start=perfect, cal_end=perfect, scale=w["scale"], bias=w["bias"],
+                              thresholds={"fpr_1pct": 0.5, "fpr_0.1pct": 0.9}, chip="ibm_fez", n_per_family=20,
+                              n_boot=200)
+        assert out["pilot"] is (not stated) and out["conclusion"]["stated"] is stated
+        assert (out["conclusion"]["case"] is None) is (not stated)
+
+
+def _neg_inputs(good_shots=True):
+    torch = pytest.importorskip("torch")  # noqa: F841
+    from fqml.quantum.torch_sim import TorchVQC
+    net = TorchVQC(8, 8, 3, seed=7)
+    X = np.random.default_rng(8).uniform(0, np.pi, (40, 8)).astype(np.float32)
+    z = e6.exact_expz(net, X)
+    shots = [e6.shot_expz(net, X, s) for s in e6.SHOT_SEEDS] if good_shots else [z] * 20
+    raw = {"counts": [{"00000000": 1024}] * 40, "cal_start": [{"0" * 8: 1024}, {"1" * 8: 1024}],
+           "cal_end": [{"0" * 8: 1024}, {"1" * 8: 1024}]}
+    pred = e6.head(z, *[e6.model_weights(net)[k] for k in ("scale", "bias")])[1]
+    return raw, z, shots, pred
+
+
+def test_negative_interval_is_stated_only_after_the_checks():
+    raw, z, shots, pred = _neg_inputs()
+    checks = e6.negative_case_checks(raw=raw, z_exact=z, z_shots=shots, e0_path_pred=pred, pred_exact=pred)
+    assert all(c["pass"] for c in checks.values()), checks
+    ok = e6.conclusion_record("negative", chip="ibm_fez", delta=0.05, n_per_family=20, rows=160, checks=checks)
+    assert ok["stated"] and "less often" in ok["text"]
+    # a broken shot arm (no shot noise, identical repeats) and a short circuit fail the checks: nothing is stated
+    raw_bad = {**raw, "counts": [{"00000000": 1000}] + raw["counts"][1:]}
+    _, _, flat, _ = _neg_inputs(good_shots=False)
+    bad = e6.negative_case_checks(raw=raw_bad, z_exact=z, z_shots=flat, e0_path_pred=pred, pred_exact=pred)
+    assert {k for k, c in bad.items() if not c["pass"]} == {"shots_per_circuit", "shot_arm_noise", "shot_arm_repeats"}
+    no = e6.conclusion_record("negative", chip="ibm_fez", delta=0.05, n_per_family=20, rows=160, checks=bad)
+    assert not no["stated"] and "did not all pass" in no["text"]
+    none = e6.conclusion_record("negative", chip="ibm_fez", delta=0.05, n_per_family=20, rows=160, checks=None)
+    assert not none["stated"]
+    # a match is stated without those checks
+    assert e6.conclusion_record("match", chip="ibm_fez", delta=0.05, n_per_family=20, rows=160)["stated"]
+
+
+@pytest.mark.parametrize("field,value", [("s_row", 0), ("s_row", -0.3), ("s_row", float("nan")), ("s_row", "nan"),
+                                         ("s_row", float("inf")), ("budget_seconds", float("nan")),
+                                         ("budget_seconds", 0), ("budget_seconds", -5), ("budget_seconds", "x")])
+def test_check_can_submit_needs_finite_positive_inputs(field, value):
+    kw = {"n_rows": 160, "budget_seconds": 600, "s_row": 0.36, "git": {"commit": "a", "dirty": False}, field: value}
+    with pytest.raises(e6.Hold):
+        e6.check_can_submit(**kw)
+
+
+def test_exact_20_row_boundary_in_decimal():
+    """B = 139.85 s and s_row = 0.67 s pay for exactly 160 rows + 4 calibrations (111.88 s = 80% of B)."""
+    assert e6.n_per_family_rule(139.85, 0.67) == 20
+    assert e6.n_per_family_rule("139.85", "0.67") == 20
+    assert e6.main(["n-per-family", "--budget-seconds", "139.85", "--s-row", "0.67"]) == 20
+    clean = {"commit": "a", "dirty": False}
+    ok = e6.check_can_submit(n_rows=160, budget_seconds=139.85, s_row=0.67, git=clean)
+    assert Decimal(ok["expected_qpu_seconds"]) == Decimal(ok["limit_qpu_seconds"]) == Decimal("111.88")
+    with pytest.raises(e6.Hold, match="rows are not redrawn"):
+        e6.check_can_submit(n_rows=161, budget_seconds=139.85, s_row=0.67, git=clean)
+    with pytest.raises(e6.Hold, match="rows are not redrawn"):                  # balance fell after the draw
+        e6.check_can_submit(n_rows=160, budget_seconds="139.84", s_row=0.67, git=clean)
+    with pytest.raises(e6.Hold, match="at least one row"):
+        e6.check_can_submit(n_rows=0, budget_seconds=600, s_row=0.36, git=clean)

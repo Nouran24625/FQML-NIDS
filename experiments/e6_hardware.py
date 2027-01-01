@@ -33,13 +33,16 @@ What each part does:
                 model circuit, at the start and at the end of the job (4 circuits), checked before sending.
       execution SamplerV2, 1,024 shots, dynamical decoupling off, gate and measurement twirling off, one job.
   §3  rows from the QPU allowance: n_per_family = min(100, floor(((0.8 B - t_job) / s_row - 4) / 8)), t_job = 2 s;
-                s_row = (usage - t_job) / 10 from the timing test. Held (not a pilot): timing usage at most 2 s, or a
-                B that cannot fit one row per family. A family with fewer distinct rows than n_per_family holds the
-                draw (the rule for that case is still to be written in §1).
+                s_row = (usage - t_job) / 10 from the timing test, all in decimal arithmetic (seconds are read as
+                decimal text, so the rule and the check before sending agree at an exact fit). Held (not a pilot):
+                timing usage at most 2 s, or a B that cannot fit one row per family. B and s_row must be finite and
+                positive before any sampler is built. A family with fewer distinct rows gives all it has (§1).
   §4  arms      S-exact (TorchVQC, no shots), S-1024 (20 repeats, generators 10,001-10,020), H-raw (the chip's
                 counts), H-ro (H-raw with each qubit's readout error removed). Primary: D = mean(s_i - h_i), 95%
                 percentile interval from 10,000 bootstrap resamples of rows (numpy.random.default_rng(6)).
-  §5  conclusion from the interval of D for H-raw and the margin 0.05; none is stated below 20 rows per family.
+  §5  conclusion from the interval of D for H-raw and the margin 0.05, the table read top to bottom: wholly below
+                0 (stated only after the script and shot-arm checks pass), match, small, large, inconclusive. None is
+                stated in a pilot: under 20 rows per family or under 160 rows in total.
 
 The IBM token is read from the environment (QISKIT_IBM_TOKEN) or from the saved Qiskit account, never from a file
 of this repository, and is never printed or written (§7). Results go to results/e6/ (internal until the Gate 1
@@ -49,6 +52,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+from decimal import Decimal, InvalidOperation
 import json
 import math
 import os
@@ -118,30 +122,48 @@ def write_json(path, obj) -> Path:
 
 
 # ---- §3: rows from the QPU allowance --------------------------------------------------------------------------
+# Seconds are sized in decimal arithmetic (each value read from its decimal text), so a job that fits exactly under the
+# 80% share gives the same answer in the §3 rule and in the check before sending (Kareem's review of #135).
+def dec(value, name: str, *, positive: bool = True) -> Decimal:
+    """`value` as a Decimal from its decimal text; it must be finite and > 0 (or >= 0 with positive=False)."""
+    if value is None or isinstance(value, bool):
+        raise Hold(f"{name} is missing")
+    try:
+        d = value if isinstance(value, Decimal) else Decimal(str(value).strip())
+    except (InvalidOperation, ValueError):
+        raise Hold(f"{name} = {value!r} is not a number") from None
+    if not d.is_finite() or (d <= 0 if positive else d < 0):
+        raise Hold(f"{name} = {value} must be a finite number {'> 0' if positive else '>= 0'}")
+    return d
+
+
 def s_row_from(usage_seconds: float, n_rows: int = TIMING_ROWS, t_job: float = T_JOB) -> float:
     """QPU seconds per row at 1,024 shots: (usage - t_job) / n_rows, so the fixed time per job is not spread."""
-    if not float(usage_seconds) > t_job:
+    usage, tj = dec(usage_seconds, "timing usage"), dec(t_job, "t_job")
+    if not usage > tj:
         raise Hold(f"timing usage {usage_seconds} s is at most the fixed {t_job} s per job: no per-row time can be "
-                   "measured, so the job is held (Kareem's review of #131)")
-    return (float(usage_seconds) - t_job) / n_rows
+                   "measured, so the job is held and PREREG_E6 amended (§3 Hold)")
+    return float((usage - tj) / n_rows)
 
 
 def n_per_family_rule(budget_seconds: float, s_row: float, *, t_job: float = T_JOB, share: float = SHARE_OF_B,
                       cap: int = CAP, n_cal: int = CAL_CIRCUITS, n_families: int = 8) -> int:
-    """§3: min(cap, floor(((share * B - t_job) / s_row - n_cal) / n_families)); 0 when nothing fits."""
-    if s_row <= 0 or budget_seconds < 0:
-        raise ValueError("s_row must be > 0 and B >= 0")
-    n = math.floor(((share * budget_seconds - t_job) / s_row - n_cal) / n_families)
+    """§3: min(cap, floor(((share * B - t_job) / s_row - n_cal) / n_families)), in decimal arithmetic; 0 when nothing
+    fits (the caller holds the job then, §3 Hold). B and s_row must be finite, s_row > 0 and B >= 0."""
+    B, s, sh, tj = dec(budget_seconds, "B", positive=False), dec(s_row, "s_row"), dec(share, "share"), dec(t_job, "t_job")
+    n = int((((sh * B - tj) / s - n_cal) / n_families).to_integral_value(rounding="ROUND_FLOOR"))
     return max(0, min(cap, n))
 
 
-def job_seconds(n_rows: int, s_row: float, *, t_job: float = T_JOB, n_cal: int = CAL_CIRCUITS) -> float:
-    """Expected QPU seconds of one job: the fixed time plus every row and calibration circuit."""
-    return t_job + s_row * (n_rows + n_cal)
+def job_seconds(n_rows: int, s_row, *, t_job=T_JOB, n_cal: int = CAL_CIRCUITS) -> Decimal:
+    """Expected QPU seconds of one job, in decimal: the fixed time plus every row and calibration circuit."""
+    return dec(t_job, "t_job") + dec(s_row, "s_row") * (int(n_rows) + n_cal)
 
 
-def is_pilot(n_per_family: int) -> bool:
-    return n_per_family < MINIMUM
+def is_pilot(n_per_family: int, total_rows: int | None = None, n_families: int = 8) -> bool:
+    """§3: a pilot from 1 to 19 rows per family, or fewer than 160 rows in total (a short family, §1)."""
+    total = n_per_family * n_families if total_rows is None else total_rows
+    return n_per_family < MINIMUM or total < MINIMUM * n_families
 
 
 def timing_inputs() -> np.ndarray:
@@ -162,10 +184,13 @@ def distinct_inputs(row_ids: np.ndarray, X: np.ndarray) -> np.ndarray:
 
 
 def draw_rows(row_ids, X, y, n_families: int, n_per_family: int, seed: int = DRAW_SEED):
-    """§1 steps 1-2 and the run order. Returns (positions in draw order, run order as positions into that list).
+    """§1 steps 1-2 and the run order. Returns (positions in draw order, run order as positions into that list,
+    rows per family).
 
     Draw order: families 0..n_families-1 in label-map order, each family's `n_per_family` rows drawn uniformly
     without replacement from its distinct rows (sorted by row_id) with ONE numpy.random.default_rng(seed).
+    A family with fewer distinct rows than `n_per_family` gives all of them, in row_id order, and the generator
+    draws nothing for it; no other family gets more rows in its place (§1 step 2).
     Run order: a permutation drawn by a NEW numpy.random.default_rng(seed) after the draw."""
     if n_per_family < 1:
         raise Hold("n_per_family must be at least 1: a budget that cannot fit one row per family holds the job")
@@ -173,17 +198,20 @@ def draw_rows(row_ids, X, y, n_families: int, n_per_family: int, seed: int = DRA
     y = np.asarray(y, dtype=np.int64)
     keep = distinct_inputs(row_ids, X)
     rng = np.random.default_rng(seed)
-    picked = []
+    picked, counts = [], []
     for f in range(n_families):
         pool = keep[y[keep] == f]                                 # sorted by row_id
-        if len(pool) < n_per_family:
-            raise Hold(f"family {f} has {len(pool)} distinct test rows, fewer than n_per_family = {n_per_family}: "
-                       "nothing is drawn and the job is held until PREREG_E6 §1 says what happens (Ganna's review "
-                       "of #131)")
-        picked.append(pool[rng.choice(len(pool), size=n_per_family, replace=False)])
-    picked = np.concatenate(picked)
+        if len(pool) < n_per_family:                              # short family: all of them, nothing drawn
+            take = pool
+        else:
+            take = pool[rng.choice(len(pool), size=n_per_family, replace=False)]
+        picked.append(take)
+        counts.append(int(len(take)))
+    picked = np.concatenate(picked) if picked else np.zeros(0, np.int64)
+    if not len(picked):
+        raise Hold("no test row in any family")
     order = np.random.default_rng(seed).permutation(len(picked))
-    return picked, order
+    return picked, order, counts
 
 
 def rows_digest(content: dict) -> str:
@@ -477,8 +505,11 @@ def excess_disagreement(s: np.ndarray, h: np.ndarray, *, n_boot: int = N_BOOT, s
 
 
 CONCLUSIONS = {
-    "match": "On {chip}, the model's predictions match the simulation within {delta}: no detectable effect of the "
-             "hardware beyond shot noise.",
+    "negative": "The chip changes the model's answers detectably less often than 1,024 simulated shots do. The "
+                "script and the shot arm were checked for an error; this is stated as found, with no effect of the "
+                "hardware beyond shot noise.",
+    "match": "On {chip}, the upper bound on the excess disagreement is below {delta}: the model's predictions match "
+             "the simulation within {delta}, with no detectable effect of the hardware beyond shot noise.",
     "small": "The hardware changes some predictions, detectably but by less than {delta}.",
     "large": "The hardware changes the model's predictions by more than {delta} beyond shot noise.",
     "inconclusive": "Inconclusive at this number of rows.",
@@ -486,16 +517,62 @@ CONCLUSIONS = {
 
 
 def conclusion(lo: float, hi: float, *, delta: float = DELTA, pilot: bool = False) -> str | None:
-    """§5 table, read top to bottom. A pilot (§3, under 20 rows per family) states none: None."""
+    """§5 table, read top to bottom. A pilot (§3) states none: None."""
     if pilot:
         return None
-    if lo <= 0 and hi < delta:
+    if hi < 0:
+        return "negative"
+    if lo <= 0 <= hi and hi < delta:
         return "match"
     if lo > 0 and hi < delta:
         return "small"
     if lo >= delta:
         return "large"
     return "inconclusive"
+
+
+def conclusion_record(case, *, chip, delta, n_per_family, rows, checks=None) -> dict:
+    """What the result file says about §5. The interval-below-0 case is stated only after the §5 error checks pass."""
+    out = {"case": case, "delta": delta, "stated": case is not None,
+           "scope": "one model, one chip, one day (PREREG_E6 §5)"}
+    if case is None:
+        out["text"] = (f"Pilot ({n_per_family} rows per family asked, {rows} rows in total; a conclusion needs at "
+                       f"least {MINIMUM} per family and {MINIMUM * 8} in total): no conclusion is stated "
+                       "(PREREG_E6 §3, §5).")
+        return out
+    if case == "negative":
+        passed = bool(checks) and all(c["pass"] for c in checks.values())
+        out["checks"] = checks
+        out["stated"] = passed
+        if not passed:
+            failed = sorted(k for k, c in (checks or {}).items() if not c["pass"]) or ["no checks were run"]
+            out["text"] = ("The interval of D lies below 0, but the §5 error checks did not all pass "
+                           f"({', '.join(failed)}): nothing is stated until the script and the shot arm are fixed.")
+            return out
+    out["text"] = CONCLUSIONS[case].format(chip=chip, delta=delta)
+    return out
+
+
+def negative_case_checks(*, raw: dict, z_exact, z_shots, e0_path_pred, pred_exact, shots: int = SHOTS) -> dict:
+    """§5: before an interval wholly below 0 is stated, the script and the shot arm are checked for an error.
+      shots_per_circuit   every row and calibration circuit of the job holds exactly 1,024 shots
+      s_exact_e0_path     S-exact's predictions equal the E0 path's (TorchModel.proba, float32)
+      shot_arm_noise      S-1024's <Z> error is the size 1,024 shots give: RMS within 0.8-1.25 of
+                          sqrt(mean(1 - <Z>^2) / 1,024) over rows, qubits and the 20 repeats
+      shot_arm_repeats    the 20 repeats differ from one another (each has its own generator)"""
+    totals = [sum(c.values()) for c in raw["counts"]] + [sum(c.values()) for c in raw["cal_start"] + raw["cal_end"]]
+    z_exact = np.asarray(z_exact, float)
+    expected = float(np.sqrt(np.mean(1.0 - z_exact ** 2) / shots))
+    got = rms(np.concatenate(z_shots), np.concatenate([z_exact] * len(z_shots)))
+    ratio = got / expected if expected > 0 else math.nan
+    distinct = len({np.asarray(z).tobytes() for z in z_shots})
+    return {
+        "shots_per_circuit": {"pass": all(t == shots for t in totals), "min": int(min(totals)), "max": int(max(totals))},
+        "s_exact_e0_path": {"pass": bool(np.array_equal(np.asarray(e0_path_pred), np.asarray(pred_exact))),
+                            "differences": int((np.asarray(e0_path_pred) != np.asarray(pred_exact)).sum())},
+        "shot_arm_noise": {"pass": bool(0.8 <= ratio <= 1.25), "rms": got, "expected": expected, "ratio": ratio},
+        "shot_arm_repeats": {"pass": distinct == len(z_shots), "distinct": distinct, "repeats": len(z_shots)},
+    }
 
 
 def slope_through_zero(z_arm: np.ndarray, z_exact: np.ndarray) -> list[float]:
@@ -539,8 +616,11 @@ def _spread(values: list[dict]) -> dict:
 
 
 def analyse_arms(*, y, families, z_exact, z_shots: list, z_raw, cal_start, cal_end, scale, bias, thresholds,
-                 chip: str, n_per_family: int, delta: float = DELTA, n_boot: int = N_BOOT) -> dict:
-    """§4 and §5 from <Z> arrays of the four arms on the same rows (in the same order)."""
+                 chip: str, n_per_family: int, delta: float = DELTA, n_boot: int = N_BOOT,
+                 checks: dict | None = None) -> dict:
+    """§4 and §5 from <Z> arrays of the four arms on the same rows (in the same order). The pilot decision uses the
+    actual number of rows (a short family, §1). `checks`: the §5 error checks (`negative_case_checks`); the
+    interval-below-0 row is stated only when every check passed."""
     y = np.asarray(y, np.int64)
     _, p_exact, s_exact = head(z_exact, scale, bias)
     shot_preds = [head(z, scale, bias) for z in z_shots]
@@ -550,7 +630,7 @@ def analyse_arms(*, y, families, z_exact, z_shots: list, z_raw, cal_start, cal_e
     _, p_raw, sc_raw = head(z_raw, scale, bias)
     _, p_ro, sc_ro = head(z_ro, scale, bias)
     h_raw, h_ro = (p_raw == p_exact).astype(float), (p_ro == p_exact).astype(float)
-    pilot = is_pilot(n_per_family)
+    pilot = is_pilot(n_per_family, len(y), len(families))
     primary = excess_disagreement(s_i, h_raw, n_boot=n_boot)
     ro = excess_disagreement(s_i, h_ro, n_boot=n_boot)
     verdict = conclusion(*primary["ci95"], delta=delta, pilot=pilot)
@@ -579,11 +659,8 @@ def analyse_arms(*, y, families, z_exact, z_shots: list, z_raw, cal_start, cal_e
     out = {
         "rows": n, "n_per_family": int(n_per_family), "pilot": pilot,
         "primary": {"arm": "H-raw", **primary},
-        "conclusion": {"case": verdict, "delta": delta,
-                       "text": (CONCLUSIONS[verdict].format(chip=chip, delta=delta) if verdict else
-                                f"Pilot ({n_per_family} rows per family, under {MINIMUM}): no conclusion is stated "
-                                "(PREREG_E6 §3, §5)."),
-                       "scope": "one model, one chip, one day (PREREG_E6 §5)"},
+        "conclusion": conclusion_record(verdict, chip=chip, delta=delta, n_per_family=n_per_family, rows=n,
+                                        checks=checks),
         "reported": {
             "D_H-ro": ro,
             "agreement_with_S-exact": {"H-raw": agree(h_raw), "H-ro": agree(h_ro), "S-1024": shot_agree()},
@@ -701,7 +778,7 @@ def make_rows_file(n_per_family: int, *, data, manifest, inputs, origin, e0_resu
         raise SystemExit(f"inputs {inputs.names('top8')} differ from {RUN_ID}'s {e0_result['params']['features']}")
     test = np.sort(fold_rows(manifest, FOLD, "test"))
     block = read_inputs(data, inputs, test)
-    picked, order = draw_rows(block["row_ids"], block["X"], block["y"], len(data.families), n_per_family)
+    picked, order, counts = draw_rows(block["row_ids"], block["X"], block["y"], len(data.families), n_per_family)
     twins = e0.twin_mask_of_fold(data, manifest, FOLD, PROTOCOL, Path(cache_dir or e0.CACHE_DIR), log=lambda m: None)
     rows = [{"row_id": int(block["row_ids"][i]), "family": data.families[int(block["y"][i])],
              "native_label": native_label(data, int(block["row_ids"][i])), "conflict": int(block["conflict"][i]),
@@ -709,12 +786,15 @@ def make_rows_file(n_per_family: int, *, data, manifest, inputs, origin, e0_resu
     content = {
         "format": ROWS_FORMAT, "model_run": RUN_ID, "dataset": data.dataset, "protocol": PROTOCOL, "fold": FOLD,
         "block": "test", "n_per_family": int(n_per_family), "families": list(data.families),
+        "rows_per_family": dict(zip(data.families, counts)), "total_rows": int(sum(counts)),
+        "pilot": is_pilot(int(n_per_family), int(sum(counts)), len(data.families)),
         "draw_seed": DRAW_SEED, "inputs": origin, "features": list(inputs.names("top8")),
         "distinct_test_rows": int(len(distinct_inputs(block["row_ids"], block["X"]))),
         "test_rows": int(len(test)),
         "rule": "PREREG_E6 §1: one row per distinct 8-feature input vector (lowest row_id), n_per_family per family "
-                "with one numpy.random.default_rng(6), families in label-map order; run order = permutation by a "
-                "new numpy.random.default_rng(6)",
+                "with one numpy.random.default_rng(6), families in label-map order (a family with fewer gives all "
+                "it has, nothing drawn for it, no other family gets more); run order = permutation by a new "
+                "numpy.random.default_rng(6)",
         "rows": rows,
         "run_order": [rows[i]["row_id"] for i in order],
         "draw_script": "experiments/e6_hardware.py draw-rows",
@@ -768,16 +848,22 @@ def git_state() -> dict:
 
 
 def check_can_submit(*, n_rows: int, budget_seconds, s_row, git=None) -> dict:
-    """Before any job: a clean checkout (§7), B and s_row known, and the expected use within 80% of B (§3)."""
+    """Before any job, and before the sampler is built: finite positive B and s_row, at least one row, the expected
+    use within 80% of B in the same decimal arithmetic as the §3 rule (§3), and a clean checkout (§7). If the balance
+    read just before the job cannot pay for the rows already drawn, the job waits; the rows are not redrawn (§3)."""
+    if budget_seconds is None or s_row is None:
+        raise Hold("--budget-seconds (B, read on the platform today) and --s-row (the timing test) are needed")
+    B, s = dec(budget_seconds, "B (--budget-seconds)"), dec(s_row, "s_row (--s-row)")
+    if isinstance(n_rows, bool) or int(n_rows) != n_rows or n_rows < 1:
+        raise Hold(f"{n_rows!r} rows: at least one row is needed")
+    need, limit = job_seconds(n_rows, s), dec(SHARE_OF_B, "share") * B
+    if need > limit:
+        raise Hold(f"the job would use about {need} QPU s, over 80% of B ({limit} s): it waits until the 28-day "
+                   "window has room, and the rows are not redrawn (§3)")
     git = git or git_state()
     if git["dirty"]:
         raise Hold("the checkout has uncommitted changes; the job is sent from a clean checkout of the merged commit (§7)")
-    if budget_seconds is None or s_row is None:
-        raise Hold("--budget-seconds (B, read on the platform today) and --s-row (the timing test) are needed")
-    need, limit = job_seconds(n_rows, s_row), SHARE_OF_B * float(budget_seconds)
-    if need > limit:
-        raise Hold(f"the job would use about {need:.1f} QPU s, over 80% of B ({limit:.1f} s) (§3)")
-    return {**git, "expected_qpu_seconds": round(need, 2), "limit_qpu_seconds": round(limit, 2)}
+    return {**git, "expected_qpu_seconds": str(need), "limit_qpu_seconds": str(limit)}
 
 
 def job_usage(job) -> float | None:
@@ -837,11 +923,11 @@ def cmd_n_per_family(a):
     s_row = a.s_row if a.s_row is not None else s_row_from(a.usage_seconds)
     n = n_per_family_rule(a.budget_seconds, s_row)
     if n < 1:
-        raise Hold(f"B {a.budget_seconds} s cannot fit one row per family at s_row {s_row:.4f} s: the job is held, "
-                   "not run as a pilot (Kareem's review of #131)")
+        raise Hold(f"B {a.budget_seconds} s cannot fit one row per family at s_row {s_row} s: the job is held and "
+                   "PREREG_E6 amended, not run as a pilot (§3 Hold)")
     rows = 8 * n
-    log(f"s_row {s_row:.4f} s, B {a.budget_seconds} s -> n_per_family {n} ({rows} rows; expected job "
-        f"{job_seconds(rows, s_row):.1f} QPU s of {SHARE_OF_B * a.budget_seconds:.1f} allowed)"
+    log(f"s_row {s_row} s, B {a.budget_seconds} s -> n_per_family {n} ({rows} rows; expected job "
+        f"{job_seconds(rows, s_row)} QPU s of {dec(SHARE_OF_B, 'share') * dec(a.budget_seconds, 'B')} allowed)"
         + ("  PILOT: under 20 per family, no §5 conclusion" if is_pilot(n) else ""))
     return n
 
@@ -951,14 +1037,19 @@ def analyse_raw(raw: dict, content: dict, *, res: dict, net, weights_path, data,
     z_shots = [shot_expz(net, X, s) for s in SHOT_SEEDS]
     w = model_weights(net)
     thresholds = {k: float(v) for k, v in res["test_shots"]["metrics"]["thresholds"].items()}
-    arms = analyse_arms(y=y, families=list(data.families), z_exact=z_exact, z_shots=z_shots, z_raw=z_raw,
-                        cal_start=raw["cal_start"], cal_end=raw["cal_end"], scale=w["scale"], bias=w["bias"],
-                        thresholds=thresholds, chip=raw["chip"], n_per_family=content["n_per_family"], n_boot=n_boot)
     # the E0 path (TorchModel.proba, float32) must give S-exact's predictions; any difference is recorded
     from fqml.train.loop import predict_proba
     e0_pred = predict_proba(net, np.asarray(X, np.float32)).argmax(axis=1)
-    arms["checks"] = {"s_exact_vs_e0_path_prediction_differences":
-                      int((e0_pred != np.asarray(arms["per_row"]["pred_exact"])).sum())}
+    pred_exact = head(z_exact, w["scale"], w["bias"])[1]
+    checks = negative_case_checks(raw=raw, z_exact=z_exact, z_shots=z_shots, e0_path_pred=e0_pred,
+                                  pred_exact=pred_exact)
+    arms = analyse_arms(y=y, families=list(data.families), z_exact=z_exact, z_shots=z_shots, z_raw=z_raw,
+                        cal_start=raw["cal_start"], cal_end=raw["cal_end"], scale=w["scale"], bias=w["bias"],
+                        thresholds=thresholds, chip=raw["chip"], n_per_family=content["n_per_family"], n_boot=n_boot,
+                        checks=checks)
+    arms["checks"] = {"s_exact_vs_e0_path_prediction_differences": checks["s_exact_e0_path"]["differences"],
+                      "section5_error_checks": checks}
+    arms["rows_per_family"] = content.get("rows_per_family")
     arms["per_row"]["row_id"] = run_ids.tolist()
     return {"format": RESULT_FORMAT, "experiment": "E6", "model_run": RUN_ID,
             "weights": {"file": str(weights_path), "sha256": sha256_file(weights_path), **w},
@@ -1006,10 +1097,10 @@ def parser() -> argparse.ArgumentParser:
     common(p, data=False)
     p.add_argument("--backends", choices=("ibm", "fake"), default="fake")
     p = sub.add_parser("n-per-family", help="§3 rule")
-    p.add_argument("--budget-seconds", type=float, required=True, help="B: QPU seconds left on the day")
+    p.add_argument("--budget-seconds", type=str, required=True, help="B: QPU seconds left on the day")
     g = p.add_mutually_exclusive_group(required=True)
-    g.add_argument("--s-row", type=float)
-    g.add_argument("--usage-seconds", type=float, help="the timing job's reported QPU seconds")
+    g.add_argument("--s-row", type=str)
+    g.add_argument("--usage-seconds", type=str, help="the timing job's reported QPU seconds")
     p = sub.add_parser("draw-rows", help="§1 row list (once)")
     common(p)
     p.add_argument("--n-per-family", type=int, required=True)
@@ -1018,15 +1109,15 @@ def parser() -> argparse.ArgumentParser:
     p = sub.add_parser("timing", help="§3 timing test (sent only with --submit)")
     common(p, data=False)
     p.add_argument("--backends", choices=("ibm", "fake"), default="fake")
-    p.add_argument("--budget-seconds", type=float, default=None)
-    p.add_argument("--s-row-guess", type=float, default=0.36, help="for the 80%% check only (IBM's estimate)")
+    p.add_argument("--budget-seconds", type=str, default=None)
+    p.add_argument("--s-row-guess", type=str, default="0.36", help="for the 80%% check only (IBM's estimate)")
     p.add_argument("--submit", action="store_true", help="send the timing job to IBM")
     p = sub.add_parser("run", help="§2 the E6 job (sent only with --submit), then the analysis")
     common(p)
     p.add_argument("--rows", default=str(ROWS_FILE))
     p.add_argument("--backends", choices=("ibm", "fake"), default="fake")
-    p.add_argument("--budget-seconds", type=float, default=None)
-    p.add_argument("--s-row", type=float, default=None)
+    p.add_argument("--budget-seconds", type=str, default=None)
+    p.add_argument("--s-row", type=str, default=None)
     p.add_argument("--submit", action="store_true", help="send the E6 job to IBM")
     p = sub.add_parser("analyse", help="§4 and §5 from saved raw counts")
     common(p)
