@@ -994,6 +994,34 @@ have.
 
 ---
 
+## Gate 1 — sign-off
+
+**Date:** Fri 1 Jan 2027 · **Status:** signed by Sheghaf. Nouran, Ganna and Kareem add their lines to the table below.
+
+**What is signed off.** The E0 report (`docs/reports/E0_report.md`, #73, final for the sign-off on 31 Dec) and the
+final E0 tables and `results_log.csv` (705 runs, #127). The report's 31 Dec row counts, because #132 is merged with all
+four approvals.
+
+**A check that failed, accepted as reported: PRIV-3 check 1.** Our DP-SGD against Opacus, 8-class macro-F1 within
+0.05 on one pre-specified seed. It passed at ε = 1 and failed at ε = 8 by 0.002 (gap 0.052, job 701). The verdict stays
+False, as D13 says ("PRIV-3 check 1 is not re-scored"). The 25-seed follow-up (mean gap +0.003, 95% CI [−0.014, +0.020],
+`experiments/priv3_followup/`) is reported beside it, not in its place. The privacy accounting matches (ε 7.995 against
+7.999). Signing off accepts this miss: our DP-SGD stays the one used for every PRIV-4 model, and the E0 report and the
+privacy chapter report check 1 as failed.
+
+**What starts once all four have signed** (`docs/SCOPE.md`, rule 3 of the work run before the sign-off): the privacy
+runs on folds 1–4 (PRIV-4 Amendment 1), FED-8, membership inference Stage 1 and the hardware run (E6), Kareem's IBM
+timing test included. The internal Phase 2 results on draft pull requests may then be merged.
+
+| Member | Signed | With |
+|---|---|---|
+| Sheghaf | Fri 1 Jan 2027 | the PRIV-3 check 1 miss above |
+| Nouran | | |
+| Ganna | | |
+| Kareem | | |
+
+---
+
 ## Pending decisions
 
 **All six written decisions are accepted** (by all four in the approvals PR, Dec 2026): the D9 addition

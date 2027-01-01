@@ -141,6 +141,7 @@ FQML-NIDS is an E-JUST graduation project (Sep 2026 – Jun 2027): a **leakage-a
 | Thu 17 Dec | Gate 1 dry run | All |
 | Fri 18 Dec | WRITE: data chapter outline: done (#98, merged) | Ganna |
 | Fri 18 Dec (not signed off) | **Gate 1; E0 report** (Nouran; data parts Ganna): report draft in #73, open on 22 Dec | All |
+| Fri 1 Jan | **Gate 1 sign-off** (`docs/DECISIONS.md`, "Gate 1 — sign-off"): Sheghaf signed on 1 Jan, accepting the PRIV-3 check 1 miss (gap 0.052 against 0.05, one seed) with the 25-seed follow-up beside it. Nouran, Ganna and Kareem still to sign. The runs that wait for the sign-off start once all four have signed | All |
 | after Gate 1 | Federated, next (24 Dec; finals on DATA-6 merged in #108): the attack and defence grid on DATA-6 inputs, scored on the test block (runs started 24 Dec; chapter sections 3–4 stay on stand-in inputs until they finish); the FED-8 site manifest `ciciomt2024_S.json` and the two-lab run (PR with INTERFACES 2.8.0; the DATA-9 script is merged in #105, with no agreed thresholds yet) | Kareem |
 | after Gate 1 | DATA-7 + D10 (CICIDS2017), moved by agreement with Nouran (6 Dec); D10 proposal drafted in #107 (not accepted) | Ganna |
 
