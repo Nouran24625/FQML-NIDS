@@ -1,0 +1,187 @@
+(* The handshake of fqml/pq/channel.py, in the symbolic model of ProVerif 2.05. Owner: Sheghaf. Reviewer: Kareem.
+
+   Run it with formal/prove.py, which also runs the weakened copies; formal/README.md explains what the results mean.
+
+   Part 1: the session keys and the models stay secret, and each side knows who the other side is.
+   Part 2 (later): old sessions stay secret if an identity key leaks, no downgrade, safe if ML-KEM or X25519 breaks.
+
+   The attacker is the network: it reads, changes, drops, replays and injects messages, for any number of sites and
+   sessions at once. It also owns sites that the server trusts, and may register any public key for them, also the
+   key of an honest site. It cannot break the cryptography itself: that is assumed here, as in every symbolic proof.
+
+   Names follow channel.py. "th" is the transcript hash the server signs, "thf" the one the site signs (th_full). *)
+
+set preciseActions = true.
+
+free net: channel.
+type name.        (* the name of a site or of the server *)
+type skey.        (* secret key of an identity (ML-DSA-65) *)
+type pkey.
+type ksec.        (* secret key of one connection's ML-KEM pair *)
+type kpub.
+type expo.        (* secret key of one connection's X25519 pair *)
+type elem.
+type coins.
+type key.
+
+(* ---- primitives.py *)
+fun H(bitstring, bitstring): bitstring.                                  (* _transcript: hash of two messages *)
+
+fun spk(skey): pkey.                                                     (* ML-DSA: sign, verify *)
+fun sign(skey, bitstring, bitstring): bitstring.                         (* secret key, label, message *)
+reduc forall k: skey, l: bitstring, m: bitstring; verify(spk(k), l, m, sign(k, l, m)) = true.
+reduc forall k: skey, l: bitstring, m: bitstring; signed_text(sign(k, l, m)) = (l, m).   (* a signature hides nothing *)
+
+fun kpk(ksec): kpub.                                                     (* ML-KEM: encap, decap *)
+fun kem_ct(kpub, coins): bitstring.
+fun kem_ss(kpub, coins): bitstring.
+fun kem_reject(ksec, bitstring): bitstring [private].
+fun decap(ksec, bitstring): bitstring
+  reduc forall k: ksec, r: coins; decap(k, kem_ct(kpk(k), r)) = kem_ss(kpk(k), r)
+  otherwise forall k: ksec, c: bitstring; decap(k, c) = kem_reject(k, c). (* FIPS 203: a wrong ciphertext gives an
+                                                                             unrelated secret, not an error *)
+const g: elem.                                                           (* X25519 *)
+fun exp(elem, expo): elem.
+equation forall x: expo, y: expo; exp(exp(g, x), y) = exp(exp(g, y), x).
+
+fun ikm(bitstring, elem): bitstring [data].                              (* ML-KEM secret || X25519 secret *)
+fun site_to_server(bitstring, bitstring): key.                           (* _session_keys: HKDF(ikm, salt = th) *)
+fun server_to_site(bitstring, bitstring): key.
+fun server_confirm(bitstring, bitstring): key.
+fun site_confirm(bitstring, bitstring): key.
+fun mac(key, bitstring): bitstring.
+
+type gnonce.
+fun seal(key, gnonce, bitstring, bitstring): bitstring.                  (* AES-256-GCM: key, nonce, number, payload *)
+reduc forall k: key, n: gnonce, q: bitstring, m: bitstring; unseal(k, q, seal(k, n, q, m)) = m.
+reduc forall k: key, n: gnonce, q: bitstring, m: bitstring; number_of(seal(k, n, q, m)) = q.   (* sent in the clear *)
+
+(* ---- constants *)
+const SETTINGS: bitstring.                                               (* fingerprint of configs/pq/default.yaml *)
+const L_SERVER: bitstring.                                               (* the three labels of the signatures *)
+const L_SITE: bitstring.
+const L_MODEL: bitstring.
+const SEQ0: bitstring.
+const ROUND: bitstring.
+const GLOBAL: bitstring.
+const UPDATE: bitstring.
+free server: name.
+
+(* ---- who the server trusts *)
+table trust(name, pkey).                                                 (* TrustStore: every site, the attacker's too *)
+table honest(name).                                                      (* for the secrecy test only *)
+event AttackersSite(name).
+
+(* ---- what each side believes *)
+event ServerResponds(name, bitstring, key, key).                         (* site, th, the two session keys *)
+event SiteAccepts(name, bitstring, bitstring, key, key).                 (* site, th, thf, the two session keys *)
+event ServerAccepts(name, bitstring, key, key).                          (* site, thf, the two session keys *)
+event ServerSends(name, bitstring, bitstring).                           (* site, thf, model *)
+event SiteGets(name, bitstring, bitstring).
+event SiteSends(name, bitstring, bitstring).
+event ServerGets(name, bitstring, bitstring).
+
+free GLOBAL_MODEL: bitstring [private].                                  (* of a run with honest sites only *)
+free OTHER_MODEL: bitstring.                                             (* of a run that the attacker takes part in *)
+free SITE_UPDATE: bitstring [private].
+
+(* ---- what is proved *)
+(* S1, S2: the models stay secret *)
+query attacker(GLOBAL_MODEL).
+query attacker(SITE_UPDATE).
+(* S3 to S6: both session keys stay secret, as a site holds them and as the server holds them with an honest site *)
+query s: name, th: bitstring, thf: bitstring, a: key, b: key; event(SiteAccepts(s, th, thf, a, b)) && attacker(a).
+query s: name, th: bitstring, thf: bitstring, a: key, b: key; event(SiteAccepts(s, th, thf, a, b)) && attacker(b).
+query s: name, thf: bitstring, a: key, b: key;
+  event(ServerAccepts(s, thf, a, b)) && attacker(a) ==> event(AttackersSite(s)).
+query s: name, thf: bitstring, a: key, b: key;
+  event(ServerAccepts(s, thf, a, b)) && attacker(b) ==> event(AttackersSite(s)).
+(* A1: if a site accepts, the server answered this site, in this handshake, with these keys, and only once *)
+query s: name, th: bitstring, thf: bitstring, a: key, b: key;
+  inj-event(SiteAccepts(s, th, thf, a, b)) ==> inj-event(ServerResponds(s, th, a, b)).
+(* A2: if the server accepts an honest site, this site accepted, in this handshake, with these keys, and only once *)
+query s: name, th: bitstring, thf: bitstring, a: key, b: key;
+  inj-event(ServerAccepts(s, thf, a, b)) ==> inj-event(SiteAccepts(s, th, thf, a, b)) || event(AttackersSite(s)).
+(* M1, M2: a model that is taken was sent by the other side, in this session, and only once *)
+query s: name, thf: bitstring, w: bitstring;
+  inj-event(SiteGets(s, thf, w)) ==> inj-event(ServerSends(s, thf, w)).
+query s: name, thf: bitstring, w: bitstring;
+  inj-event(ServerGets(s, thf, w)) ==> inj-event(SiteSends(s, thf, w)) || event(AttackersSite(s)).
+(* R1: the model is not empty: an honest run does reach its end. ProVerif must answer "false" here *)
+query s: name, thf: bitstring; event(ServerGets(s, thf, SITE_UPDATE)).
+
+(* ---- ClientHandshake, then one global model in and one update out *)
+let Site(me: name, sk: skey, server_pk: pkey) =
+  new nonce: bitstring; new kem_sk: ksec; new x: expo;
+  let hello = (SETTINGS, me, nonce, kpk(kem_sk), exp(g, x)) in
+  out(net, hello);
+  in(net, (core: bitstring, sig: bitstring, confirm: bitstring));
+  let (=SETTINGS, =server, nonce_s: bitstring, ct: bitstring, y_pk: elem) = core in
+  let th = H(hello, core) in
+  if verify(server_pk, L_SERVER, th, sig) = true then
+  let ms = ikm(decap(kem_sk, ct), exp(y_pk, x)) in
+  if confirm = mac(server_confirm(ms, th), th) then
+  let thf = H(hello, (core, sig, confirm)) in
+  let k_up = site_to_server(ms, th) in
+  let k_down = server_to_site(ms, th) in
+  event SiteAccepts(me, th, thf, k_up, k_down);
+  out(net, (sign(sk, L_SITE, thf), mac(site_confirm(ms, th), thf)));
+  in(net, sealed: bitstring);
+  let (env: bitstring, env_sig: bitstring) = unseal(k_down, SEQ0, sealed) in
+  if verify(server_pk, L_MODEL, env, env_sig) = true then
+  let (=GLOBAL, =ROUND, =server, w: bitstring) = env in
+  event SiteGets(me, thf, w);
+  event SiteSends(me, thf, SITE_UPDATE);
+  let up = (UPDATE, ROUND, me, SITE_UPDATE) in
+  new n: gnonce;
+  out(net, seal(k_up, n, SEQ0, (up, sign(sk, L_MODEL, up)))).
+
+(* ---- ServerHandshake, then one global model out and one update in *)
+let Server(sk: skey) =
+  in(net, hello: bitstring);
+  let (=SETTINGS, site: name, nonce_c: bitstring, kem_pk: kpub, x_pk: elem) = hello in
+  get trust(=site, site_pk) in
+  new nonce: bitstring; new r: coins; new y: expo;
+  let core = (SETTINGS, server, nonce, kem_ct(kem_pk, r), exp(g, y)) in
+  let ms = ikm(kem_ss(kem_pk, r), exp(x_pk, y)) in
+  let th = H(hello, core) in
+  let k_up = site_to_server(ms, th) in
+  let k_down = server_to_site(ms, th) in
+  let sig = sign(sk, L_SERVER, th) in
+  let confirm = mac(server_confirm(ms, th), th) in
+  event ServerResponds(site, th, k_up, k_down);
+  out(net, (core, sig, confirm));
+  in(net, (site_sig: bitstring, site_conf: bitstring));
+  let thf = H(hello, (core, sig, confirm)) in
+  if verify(site_pk, L_SITE, thf, site_sig) = true then
+  if site_conf = mac(site_confirm(ms, th), thf) then
+  event ServerAccepts(site, thf, k_up, k_down);
+  new n: gnonce;
+  (* the brackets matter: without them "else" belongs to the last "let" *)
+  get honest(=site) in (
+     event ServerSends(site, thf, GLOBAL_MODEL);
+     let down = (GLOBAL, ROUND, server, GLOBAL_MODEL) in
+     out(net, seal(k_down, n, SEQ0, (down, sign(sk, L_MODEL, down))));
+     in(net, sealed: bitstring);
+     let (env: bitstring, env_sig: bitstring) = unseal(k_up, SEQ0, sealed) in
+     if verify(site_pk, L_MODEL, env, env_sig) = true then
+     let (=UPDATE, =ROUND, =site, w: bitstring) = env in
+     event ServerGets(site, thf, w)
+  ) else (
+     event ServerSends(site, thf, OTHER_MODEL);
+     let down = (GLOBAL, ROUND, server, OTHER_MODEL) in                  (* an attacker's site gets signed models too *)
+     out(net, seal(k_down, n, SEQ0, (down, sign(sk, L_MODEL, down)))) ).
+
+process
+  new server_sk: skey;
+  let server_pk = spk(server_sk) in
+  out(net, server_pk);
+  ( !Server(server_sk)
+  | !( new s: name; new sk: skey;                                        (* an honest site *)
+       insert trust(s, spk(sk)); insert honest(s);
+       out(net, (s, spk(sk)));
+       !Site(s, sk, server_pk) )
+  | !( new s: name; out(net, s);                                         (* a site of the attacker *)
+       in(net, pk: pkey);
+       event AttackersSite(s);
+       insert trust(s, pk) ) )
