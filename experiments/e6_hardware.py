@@ -8,13 +8,14 @@ pick the chip and check the calibration circuits, then stop (a dry run that uses
     # 1. which chip and circuit the §2 rule picks today (no job; `--backends fake` uses the IBM fake backends)
     python -m experiments.e6_hardware select --backends ibm
     # 2. timing test (§3), after the Gate 1 sign-off: 10 random inputs from [0, pi]^8, 1,024 shots, one job
-    python -m experiments.e6_hardware timing --backends ibm --submit
+    python -m experiments.e6_hardware timing --backends ibm --budget-seconds 600 --submit
     # 3. rows per family from the §3 rule (s_row from step 2, B read on the platform on the day)
     python -m experiments.e6_hardware n-per-family --budget-seconds 600 --s-row 0.36
     # 4. draw the rows once and commit configs/e6/rows_A_f0.json (§1 step 3) before the job
     python -m experiments.e6_hardware draw-rows --n-per-family 100
     # 5. the E6 job (§2), then the analysis of §4 and §5 (runs by itself after the job)
     python -m experiments.e6_hardware run --backends ibm --budget-seconds 600 --s-row 0.36 --submit
+    #    (from a clean checkout of the commit that holds the approved script AND the committed row list)
     # 5b. the analysis again from the saved raw counts, without the chip
     python -m experiments.e6_hardware analyse --raw results/e6/raw/<job id>.json
 
@@ -44,9 +45,15 @@ What each part does:
                 0 (stated only after the script and shot-arm checks pass), match, small, large, inconclusive. None is
                 stated in a pilot: under 20 rows per family or under 160 rows in total.
 
-The IBM token is read from the environment (QISKIT_IBM_TOKEN) or from the saved Qiskit account, never from a file
-of this repository, and is never printed or written (§7). Results go to results/e6/ (internal until the Gate 1
-sign-off is recorded, §7).
+  §6  every accepted job gets an attempt record in results/e6/attempts/<job id>.json at once (job ID, chip, commit,
+                row-list digest, B, s_row), updated with its status and QPU seconds when they are known, failed and
+                cancelled jobs included. A retry gets its own record; no record is ever overwritten by another job.
+                Counts of a failed attempt are never saved for analysis.
+  §7  a job is sent only when Git confirms a clean checkout and its commit, and `run` only with the approved
+                configs/e6/rows_A_f0.json tracked at that commit, byte for byte, with a matching SHA-256.
+
+The IBM token is read only from the environment variable QISKIT_IBM_TOKEN (§7; never a saved account or a file), and
+is never printed or written. Results go to results/e6/ (internal until the Gate 1 sign-off is recorded, §7).
 """
 from __future__ import annotations
 
@@ -511,7 +518,7 @@ CONCLUSIONS = {
     "match": "On {chip}, the upper bound on the excess disagreement is below {delta}: the model's predictions match "
              "the simulation within {delta}, with no detectable effect of the hardware beyond shot noise.",
     "small": "The hardware changes some predictions, detectably but by less than {delta}.",
-    "large": "The hardware changes the model's predictions by more than {delta} beyond shot noise.",
+    "large": "The hardware changes the model's predictions by at least {delta} beyond shot noise.",
     "inconclusive": "Inconclusive at this number of rows.",
 }
 
@@ -600,6 +607,14 @@ def subset_scores(y, pred, score, families, thresholds) -> dict:
             "benign_rows": b["benign_rows"]}
 
 
+def subset_note(y, families) -> str:
+    counts = np.bincount(np.asarray(y, np.int64), minlength=len(families)).tolist()
+    per = (f"{counts[0]} rows in every family" if len(set(counts)) == 1 else
+           "rows per family " + ", ".join(f"{f} {c}" for f, c in zip(families, counts)) + " (a short family, §1)")
+    return (f"unweighted scores on the E6 subset ({per}); not E0 scores and never compared with them; with few benign "
+            "rows the false-positive rates are coarse")
+
+
 def _spread(values: list[dict]) -> dict:
     """Mean, min and max over S-1024 repeats of every number in a nested dict of the same shape."""
     first = values[0]
@@ -671,8 +686,7 @@ def analyse_arms(*, y, families, z_exact, z_shots: list, z_raw, cal_start, cal_e
                                      "H-ro": slope_through_zero(z_ro, z_exact),
                                      "S-1024": slope_through_zero(z_all_shots, z_ex_rep)},
             "subset_scores": scores,
-            "subset_note": "unweighted scores on the E6 subset (equal rows per family); not E0 scores and never "
-                           "compared with them; with few benign rows the false-positive rates are coarse",
+            "subset_note": subset_note(y, families),
             "readout": {k: [float(v) for v in val] for k, val in ab.items()},
             "readout_drift": {"a_end_minus_start": [float(v) for v in ab["a_end"] - ab["a_start"]],
                               "b_end_minus_start": [float(v) for v in ab["b_end"] - ab["b_start"]]},
@@ -816,12 +830,14 @@ def fake_backends() -> tuple[dict, list]:
 
 
 def ibm_service():
-    """QiskitRuntimeService from the environment or the saved account. The token is never printed or stored."""
+    """QiskitRuntimeService with the token from the environment variable QISKIT_IBM_TOKEN only (§7): no saved account
+    is read. The token is never printed or stored."""
+    token = os.environ.get(TOKEN_ENV, "").strip()
+    if not token:
+        raise Hold(f"{TOKEN_ENV} is not set: the IBM token comes from an environment variable only (PREREG_E6 §7)")
     from qiskit_ibm_runtime import QiskitRuntimeService
-    kw = {"channel": "ibm_quantum_platform", "instance": os.environ.get(INSTANCE_ENV, DEFAULT_INSTANCE)}
-    if os.environ.get(TOKEN_ENV):
-        kw["token"] = os.environ[TOKEN_ENV]
-    return QiskitRuntimeService(**kw)
+    return QiskitRuntimeService(channel="ibm_quantum_platform", token=token,
+                                instance=os.environ.get(INSTANCE_ENV, DEFAULT_INSTANCE))
 
 
 def ibm_backends(service) -> tuple[dict, list]:
@@ -841,10 +857,95 @@ def make_sampler(backend):
     return sampler
 
 
+def _git(*args, text=True):
+    """Run git in the repository; any failure (git missing, not a repository, a non-zero exit) holds the job."""
+    try:
+        r = subprocess.run(("git", *args), cwd=ROOT, capture_output=True, text=text)
+    except OSError as e:
+        raise Hold(f"git could not run ({type(e).__name__}): the commit and status cannot be established (§7)") from None
+    if r.returncode != 0:
+        raise Hold(f"git {' '.join(args)} failed (exit {r.returncode}): the commit and status cannot be established (§7)")
+    return r.stdout
+
+
 def git_state() -> dict:
-    def run(*cmd):
-        return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True).stdout.strip()
-    return {"commit": run("git", "rev-parse", "HEAD"), "dirty": bool(run("git", "status", "--porcelain"))}
+    """The checkout's commit and whether it is dirty; stops if Git cannot establish either (§7)."""
+    commit = _git("rev-parse", "--verify", "HEAD").strip()
+    if len(commit) != 40 or any(c not in "0123456789abcdef" for c in commit):
+        raise Hold(f"git gave no commit hash ({commit!r}): the commit cannot be established (§7)")
+    status = _git("status", "--porcelain", "--untracked-files=normal")
+    return {"commit": commit, "dirty": bool(status.strip())}
+
+
+def verify_frozen_rows(rows_path, content: dict, commit: str) -> dict:
+    """§1 step 3, §7, §8 step 3: a real run uses only the approved configs/e6/rows_A_f0.json of this repository,
+    tracked at `commit`, the file on disk identical to it byte for byte, and its SHA-256 matching its list."""
+    want = (ROOT / "configs/e6/rows_A_f0.json").resolve()
+    if Path(rows_path).resolve() != want:
+        raise Hold(f"a real run uses {want.relative_to(ROOT)} of this checkout only, not {rows_path}")
+    rel = "configs/e6/rows_A_f0.json"
+    tracked = _git("ls-files", "--error-unmatch", rel).strip()
+    if tracked != rel:
+        raise Hold(f"{rel} is not tracked at {commit[:12]}")
+    at_commit = _git("show", f"{commit}:{rel}", text=False)
+    if at_commit != want.read_bytes():
+        raise Hold(f"{rel} on disk differs from the copy at {commit[:12]}")
+    if rows_digest(json.loads(at_commit)) != content["sha256"] or content["sha256"] != json.loads(at_commit)["sha256"]:
+        raise Hold(f"{rel} at {commit[:12]} does not match its SHA-256")
+    return {"rows_file": rel, "rows_commit": commit, "rows_sha256": content["sha256"],
+            "rows_file_sha256": sha256_bytes(at_commit)}
+
+
+# ---- §6: attempt records ------------------------------------------------------------------------------------------
+ATTEMPT_FORMAT = "fqml-e6-attempt/1"
+
+
+def now_text() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%S%z")
+
+
+def open_attempt(out_dir, *, kind: str, job_id: str, chip: str, git: dict, rows_sha256, budget_seconds, s_row,
+                 n_rows: int) -> Path:
+    """Written as soon as IBM accepts a job, before waiting for it. One file per job; an existing record (another
+    attempt with the same ID) is never overwritten."""
+    folder = Path(out_dir) / "attempts"
+    path = folder / f"{job_id}.json"
+    if path.exists():
+        raise Hold(f"an attempt record for job {job_id} already exists ({path}); it is kept as it is (§6)")
+    earlier = sorted(q.name for q in folder.glob("*.json")) if folder.is_dir() else []
+    earlier = [n for n in earlier
+               if json.loads((folder / n).read_text()).get("rows_sha256") == rows_sha256
+               and json.loads((folder / n).read_text()).get("kind") == kind]
+    write_json(path, {"format": ATTEMPT_FORMAT, "kind": kind, "attempt": len(earlier) + 1, "earlier_attempts": earlier,
+                      "job_id": job_id, "chip": chip, "commit": git.get("commit"), "rows_sha256": rows_sha256,
+                      "budget_seconds": None if budget_seconds is None else str(budget_seconds),
+                      "s_row": None if s_row is None else str(s_row), "rows": int(n_rows),
+                      "status": "accepted", "accepted": now_text(), "usage_qpu_seconds": None, "used_for_analysis": False})
+    return path
+
+
+def close_attempt(path: Path, job, *, status: str, error: str | None = None, raw: str | None = None) -> dict:
+    """Status and QPU seconds of an attempt, failed and cancelled jobs included; only `done` is used for analysis."""
+    rec = json.loads(Path(path).read_text())
+    job_status = None
+    try:
+        job_status = str(job.status())
+    except Exception:
+        pass
+    rec.update({"status": status, "job_status": job_status, "error": error, "usage_qpu_seconds": job_usage(job),
+                "raw_file": raw, "used_for_analysis": status == "done", "closed": now_text()})
+    write_json(path, rec)
+    return rec
+
+
+def wait_for(job, record: Path):
+    """job.result(), with the attempt record closed as failed (and the error named) when the job does not finish."""
+    try:
+        return job.result()
+    except BaseException as e:
+        close_attempt(record, job, status="failed", error=f"{type(e).__name__}: {str(e)[:300]}")
+        raise Hold(f"job {job.job_id()} failed ({type(e).__name__}); its attempt record is {record}. Nothing from it "
+                   "is used; the same circuits are sent once more (§6)") from None
 
 
 def check_can_submit(*, n_rows: int, budget_seconds, s_row, git=None) -> dict:
@@ -860,7 +961,7 @@ def check_can_submit(*, n_rows: int, budget_seconds, s_row, git=None) -> dict:
     if need > limit:
         raise Hold(f"the job would use about {need} QPU s, over 80% of B ({limit} s): it waits until the 28-day "
                    "window has room, and the rows are not redrawn (§3)")
-    git = git or git_state()
+    git = git if git is not None else git_state()
     if git["dirty"]:
         raise Hold("the checkout has uncommitted changes; the job is sent from a clean checkout of the merged commit (§7)")
     return {**git, "expected_qpu_seconds": str(need), "limit_qpu_seconds": str(limit)}
@@ -960,8 +1061,11 @@ def cmd_timing(a, service_factory=ibm_service, sampler_factory=make_sampler):
     git = check_can_submit(n_rows=TIMING_ROWS, budget_seconds=a.budget_seconds, s_row=a.s_row_guess)
     sampler = sampler_factory(sel["backend"])
     job = sampler.run([(sel["circuit"], values)], shots=SHOTS)
-    log(f"timing job {job.job_id()} sent to {sel['chip']}; waiting")
-    job.result()                                              # the outputs are not used for anything (§3)
+    record = open_attempt(a.out_dir, kind="timing", job_id=job.job_id(), chip=sel["chip"], git=git, rows_sha256=None,
+                          budget_seconds=a.budget_seconds, s_row=None, n_rows=TIMING_ROWS)
+    log(f"timing job {job.job_id()} sent to {sel['chip']}; attempt record {record}; waiting")
+    wait_for(job, record)                                     # the outputs are not used for anything (§3)
+    close_attempt(record, job, status="done")
     usage = job_usage(job)
     out = {"format": "fqml-e6-timing/1", "job_id": job.job_id(), "chip": sel["chip"], "usage_qpu_seconds": usage,
            "t_job": T_JOB, "s_row": s_row_from(usage) if usage is not None else None, "git": git,
@@ -997,25 +1101,39 @@ def cmd_run(a, service_factory=ibm_service, sampler_factory=make_sampler):
     if a.backends != "ibm":
         raise Hold("--submit needs --backends ibm")
     git = check_can_submit(n_rows=len(run_ids), budget_seconds=a.budget_seconds, s_row=a.s_row)
+    frozen = verify_frozen_rows(a.rows, content, git["commit"])           # before the sampler is built
     sampler = sampler_factory(sel["backend"])
     job = sampler.run(pubs, shots=SHOTS)
-    log(f"E6 job {job.job_id()} sent to {sel['chip']} ({len(run_ids)} rows + 4 calibration circuits); waiting")
-    result = job.result()
-    shape = tuple(getattr(result[2].data, REGISTER).shape)
-    rows_back = shape[0] if shape else 1
+    record = open_attempt(a.out_dir, kind="e6", job_id=job.job_id(), chip=sel["chip"], git=git,
+                          rows_sha256=content["sha256"], budget_seconds=a.budget_seconds, s_row=a.s_row,
+                          n_rows=len(run_ids))
+    log(f"E6 job {job.job_id()} sent to {sel['chip']} ({len(run_ids)} rows + 4 calibration circuits); attempt "
+        f"record {record}; waiting")
+    result = wait_for(job, record)
+    try:
+        shape = tuple(getattr(result[2].data, REGISTER).shape)
+        rows_back = shape[0] if shape else 1
+    except Exception as e:
+        rows_back, why = 0, f"{type(e).__name__}"
+    else:
+        why = None
     if rows_back != len(run_ids):
-        raise Hold(f"the job returned {rows_back} rows of {len(run_ids)} (§6: a technical failure)")
+        close_attempt(record, job, status="failed", error=why or f"returned {rows_back} rows of {len(run_ids)}")
+        raise Hold(f"the job returned {rows_back} rows of {len(run_ids)} (§6: a technical failure); its attempt record "
+                   f"is {record}. Nothing from it is used; the same circuits are sent once more")
     raw = {"format": RAW_FORMAT, "job_id": job.job_id(), "chip": sel["chip"], "usage_qpu_seconds": job_usage(job),
            "rows_file": str(a.rows), "rows_sha256": content["sha256"], "run_order": content["run_order"],
            "counts": counts_of(result[2], len(run_ids)),
            "cal_start": [counts_of(result[0]), counts_of(result[1])],
            "cal_end": [counts_of(result[3]), counts_of(result[4])],
            "selection": selection_record(sel), "listed": listed, "calibration": calibration_snapshot(sel),
-           "git": git, "budget_seconds": a.budget_seconds, "s_row": a.s_row,
+           "git": git, "frozen_rows": frozen, "attempt_record": str(record), "budget_seconds": a.budget_seconds,
+           "s_row": a.s_row,
            "options": {"shots": SHOTS, "dynamical_decoupling": False, "twirling_gates": False,
                        "twirling_measure": False, "optimization_level": OPT_LEVEL},
            "finished": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
     raw_path = write_json(Path(a.out_dir) / "raw" / f"{job.job_id()}.json", raw)
+    close_attempt(record, job, status="done", raw=str(raw_path))
     log(f"raw counts -> {raw_path}")
     a.raw = raw_path
     return cmd_analyse(a)
@@ -1056,8 +1174,8 @@ def analyse_raw(raw: dict, content: dict, *, res: dict, net, weights_path, data,
             "rows_file": raw.get("rows_file"), "rows_sha256": content["sha256"], "inputs": origin,
             "thresholds_1024_shots": thresholds, "thresholds_from": f"{RUN_ID} test_shots (fold 0 validation benign)",
             "hardware": {k: raw.get(k) for k in ("job_id", "chip", "usage_qpu_seconds", "selection", "calibration",
-                                                  "options", "listed", "git", "budget_seconds", "s_row",
-                                                  "finished")},
+                                                  "options", "listed", "git", "frozen_rows", "attempt_record",
+                                                  "budget_seconds", "s_row", "finished")},
             "arms": {"S-exact": "TorchVQC exact <Z>", "S-1024": f"TorchVQC, {SHOTS} shots, generators {SHOT_SEEDS[0]}-"
                      f"{SHOT_SEEDS[-1]}", "H-raw": "chip counts, nothing corrected (primary)",
                      "H-ro": "H-raw with readout error removed (mean of start and end calibration)"},

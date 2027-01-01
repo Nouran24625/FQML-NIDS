@@ -365,13 +365,18 @@ def test_input_values_follow_the_circuit_parameter_order(selection):
 
 # ---- the whole pipeline on a small made-up dataset, with a stand-in for IBM ------------------------------------------
 class _StubJob:
-    def __init__(self, result):
-        self._result = result
+    def __init__(self, result, job_id="stubjob0", fail=False):
+        self._result, self._id, self._fail = result, job_id, fail
 
     def job_id(self):
-        return "stubjob0"
+        return self._id
+
+    def status(self):
+        return "ERROR" if self._fail else "DONE"
 
     def result(self):
+        if self._fail:
+            raise RuntimeError("the job failed on the stand-in chip")
         return self._result
 
     def metrics(self):
@@ -381,8 +386,8 @@ class _StubJob:
 class _StubSampler:
     """Runs the LOGICAL circuits on StatevectorSampler: a perfect chip, for the pipeline only."""
 
-    def __init__(self, theta):
-        self.theta, self.sent = theta, []
+    def __init__(self, theta, job_id="stubjob0", mode="ok"):
+        self.theta, self.sent, self.job_id, self.mode = theta, [], job_id, mode
 
     def run(self, pubs, shots):
         from qiskit import ClassicalRegister, QuantumCircuit
@@ -400,9 +405,10 @@ class _StubSampler:
                 cal.measure(range(8), creg)
                 new.append((cal,))
             else:
-                new.append((qc, pub[1]))
+                new.append((qc, pub[1][:-1] if self.mode == "short" else pub[1]))   # "short": one row lost
         self.sent.append(pubs)
-        return _StubJob(StatevectorSampler(seed=5).run(new, shots=shots).result())
+        return _StubJob(StatevectorSampler(seed=5).run(new, shots=shots).result(), self.job_id,
+                        fail=self.mode == "raise")
 
 
 class _StubService:
@@ -507,16 +513,36 @@ def test_bad_s_row_stops_before_the_sampler(pipeline, monkeypatch, s_row):
                 service_factory=lambda: _StubService(backends), sampler_factory=_no_ibm)
 
 
-def test_full_run_with_a_stub_chip(pipeline, monkeypatch):
+def _git(repo, *args):
+    import subprocess
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=repo, check=True,
+                   capture_output=True)
+
+
+@pytest.fixture
+def frozen(pipeline, tmp_path, monkeypatch):
+    """A clean Git checkout holding the row list at configs/e6/rows_A_f0.json, committed; e6.ROOT points at it."""
+    repo = tmp_path / "repo"
+    (repo / "configs/e6").mkdir(parents=True)
+    rows = repo / "configs/e6/rows_A_f0.json"
+    rows.write_bytes(pipeline["rows"].read_bytes())
+    _git(repo, "init", "-q")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "rows")
+    monkeypatch.setattr(e6, "ROOT", repo)
+    _patch_data(monkeypatch, pipeline)
+    out = tmp_path / "out"
+    return {"repo": repo, "rows": rows, "out": out,
+            "args": ["run", "--backends", "ibm", "--submit", "--budget-seconds", "600", "--s-row", "0.36",
+                     "--rows", str(rows), *pipeline["args"], "--out-dir", str(out)]}
+
+
+def test_full_run_with_a_stub_chip(pipeline, frozen):
     """--submit with a stand-in service and sampler: the one job holds 2 + 1 + 2 PUBs in that order, the raw file
     and the result are written, and a perfect chip shows no excess disagreement."""
-    _patch_data(monkeypatch, pipeline)
     backends, _ = e6.fake_backends()
-    monkeypatch.setattr(e6, "git_state", lambda: {"commit": "x", "dirty": False})
     sampler = _StubSampler(e6.model_weights(pipeline["model"].net)["theta"])
-    out = e6.main(["run", "--backends", "ibm", "--submit", "--budget-seconds", "600", "--s-row", "0.36",
-                   "--rows", str(pipeline["rows"]), *pipeline["args"]],
-                  service_factory=lambda: _StubService(backends), sampler_factory=lambda b: sampler)
+    out = e6.main(frozen["args"], service_factory=lambda: _StubService(backends), sampler_factory=lambda b: sampler)
     pubs = sampler.sent[0]
     assert len(sampler.sent) == 1 and [p[0].name for p in pubs[:2]] == ["cal_all0", "cal_all1"]
     assert [p[0].name for p in pubs[3:]] == ["cal_all0", "cal_all1"] and pubs[2][1].shape == (24, 8)
@@ -528,9 +554,15 @@ def test_full_run_with_a_stub_chip(pipeline, monkeypatch):
     # perfect chip: H-raw is 1,024-shot noise, so D is small; perfect readout leaves H-ro = H-raw
     assert abs(out["primary"]["D"]) < 0.2
     assert out["reported"]["readout"]["a"] == [1.0] * 8 and out["reported"]["readout"]["b"] == [0.0] * 8
-    raw = pipeline["world"]["tmp"] / "e6" / "raw" / "stubjob0.json"
+    raw = frozen["out"] / "raw" / "stubjob0.json"
     again = e6.main(["analyse", "--raw", str(raw), *pipeline["args"]])
     assert again["primary"] == out["primary"]
+    rec = json.loads((frozen["out"] / "attempts" / "stubjob0.json").read_text())
+    assert rec["status"] == "done" and rec["used_for_analysis"] and rec["usage_qpu_seconds"] == 7.5
+    assert rec["rows_sha256"] == pipeline["content"]["sha256"] and len(rec["commit"]) == 40
+    assert rec["budget_seconds"] == "600" and rec["s_row"] == "0.36" and rec["attempt"] == 1
+    assert out["hardware"]["frozen_rows"]["rows_commit"] == rec["commit"]
+    assert "at least 0.05" in e6.CONCLUSIONS["large"].format(chip="c", delta=0.05)
 
 
 def test_budget_that_cannot_fit_one_row_per_family_holds():
@@ -645,3 +677,105 @@ def test_exact_20_row_boundary_in_decimal():
         e6.check_can_submit(n_rows=160, budget_seconds="139.84", s_row=0.67, git=clean)
     with pytest.raises(e6.Hold, match="at least one row"):
         e6.check_can_submit(n_rows=0, budget_seconds=600, s_row=0.36, git=clean)
+
+
+# ---- Kareem's second review of #135 (1 Jan 2027): attempt records, frozen row list, small fixes ----------------------
+@pytest.mark.parametrize("mode", ["raise", "short"])
+def test_failed_job_keeps_its_attempt_record(pipeline, frozen, mode):
+    """A job that errors in result(), or returns 23 of 24 rows: the attempt record is written when the job is
+    accepted and closed as failed with its QPU seconds; no raw counts are saved, so nothing reaches the analysis."""
+    backends, _ = e6.fake_backends()
+    sampler = _StubSampler(e6.model_weights(pipeline["model"].net)["theta"], job_id=f"job-{mode}", mode=mode)
+    with pytest.raises(e6.Hold, match="sent once more"):
+        e6.main(frozen["args"], service_factory=lambda: _StubService(backends), sampler_factory=lambda b: sampler)
+    rec = json.loads((frozen["out"] / "attempts" / f"job-{mode}.json").read_text())
+    assert rec["status"] == "failed" and rec["used_for_analysis"] is False and rec["usage_qpu_seconds"] == 7.5
+    assert rec["chip"] in e6.CANDIDATES and len(rec["commit"]) == 40 and rec["rows"] == 24
+    assert rec["rows_sha256"] == pipeline["content"]["sha256"] and rec["error"]
+    assert not (frozen["out"] / "raw").exists()
+
+
+def test_retry_keeps_the_first_record(pipeline, frozen):
+    backends, _ = e6.fake_backends()
+    theta = e6.model_weights(pipeline["model"].net)["theta"]
+    first = _StubSampler(theta, job_id="job-1", mode="raise")
+    with pytest.raises(e6.Hold):
+        e6.main(frozen["args"], service_factory=lambda: _StubService(backends), sampler_factory=lambda b: first)
+    before = (frozen["out"] / "attempts" / "job-1.json").read_bytes()
+    second = _StubSampler(theta, job_id="job-2")
+    e6.main(frozen["args"], service_factory=lambda: _StubService(backends), sampler_factory=lambda b: second)
+    assert (frozen["out"] / "attempts" / "job-1.json").read_bytes() == before
+    rec2 = json.loads((frozen["out"] / "attempts" / "job-2.json").read_text())
+    assert rec2["attempt"] == 2 and rec2["earlier_attempts"] == ["job-1.json"] and rec2["status"] == "done"
+    # a second record for the same job ID is refused, the first stays
+    with pytest.raises(e6.Hold, match="already exists"):
+        e6.open_attempt(frozen["out"], kind="e6", job_id="job-1", chip="ibm_fez", git={"commit": "a"},
+                        rows_sha256="x", budget_seconds=600, s_row=0.36, n_rows=24)
+    assert (frozen["out"] / "attempts" / "job-1.json").read_bytes() == before
+
+
+def test_git_failure_is_never_a_clean_checkout(tmp_path, monkeypatch):
+    monkeypatch.setattr(e6, "ROOT", tmp_path)                       # not a repository: git exits 128
+    with pytest.raises(e6.Hold, match="cannot be established"):
+        e6.git_state()
+    with pytest.raises(e6.Hold, match="cannot be established"):
+        e6.check_can_submit(n_rows=10, budget_seconds=600, s_row=0.36)
+    import subprocess
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=128, stdout=""))
+    with pytest.raises(e6.Hold):
+        e6.git_state()
+
+
+def test_git_state_sees_a_dirty_checkout(frozen):
+    st = e6.git_state()
+    assert not st["dirty"] and len(st["commit"]) == 40
+    (frozen["repo"] / "new.txt").write_text("x")
+    assert e6.git_state()["dirty"]
+
+
+def test_the_frozen_list_must_be_the_committed_one(pipeline, frozen, tmp_path):
+    content = e6.read_rows_file(frozen["rows"])
+    commit = e6.git_state()["commit"]
+    assert e6.verify_frozen_rows(frozen["rows"], content, commit)["rows_sha256"] == content["sha256"]
+    # a self-consistent list outside the checkout never reaches the sampler
+    backends, _ = e6.fake_backends()
+    args = list(frozen["args"])
+    args[args.index("--rows") + 1] = str(pipeline["rows"])
+    with pytest.raises(e6.Hold, match="of this checkout only"):
+        e6.main(args, service_factory=lambda: _StubService(backends), sampler_factory=_no_ibm)
+    # edited on disk after the commit (still self-consistent): held before the sampler
+    edited = dict(content, rows=content["rows"][::-1])
+    edited["sha256"] = e6.rows_digest(edited)
+    frozen["rows"].write_text(json.dumps(edited))
+    _git(frozen["repo"], "update-index", "--assume-unchanged", "configs/e6/rows_A_f0.json")   # status looks clean
+    with pytest.raises(e6.Hold, match="differs from the copy"):
+        e6.main(frozen["args"], service_factory=lambda: _StubService(backends), sampler_factory=_no_ibm)
+
+
+def test_an_untracked_list_is_refused(pipeline, tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    (repo / "configs/e6").mkdir(parents=True)
+    _git(repo, "init", "-q")
+    (repo / "README").write_text("x")
+    _git(repo, "add", "README")
+    _git(repo, "commit", "-q", "-m", "x")
+    rows = repo / "configs/e6/rows_A_f0.json"
+    rows.write_bytes(pipeline["rows"].read_bytes())
+    monkeypatch.setattr(e6, "ROOT", repo)
+    with pytest.raises(e6.Hold, match="failed|not tracked"):
+        e6.verify_frozen_rows(rows, e6.read_rows_file(rows), e6.git_state()["commit"])
+
+
+def test_token_from_the_environment_only(monkeypatch):
+    monkeypatch.delenv(e6.TOKEN_ENV, raising=False)
+    with pytest.raises(e6.Hold, match="environment variable only"):
+        e6.ibm_service()
+
+
+def test_small_fixes():
+    assert "e6_hardware timing --backends ibm --budget-seconds 600 --submit" in e6.__doc__
+    fams = ["Benign", "DDoS", "DoS", "Recon", "Web", "BruteForce", "Spoofing", "Mirai"]
+    assert "20 rows in every family" in e6.subset_note(np.repeat(np.arange(8), 20), fams)
+    short = e6.subset_note(np.r_[np.repeat(np.arange(8), 20)[:-1]], fams)
+    assert "Mirai 19" in short and "short family" in short
+    assert e6.conclusion(0.05, 0.08) == "large"
