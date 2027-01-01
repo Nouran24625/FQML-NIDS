@@ -46,13 +46,18 @@ the same size; which MLP size does it equal; how far is it from XGBoost; does en
 - **Post-quantum channel benchmark (E7, D15):** cost of the hybrid ML-KEM-768 + X25519 channel with ML-DSA-65
   signing on real federated messages.
 - **More data:** protocol C completed; E0 on CICIDS2017 (D10).
+- **Evasion (extra, Ganna):** how much detection the saved Phase 1 models lose when an attacker changes the features of
+  its own attack records. No training, no defence, and no claim about real packets. Its rules are fixed in
+  `docs/PREREG_EVASION.md` (#133), merged with all four approvals before any run. Runs start only after the Gate 1
+  sign-off is recorded. Gate 2 does not need it.
 
 ## Phase 2 work run before the Gate 1 sign-off (approved by all four)
 
-Gate 1 is not signed off yet; the sign-off is planned for Wed 30 Dec 2026. The four of us agree that the work
-below may run before it, so it can start before the exams (3 to 13 Jan 2027). Each item stays **internal** until
-the sign-off is recorded in `docs/DECISIONS.md` and `CONTEXT.md`: no number from it goes into a report, chapter,
-slide or the GP-I report before then. Nothing here changes Phase 1, `docs/PREREG_E0.md` or the E0 report.
+Gate 1 is not signed off yet: the sign-off was planned for Thu 31 Dec 2026 and is not recorded (1 Jan 2027). The four
+of us agree that the work below may run before it, so it can start before the exams (3 to 13 Jan 2027). Each item
+stays **internal** until the sign-off is recorded in `docs/DECISIONS.md` and `CONTEXT.md`: no number from it goes into
+a report, chapter, slide or the GP-I report before then. Nothing here changes Phase 1, `docs/PREREG_E0.md` or the E0
+report.
 
 | Work | Pull request | State on 28 Dec 2026 | Why it may run early |
 |---|---|---|---|

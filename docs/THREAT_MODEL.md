@@ -21,7 +21,9 @@ it has seen); **(b)** the detector's ability to flag each attack family, not onl
 
 **Out of scope** (stated so no result is read as covering them): a server that deviates from the protocol; Sybil
 attacks beyond 20% of clients; backdoor triggers; model-replacement or scaling attacks on the weights (Phase 3,
-hook in `docs/ATTACKS.md` §4); gradient inversion; attack traffic crafted to evade the trained detector.
+hook in `docs/ATTACKS.md` §4); gradient inversion; attack traffic crafted to evade the
+trained detector, which is studied apart from the federation, on the fixed Phase 1 models (an extra task,
+`docs/SCOPE.md`; rules in #133).
 
 ## 3. Defences and what each answers
 
