@@ -90,10 +90,14 @@ def make_canaries(m: int, n_features: int, n_classes: int, seed: int = 0, *, row
 
 @torch.no_grad()
 def canary_scores(model, X, y) -> np.ndarray:
-    """Minus the cross-entropy of the model on each canary's own label: higher = fits it better = more likely in."""
+    """Minus the cross-entropy of the model on each canary's own label: higher = fits it better = more likely in.
+    A finite-shot VQC is scored on exact outputs (E5; PREREG_MIA amendment of 1 Jan 2027); other models as before."""
+    from fqml.privacy.mia import exact_outputs
+
     model.eval()
     dev = next(model.parameters()).device
-    logits = model(torch.as_tensor(X, device=dev))
+    with exact_outputs(model):
+        logits = model(torch.as_tensor(X, device=dev))
     loss = F.cross_entropy(logits, torch.as_tensor(y, device=dev), reduction="none")
     model.train()
     return (-loss).cpu().numpy()
@@ -108,13 +112,23 @@ def guess_and_count(scores: np.ndarray, included: np.ndarray, k: int) -> tuple[i
 
 
 def run_audit(build_model, X, y, n_classes: int, *, m: int = 1000, k: int | None = None, target_epsilon: float,
-              delta: float = 1e-6, beta: float = 0.05, seed: int = 0, **dp_kwargs) -> dict:
+              delta: float = 1e-6, beta: float = 0.05, seed: int = 0, canaries=None, return_model: bool = False,
+              **dp_kwargs):
     """Train once with the included canaries added to (X, y), with fqml.privacy.dpsgd.dp_fit; audit the result.
 
-    build_model: callable(seed) -> a fresh model (the same architecture the pilot uses)."""
+    build_model: callable(seed) -> a fresh model (the same architecture the pilot uses).
+    canaries:    None = make_canaries(m, d, n_classes, seed), the primary canaries (unchanged); or a ready
+                 (X, y, included) triple, e.g. PREREG_MIA's secondary canaries (make_canaries with rows=).
+    return_model: also return the trained model and dp_fit's result, (audit dict, model, DPResult), so the same run
+                 serves the membership-inference loss attack (PREREG_MIA Stage 1)."""
     from fqml.privacy.dpsgd import dp_fit
 
-    Xc, yc, inc = make_canaries(m, X.shape[1], n_classes, seed)
+    if canaries is None:
+        Xc, yc, inc = make_canaries(m, X.shape[1], n_classes, seed)
+    else:
+        Xc, yc, inc = (np.asarray(canaries[0], np.float32), np.asarray(canaries[1], np.int64),
+                       np.asarray(canaries[2], bool))
+        m = len(Xc)
     Xt = np.concatenate([np.asarray(X, np.float32), Xc[inc]])
     yt = np.concatenate([np.asarray(y, np.int64), yc[inc]])
     model = build_model(seed)
@@ -123,7 +137,8 @@ def run_audit(build_model, X, y, n_classes: int, *, m: int = 1000, k: int | None
     correct, guesses = guess_and_count(canary_scores(model, Xc, yc), inc, k)
     eps_low = epsilon_lower_bound(correct, guesses, beta=beta, delta=0.0 if math.isinf(target_epsilon) else delta,
                                   m=m)
-    return {"target_epsilon": target_epsilon, "accountant_epsilon": res.epsilon, "noise_multiplier": res.noise_multiplier,
-            "empirical_epsilon_lower_bound": eps_low, "correct": correct, "guesses": guesses,
-            "canaries": m, "canaries_included": int(inc.sum()), "beta": beta, "delta": delta, "steps": res.steps,
-            "passes": bool(math.isinf(target_epsilon) or eps_low <= res.epsilon)}
+    out = {"target_epsilon": target_epsilon, "accountant_epsilon": res.epsilon, "noise_multiplier": res.noise_multiplier,
+           "empirical_epsilon_lower_bound": eps_low, "correct": correct, "guesses": guesses,
+           "canaries": m, "canaries_included": int(inc.sum()), "beta": beta, "delta": delta, "steps": res.steps,
+           "passes": bool(math.isinf(target_epsilon) or eps_low <= res.epsilon)}
+    return (out, model, res) if return_model else out

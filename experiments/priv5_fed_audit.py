@@ -37,12 +37,23 @@ def _with_params(model, params):
 
 def run_fed_audit(model, X, y, parts, n_classes: int, *, canary_client: int = 0, m: int = 1000,
                   k: int | None = None, beta: float = 0.05, seed: int = 0, rounds: int, clients_per_round: int,
-                  local_steps: int = 50, batch_size: int = 64, lr: float = 0.01, class_weights=None, **fed_kwargs):
+                  local_steps: int = 50, batch_size: int = 64, lr: float = 0.01, class_weights=None,
+                  canaries=None, return_models: bool = False, **fed_kwargs):
     """Train FedAvg with m canaries (half of them included) on client `canary_client`, then audit the outsider and
-    the curious server. Returns a plain dict (JSON-ready)."""
+    the curious server. Returns a plain dict (JSON-ready).
+
+    canaries:      None = make_canaries(m, d, n_classes, seed), the primary canaries (unchanged); or a ready
+                   (X, y, included) triple (PREREG_MIA's secondary canaries, make_canaries with rows=).
+    return_models: also return the two models the attackers see, (dict, global model, next-update model), so the
+                   same run serves the membership-inference loss attack (PREREG_MIA Stage 1)."""
     X = np.asarray(X, np.float32)
     y = np.asarray(y, np.int64)
-    Xc, yc, inc = make_canaries(m, X.shape[1], n_classes, seed)
+    if canaries is None:
+        Xc, yc, inc = make_canaries(m, X.shape[1], n_classes, seed)
+    else:
+        Xc, yc, inc = (np.asarray(canaries[0], np.float32), np.asarray(canaries[1], np.int64),
+                       np.asarray(canaries[2], bool))
+        m = len(Xc)
     n0 = len(X)
     Xt = np.concatenate([X, Xc[inc]])
     yt = np.concatenate([y, yc[inc]])
@@ -72,4 +83,4 @@ def run_fed_audit(model, X, y, parts, n_classes: int, *, canary_client: int = 0,
     correct, guesses = guess_and_count(canary_scores(local, Xc, yc), inc, k)
     out["curious_server"] = {"correct": correct, "guesses": guesses,
                              "empirical_epsilon_lower_bound": epsilon_lower_bound(correct, guesses, beta=beta)}
-    return out
+    return (out, glob, local) if return_models else out

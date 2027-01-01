@@ -2,8 +2,8 @@
 
 **Owner:** Kareem (attacks and defences) · **Reviewer:** Nouran · **Status:** proposed, Phase 1 (23 Nov 2026);
 amended before any run: 25 Nov (§5 canaries, §3 model names), 3 Dec (§5), 4 Dec (§3 twin share), 10 Dec
-(§3, §5 twin key), 24 Dec (§2–§7, Nouran's review in #115) and 25 Dec 2026 (§3, §4, §6, §7, Nouran's review of
-#116); see "Amendments"
+(§3, §5 twin key), 24 Dec (§2–§7, Nouran's review in #115), 25 Dec 2026 (§3, §4, §6, §7, Nouran's review of
+#116) and 1 Jan 2027 (§3–§7, the choices the Stage 1 code needs); see "Amendments"
 **Runs:** after Gate 1 (the pilot is not part of Phase 1). Written before any membership-inference run, so the
 settings, metrics and decision rule below cannot be tuned to the result.
 **Depends on:** DP-SGD module and checks (PRIV-2, PRIV-3, Nouran), δ and the privacy unit (D13, Nouran), shot
@@ -169,6 +169,38 @@ organisation took part), which needs client-level DP and is stated as such in D1
   client 0's update and is scored against non-members matched to that client's members; its true-positive rate at 0.1%
   is not reported; the order in which a curve's points are joined, and that a curve crossing the chosen macro-F1 more
   than once means "not matched". Federated arms can still match by step 1 only.
+- **1 Jan 2027 (§3–§7), before any run: what the Stage 1 code needs that the plan left open.** Stage 1 is the canary
+  audit (§5) and the loss attack (§4.1), an optional extra after the Gate 1 sign-off (Phase 2 plan, changes note); LiRA
+  (§4.2), and with it the leak verdict of §7, stays in Phase 3. Code: `fqml/privacy/mia.py`,
+  `experiments/mia_stage1.py`, `experiments/mia_stage1_summary.py`. No membership-inference run exists, and no
+  setting, metric or decision rule above changes. Fixed now:
+  1. **Members per attack type (§3):** an equal share of the 5,000 (E0's per-type cap, D11 part 1), about 147 over
+     the 34 types. A type with too few twin groups for its share gets what it has; the others take the rest in equal
+     shares.
+  2. **How the sets are drawn (§3):** one row per 35-feature twin group; within a type the groups are drawn in
+     proportion to their rows, then shuffled, and only then cut 1 : 2 : 2 into members, non-members and reference rows.
+     Cutting in draw order would give the members the large duplicate groups and move the AUC away from 0.5 with no
+     leak. Twin groups whose rows carry more than one attack type (conflict groups, D8) are left out of every set, so
+     "the same attack type" is defined; their count is reported.
+  3. **Small clients (§3):** members dealt IID; all 10 clients train every round; 20 local epochs of 500 rows at batch
+     64 = 157 local steps. **Realistic reference:** `experiments/fed_final.py`'s setting: 50 IID clients, 20 per round,
+     100 rounds, 50 local steps of 64. Both with E0's fold-0 learning rate (the file PRIV-4 used) and a fresh Adam
+     every round.
+  4. **Central arms (§3):** PRIV-4's training (D13: `dp_fit`, Poisson q = 256 / n, C = 1, δ = 1e-6, σ for 100
+     epochs, patience 10 on E0's early-stopping sample) on the members plus the included canaries.
+  5. **Secondary canaries (§5):** a training run of their own for every arm and seed (same members, same seed), so the
+     primary run keeps the canary client of §5 (about 1,000 rows, half of them canaries). Drawn one row per twin group,
+     from groups with no row in any of the three sets and of one attack type only.
+  6. **Finite shots (§3, §7):** the 1,024-shot arm trains with shots (parameter shift, E5), chooses its epoch on exact
+     validation scores (E5) and is attacked on exact outputs, like every other arm, so it measures what shot noise in
+     training does.
+  7. **Metrics (§6):** the AUC's 95% interval is the percentile interval of 1,000 bootstrap resamples, members and
+     non-members resampled separately; TPR at an FPR α uses the threshold that lets at most ⌊α · n⌋ non-members
+     through; validation accuracy is read on the full validation block of fold 0 (the test block is never read).
+  8. **Which arms §7 compares:** `vqc` vs `mlp_p64` and `vqc` vs `vqc_noent`; central arm by arm (exact, ε = 8, 4, 1;
+     step 1, then the curves), federated per setting and attacker (step 1 only); the 1,024-shot arm of `vqc` and
+     `vqc_noent` against the same model's exact arm (step 1), otherwise against its curve at the shot arm's
+     macro-F1, seed by seed ("supported" only if lower in every seed).
 
 ## References
 - S. Yeom, I. Giacomelli, M. Fredrikson, S. Jha. Privacy risk in machine learning: analyzing the connection to

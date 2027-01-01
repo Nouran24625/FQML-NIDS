@@ -177,10 +177,15 @@ def _class_weight_tensor(y: np.ndarray, n_classes: int, device) -> torch.Tensor:
 
 @torch.no_grad()
 def _macro_f1(model, X, y, n_classes, batch=8192) -> float:
+    """Early-stopping macro-F1. A finite-shot VQC is scored on exact outputs, so its epoch is never chosen on noisy
+    scores (E5, as fqml.train.loop._val_macro_f1); other models are unchanged."""
     from sklearn.metrics import f1_score
 
+    from fqml.privacy.mia import exact_outputs
+
     model.eval()
-    preds = [model(X[i:i + batch]).argmax(1).cpu() for i in range(0, len(X), batch)]
+    with exact_outputs(model):
+        preds = [model(X[i:i + batch]).argmax(1).cpu() for i in range(0, len(X), batch)]
     model.train()
     return float(f1_score(y, torch.cat(preds).numpy(), average="macro", labels=list(range(n_classes)),
                           zero_division=0))
