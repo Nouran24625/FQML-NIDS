@@ -1,0 +1,529 @@
+"""E6 hardware script (experiments/e6_hardware.py, docs/PREREG_E6.md). No test sends anything to IBM: the chips are
+qiskit-ibm-runtime's fake backends (calibration snapshots, no account), and the "job" is Qiskit's StatevectorSampler
+run on the logical circuit."""
+import json
+import math
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from experiments import e6_hardware as e6
+
+
+# ---- §3: rows from the allowance -----------------------------------------------------------------------------
+def test_n_per_family_rule_matches_prereg_section_3():
+    assert e6.n_per_family_rule(600, 0.36) == 100                  # IBM's estimate: the cap
+    assert e6.n_per_family_rule(600, 0.36 * 1.6) == 100            # still 100 at 1.6 times
+    assert e6.n_per_family_rule(600, 0.36 * 2) == 82               # 82 at twice
+    assert e6.n_per_family_rule(10, 0.36) == 1 and e6.n_per_family_rule(3, 0.36) == 0
+    assert e6.is_pilot(19) and not e6.is_pilot(20)
+
+
+def test_s_row_takes_the_fixed_time_off():
+    assert e6.s_row_from(5.6) == pytest.approx(0.36)
+    with pytest.raises(e6.Hold, match="at most the fixed"):
+        e6.s_row_from(1.5)
+    with pytest.raises(e6.Hold):
+        e6.s_row_from(2.0)                                         # exactly 2 s: no per-row time either
+    assert e6.job_seconds(800, 0.36) == pytest.approx(2 + 0.36 * 804)
+
+
+def test_timing_inputs_are_random_vectors_not_rows():
+    X = e6.timing_inputs()
+    assert X.shape == (10, 8) and X.min() >= 0 and X.max() <= math.pi
+    assert np.array_equal(X, np.random.default_rng(6).uniform(0, math.pi, (10, 8)))
+
+
+def test_check_can_submit():
+    clean = {"commit": "abc", "dirty": False}
+    with pytest.raises(e6.Hold, match="clean checkout"):
+        e6.check_can_submit(n_rows=10, budget_seconds=600, s_row=0.36, git={"commit": "abc", "dirty": True})
+    with pytest.raises(e6.Hold, match="budget-seconds"):
+        e6.check_can_submit(n_rows=10, budget_seconds=None, s_row=0.36, git=clean)
+    with pytest.raises(e6.Hold, match="80%"):
+        e6.check_can_submit(n_rows=1000, budget_seconds=600, s_row=0.5, git=clean)
+    ok = e6.check_can_submit(n_rows=800, budget_seconds=600, s_row=0.36, git=clean)
+    assert ok["expected_qpu_seconds"] <= ok["limit_qpu_seconds"] == 480
+
+
+# ---- §1: the draw -----------------------------------------------------------------------------------------------
+def _block(n_per=30, n_fam=3, seed=0):
+    rng = np.random.default_rng(seed)
+    y = np.repeat(np.arange(n_fam), n_per)
+    X = rng.uniform(0, np.pi, (len(y), 8)).astype(np.float32)
+    row_ids = np.arange(len(y)) * 3 + 100
+    return row_ids, X, y
+
+
+def test_distinct_inputs_keep_the_lowest_row_id():
+    row_ids, X, y = _block()
+    X[10] = X[3]                     # row 10 repeats row 3's inputs
+    X[2] = X[20]                     # row 2 repeats row 20's: row 2 has the lower row_id and is kept
+    keep = e6.distinct_inputs(row_ids[::-1].copy(), X[::-1].copy())    # order of the input must not matter
+    kept_ids = set(row_ids[::-1][keep])
+    assert row_ids[3] in kept_ids and row_ids[10] not in kept_ids
+    assert row_ids[2] in kept_ids and row_ids[20] not in kept_ids
+    assert len(keep) == len(row_ids) - 2
+
+
+def test_draw_is_fixed_equal_per_family_and_shuffled():
+    row_ids, X, y = _block()
+    picked, order = e6.draw_rows(row_ids, X, y, 3, 5)
+    again, order2 = e6.draw_rows(row_ids, X, y, 3, 5)
+    assert np.array_equal(picked, again) and np.array_equal(order, order2)
+    assert list(np.bincount(y[picked])) == [5, 5, 5]
+    assert list(y[picked]) == sorted(y[picked])                    # draw order: families in label-map order
+    assert sorted(order) == list(range(15)) and list(order) != list(range(15))
+    assert np.array_equal(order, np.random.default_rng(6).permutation(15))
+    # one generator for the whole draw: family 1 is drawn with the generator family 0 left behind
+    rng = np.random.default_rng(6)
+    pools = [np.flatnonzero(y == f) for f in range(3)]
+    expect = np.concatenate([p[rng.choice(len(p), 5, replace=False)] for p in pools])
+    assert np.array_equal(picked, expect)
+    with pytest.raises(e6.Hold, match="fewer than"):
+        e6.draw_rows(row_ids, X, y, 3, 31)
+
+
+def test_rows_digest_detects_an_edit(tmp_path):
+    content = {"format": e6.ROWS_FORMAT, "rows": [{"row_id": 1}], "run_order": [1], "n_per_family": 1}
+    content["sha256"] = e6.rows_digest(content)
+    p = tmp_path / "rows.json"
+    p.write_text(json.dumps(content))
+    assert e6.read_rows_file(p)["sha256"] == content["sha256"]
+    content["rows"][0]["row_id"] = 2
+    p.write_text(json.dumps(content))
+    with pytest.raises(e6.Hold, match="SHA-256"):
+        e6.read_rows_file(p)
+
+
+# ---- §4 and §5 ---------------------------------------------------------------------------------------------------
+def test_wilson_half_widths_match_the_prereg_table():
+    for n, p, half in [(160, 0.90, 0.047), (800, 0.90, 0.021), (80, 0.80, 0.087), (400, 0.95, 0.022)]:
+        lo, hi = e6.wilson(p * n, n)
+        assert (hi - lo) / 2 == pytest.approx(half, abs=0.0015)
+
+
+@pytest.mark.parametrize("lo,hi,case", [(-0.01, 0.03, "match"), (0.0, 0.049, "match"), (0.01, 0.04, "small"),
+                                        (0.05, 0.09, "large"), (0.06, 0.2, "large"), (-0.01, 0.06, "inconclusive"),
+                                        (0.02, 0.07, "inconclusive")])
+def test_conclusion_table(lo, hi, case):
+    assert e6.conclusion(lo, hi) == case
+    assert e6.conclusion(lo, hi, pilot=True) is None
+
+
+def test_excess_disagreement_is_fixed_and_signed():
+    s = np.full(200, 0.98)
+    h = np.r_[np.ones(180), np.zeros(20)]
+    out = e6.excess_disagreement(s, h, n_boot=2000)
+    assert out["D"] == pytest.approx(0.98 - 0.9)
+    lo, hi = out["ci95"]
+    assert lo < out["D"] < hi and lo > 0
+    assert out == e6.excess_disagreement(s, h, n_boot=2000)
+
+
+def test_readout_correction_inverts_the_readout_model():
+    rng = np.random.default_rng(1)
+    z_true = rng.uniform(-1, 1, (50, 8))
+    a, b = rng.uniform(0.95, 0.99, 8), rng.uniform(0.02, 0.06, 8)
+    z_raw = (a - b) * z_true + a + b - 1
+    assert np.allclose(e6.correct_readout(z_raw, a, b), z_true)
+    with pytest.raises(ValueError):
+        e6.correct_readout(z_raw, b, a)
+
+
+def test_readout_ab_from_calibration_counts():
+    # bit 0 reads wrong 10% of the time when prepared 0, bit 7 reads 0 20% of the time when prepared 1
+    cal0 = {"00000000": 900, "00000001": 100}
+    cal1 = {"11111111": 800, "01111111": 200}
+    ab = e6.readout_ab([cal0, cal1], [cal0, cal1])
+    assert ab["a"][0] == pytest.approx(0.9) and ab["a"][1:].tolist() == [1.0] * 7
+    assert ab["b"][7] == pytest.approx(0.2) and ab["b"][:7].tolist() == [0.0] * 7
+
+
+def test_head_is_the_e0_output_layer():
+    torch = pytest.importorskip("torch")
+    from fqml.quantum.torch_sim import TorchVQC
+    net = TorchVQC(8, 8, 3, seed=4)
+    with torch.no_grad():
+        net.scale.copy_(torch.linspace(1, 3, 8))
+        net.bias.copy_(torch.linspace(-0.5, 0.5, 8))
+    X = np.random.default_rng(0).uniform(0, np.pi, (20, 8)).astype(np.float32)
+    from fqml.train.loop import predict_proba
+    want = predict_proba(net, X)
+    w = e6.model_weights(net)
+    p, pred, score = e6.head(e6.exact_expz(net, X), w["scale"], w["bias"])
+    assert np.allclose(p, want, atol=1e-5) and np.array_equal(pred, want.argmax(1))
+    assert np.allclose(score, 1 - want[:, 0], atol=1e-5)
+
+
+def test_analyse_arms_when_the_chip_equals_the_simulation():
+    pytest.importorskip("torch")
+    from fqml.quantum.torch_sim import TorchVQC
+    net = TorchVQC(8, 8, 3, seed=2)
+    X = np.random.default_rng(3).uniform(0, np.pi, (40, 8)).astype(np.float32)
+    w = e6.model_weights(net)
+    z = e6.exact_expz(net, X)
+    shots = [e6.shot_expz(net, X, s) for s in e6.SHOT_SEEDS[:4]]
+    y = np.arange(40) % 8
+    perfect = [{"00000000": 1024}, {"11111111": 1024}]
+    fams = ["Benign", "DDoS", "DoS", "Recon", "Web", "BruteForce", "Spoofing", "Mirai"]
+    out = e6.analyse_arms(y=y, families=fams, z_exact=z, z_shots=shots, z_raw=z, cal_start=perfect,
+                          cal_end=perfect, scale=w["scale"], bias=w["bias"],
+                          thresholds={"fpr_1pct": 0.5, "fpr_0.1pct": 0.9}, chip="ibm_fez", n_per_family=5,
+                          n_boot=500)
+    assert out["primary"]["D"] <= 0 and out["pilot"] and out["conclusion"]["case"] is None
+    assert out["reported"]["agreement_with_S-exact"]["H-raw"]["agreement"] == 1.0
+    assert out["reported"]["expz_rms_vs_S-exact"]["H-ro"] == pytest.approx(0.0, abs=1e-12)
+    assert out["reported"]["expz_slope_through_0"]["H-raw"] == pytest.approx([1.0] * 8)
+    assert set(out["reported"]["subset_scores"]) == {"S-exact", "S-1024", "H-raw", "H-ro"}
+    n20 = e6.analyse_arms(y=y, families=fams, z_exact=z, z_shots=shots, z_raw=z, cal_start=perfect,
+                          cal_end=perfect, scale=w["scale"], bias=w["bias"],
+                          thresholds={"fpr_1pct": 0.5, "fpr_0.1pct": 0.9}, chip="ibm_fez", n_per_family=20,
+                          n_boot=500)
+    assert n20["conclusion"]["case"] == "match" and "ibm_fez" in n20["conclusion"]["text"]
+
+
+# ---- §2: the strict estimate --------------------------------------------------------------------------------------
+def _toy_target():
+    pytest.importorskip("qiskit")
+    from qiskit.circuit import Measure
+    from qiskit.circuit.library import XGate
+    from qiskit.transpiler import InstructionProperties, Target
+    t = Target(num_qubits=2)
+    t.add_instruction(XGate(), {(0,): InstructionProperties(error=0.01), (1,): InstructionProperties(error=None)})
+    t.add_instruction(Measure(), {(0,): InstructionProperties(error=0.02), (1,): InstructionProperties(error=0.03)})
+    return t
+
+
+def test_strict_estimate_counts_measurements_and_rejects_a_missing_error():
+    t = _toy_target()
+    from qiskit import QuantumCircuit
+
+    from spikes.s4_hw_transpile import success_estimate
+    good = QuantumCircuit(2, 2)
+    good.x(0)
+    good.barrier()
+    good.measure(0, 0)
+    assert e6.strict_success(good, t) == pytest.approx(0.99 * 0.98)
+    missing = QuantumCircuit(2, 2)
+    missing.x(1)                                     # X on qubit 1 has no error value
+    missing.measure(1, 0)
+    assert e6.strict_success(missing, t) is None
+    unknown = QuantumCircuit(2, 2)
+    unknown.h(0)                                     # not in the target at all
+    assert e6.strict_success(unknown, t) is None
+    # the S4 function stays as it was: it skips the missing value (so S4 can be re-run)
+    assert success_estimate(missing, SimpleNamespace(target=t)) == pytest.approx(0.97)
+
+
+def test_best_seed_and_chip_order():
+    e = [{"seed": 0, "two_qubit_gates": 22, "est_success": 0.9}, {"seed": 1, "two_qubit_gates": 21, "est_success": 0.5},
+         {"seed": 2, "two_qubit_gates": 21, "est_success": 0.6}, {"seed": 3, "two_qubit_gates": 21, "est_success": 0.6},
+         {"seed": 4, "two_qubit_gates": 20, "est_success": None}]
+    assert e6.best_on_chip(e)["seed"] == 2                 # rejected dropped; fewest 2q; higher estimate; lower seed
+    assert e6.best_on_chip([{"seed": 0, "two_qubit_gates": 1, "est_success": None}]) is None
+    x = {"est_success": 0.5}
+    assert e6.choose_chip({"ibm_fez": x, "ibm_kingston": x}) == "ibm_kingston"
+    assert e6.choose_chip({"ibm_fez": x, "ibm_kingston": x, "ibm_marrakesh": x}) == "ibm_marrakesh"
+    assert e6.choose_chip({"ibm_fez": {"est_success": 0.51}, "ibm_kingston": x}) == "ibm_fez"
+    assert e6.choose_chip({"ibm_fez": None}) is None
+
+
+class _Status:
+    def __init__(self, operational=True, msg="active"):
+        self.operational, self.status_msg = operational, msg
+
+
+def test_skip_reasons():
+    ok = SimpleNamespace(status=lambda: _Status())
+    assert e6.skip_reason("ibm_fez", ["ibm_fez"], ok) is None
+    assert e6.skip_reason("ibm_marrakesh", ["ibm_fez"], None) == "not listed by the instance"
+    assert e6.skip_reason("ibm_fez", ["ibm_fez"], SimpleNamespace(status=lambda: _Status(False))) == "offline"
+    assert e6.skip_reason("ibm_fez", ["ibm_fez"],
+                          SimpleNamespace(status=lambda: _Status(True, "maintenance"))) == "under maintenance"
+
+
+# ---- counts -> <Z>: Qiskit's bit order --------------------------------------------------------------------------------
+def test_counts_bit_order():
+    pytest.importorskip("qiskit")
+    from qiskit import ClassicalRegister, QuantumCircuit
+    from qiskit.primitives import StatevectorSampler
+    qc = QuantumCircuit(8)
+    creg = ClassicalRegister(8, e6.REGISTER)
+    qc.add_register(creg)
+    qc.x(2)
+    qc.x(7)
+    qc.measure(range(8), creg)
+    counts = StatevectorSampler(seed=0).run([qc], shots=64).result()[0].data.meas.get_counts()
+    z = e6.expz_from_counts(counts)
+    assert z.tolist() == [1, 1, -1, 1, 1, 1, 1, -1]
+
+
+@pytest.mark.parametrize("seed", [0, 1])
+def test_counts_to_expz_gives_torchvqc_values(seed):
+    """PREREG_E6 §2: the counts-to-<Z> step gives the TorchVQC values on Qiskit's StatevectorSampler."""
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("qiskit")
+    from qiskit.primitives import StatevectorSampler
+    from qiskit.quantum_info import Statevector
+
+    from fqml.quantum.qiskit_circuit import bind, build_vqc
+    from fqml.quantum.torch_sim import TorchVQC
+    net = TorchVQC(8, 8, 3, seed=seed).double()
+    X = np.random.default_rng(seed).uniform(0, np.pi, (3, 8))
+    want = net.expz(torch.as_tensor(X)).detach().numpy()
+    theta = net.theta.detach().numpy()
+    qc, x = e6.model_circuit(theta)
+    values = e6.input_values(qc, x, X)
+    res = StatevectorSampler(seed=seed).run([(qc, values)], shots=200_000).result()[0]
+    for i in range(len(X)):
+        z = e6.expz_from_counts(res.data.meas.get_counts(i))
+        assert np.allclose(z, want[i], atol=0.012)            # ~5 sd at 200,000 shots
+    # exact: the statevector's probabilities as counts, same little-endian keys
+    base, xp, tp = build_vqc(8, 3, "chain", 2)
+    probs = Statevector.from_instruction(bind(base, xp, tp, X[0], theta)).probabilities_dict()
+    assert np.allclose(e6.expz_from_counts({k: v * 1e12 for k, v in probs.items()}), want[0], atol=1e-8)
+
+
+# ---- §2 on IBM's fake backends (no account, no job) -------------------------------------------------------------------
+@pytest.fixture(scope="module")
+def selection():
+    pytest.importorskip("qiskit_ibm_runtime")
+    torch = pytest.importorskip("torch")  # noqa: F841
+    from fqml.quantum.torch_sim import TorchVQC
+    theta = TorchVQC(8, 8, 3, seed=0).theta.detach().numpy()
+    qc, x = e6.model_circuit(theta)
+    backends, listed = e6.fake_backends()
+    if set(backends) != set(e6.CANDIDATES):
+        pytest.skip("qiskit-ibm-runtime lacks one of FakeFez, FakeKingston, FakeMarrakesh")
+    return {"qc": qc, "x": x, "theta": theta, "backends": backends, "listed": listed,
+            "sel": e6.select_circuit(qc, backends, listed)}
+
+
+def test_select_on_fake_backends(selection):
+    sel = selection["sel"]
+    assert sel["chip"] in e6.CANDIDATES
+    assert sel["two_qubit_gates"] == 21                             # S4: chain, no SWAPs
+    assert len(set(sel["physical_qubits"])) == 8
+    assert e6.strict_success(sel["circuit"], sel["backend"].target) == pytest.approx(sel["est_success"])
+    for name in e6.CANDIDATES:
+        seeds = sel["candidates"][name]["seeds"]
+        assert [s["seed"] for s in seeds] == list(range(10))
+    kept = {n: next(s for s in sel["candidates"][n]["seeds"] if s["seed"] == sel["candidates"][n]["kept_seed"])
+            for n in e6.CANDIDATES}
+    assert sel["est_success"] == max(k["est_success"] for k in kept.values())
+    json.dumps(e6.selection_record(sel))                            # the record is plain JSON
+
+
+def test_unlisted_chip_is_skipped_and_none_left_holds(selection):
+    b, qc = selection["backends"], selection["qc"]
+    sel = e6.select_circuit(qc, {n: b[n] for n in ("ibm_kingston", "ibm_fez")}, ["ibm_kingston", "ibm_fez"],
+                            seeds=(0, 1))
+    assert sel["candidates"]["ibm_marrakesh"]["skipped"] == "not listed by the instance"
+    assert sel["chip"] in ("ibm_kingston", "ibm_fez")
+    with pytest.raises(e6.Hold, match="no candidate chip"):
+        e6.select_circuit(qc, {}, [], seeds=(0,))
+
+
+def test_too_many_two_qubit_gates_holds(selection, monkeypatch):
+    b, qc = selection["backends"], selection["qc"]
+    monkeypatch.setattr(e6, "MAX_TWO_QUBIT", 20)
+    with pytest.raises(e6.Hold, match="two-qubit gates"):
+        e6.select_circuit(qc, {"ibm_fez": b["ibm_fez"]}, ["ibm_fez"], seeds=(0,))
+
+
+def test_calibration_circuits_use_the_model_qubits(selection):
+    sel = selection["sel"]
+    cals = e6.calibration_circuits(sel["circuit"], sel["backend"].target)
+    e6.check_calibration(sel["circuit"], cals)
+    assert e6.measured_qubits(cals[0]) == e6.measured_qubits(sel["circuit"])
+    assert [i.operation.name for i in cals[1].data].count("x") == 8
+    from qiskit import ClassicalRegister, QuantumCircuit
+    wrong = QuantumCircuit(sel["circuit"].num_qubits, name="cal_all0")
+    creg = ClassicalRegister(8, e6.REGISTER)
+    wrong.add_register(creg)
+    qs = sel["physical_qubits"]
+    for b, q in enumerate([qs[1], qs[0], *qs[2:]]):                # two bits swapped
+        wrong.measure(q, creg[b])
+    with pytest.raises(e6.Hold):
+        e6.check_calibration(sel["circuit"], [wrong, cals[1]])
+    with pytest.raises(e6.Hold):
+        e6.check_calibration(sel["circuit"], [cals[1], cals[0]])     # all |1> where all |0> belongs
+
+
+def test_input_values_follow_the_circuit_parameter_order(selection):
+    sel, x = selection["sel"], selection["x"]
+    X = np.arange(16, dtype=float).reshape(2, 8)
+    v = e6.input_values(sel["circuit"], x, X)
+    for j, p in enumerate(sel["circuit"].parameters):
+        assert np.array_equal(v[:, j], X[:, x.index(p)])
+
+
+# ---- the whole pipeline on a small made-up dataset, with a stand-in for IBM ------------------------------------------
+class _StubJob:
+    def __init__(self, result):
+        self._result = result
+
+    def job_id(self):
+        return "stubjob0"
+
+    def result(self):
+        return self._result
+
+    def metrics(self):
+        return {"usage": {"quantum_seconds": 7.5}}
+
+
+class _StubSampler:
+    """Runs the LOGICAL circuits on StatevectorSampler: a perfect chip, for the pipeline only."""
+
+    def __init__(self, theta):
+        self.theta, self.sent = theta, []
+
+    def run(self, pubs, shots):
+        from qiskit import ClassicalRegister, QuantumCircuit
+        from qiskit.primitives import StatevectorSampler
+        qc, _ = e6.model_circuit(self.theta)
+        new = []
+        for pub in pubs:
+            c = pub[0]
+            if c.name.startswith("cal_all"):
+                cal = QuantumCircuit(8)
+                creg = ClassicalRegister(8, e6.REGISTER)
+                cal.add_register(creg)
+                if c.name == "cal_all1":
+                    cal.x(range(8))
+                cal.measure(range(8), creg)
+                new.append((cal,))
+            else:
+                new.append((qc, pub[1]))
+        self.sent.append(pubs)
+        return _StubJob(StatevectorSampler(seed=5).run(new, shots=shots).result())
+
+
+class _StubService:
+    def __init__(self, backends):
+        self.b = backends
+
+    def backends(self):
+        return [SimpleNamespace(name=n) for n in self.b]
+
+    def backend(self, name):
+        return self.b[name]
+
+
+@pytest.fixture(scope="module")
+def pipeline(tmp_path_factory):
+    pytest.importorskip("torch")
+    pytest.importorskip("qiskit_ibm_runtime")
+    from test_e0_runner import FEATS, _build_world, kw
+
+    from fqml.exp import e0
+    world = _build_world(tmp_path_factory.mktemp("e6"), FEATS)
+    r = e0.run(e0.Setting("vqc"), 0, 0, **kw(world, "e0", test_shots=1024))
+    assert r["run_id"] == e6.RUN_ID
+    e0_path = world["tmp"] / "e0" / "runs" / f"{e6.RUN_ID}.json"
+    data, manifest, inputs, origin = e6.load_data(data=world["data"], folds_dir=world["folds"],
+                                                  cache_dir=world["cache"], inputs_mode="stand-in")
+    res, model, weights = e6.load_e0(e0_path, world["tmp"])
+    content = e6.make_rows_file(3, data=data, manifest=manifest, inputs=inputs, origin=origin, e0_result=res,
+                                cache_dir=world["cache"])
+    rows_path = world["tmp"] / "rows.json"
+    e6.write_json(rows_path, content)
+    args = ["--e0-result", str(e0_path), "--weights-root", str(world["tmp"]), "--cache-dir", str(world["cache"]),
+            "--inputs", "stand-in", "--out-dir", str(world["tmp"] / "e6")]
+    return {"world": world, "data": data, "content": content, "rows": rows_path, "args": args, "model": model,
+            "res": res, "e0_path": e0_path}
+
+
+def _patch_data(monkeypatch, pipeline):
+    """The command line loads CICIoT2023 by name; point it at the made-up dataset instead."""
+    real = e6.load_data
+    w = pipeline["world"]
+    monkeypatch.setattr(e6, "load_data", lambda **k: real(data=w["data"], folds_dir=w["folds"],
+                                                         cache_dir=w["cache"], inputs_mode="stand-in"))
+
+
+def test_row_list(pipeline):
+    c, data = pipeline["content"], pipeline["data"]
+    assert c["n_per_family"] == 3 and len(c["rows"]) == 24
+    assert [r["family"] for r in c["rows"]] == [f for f in data.families for _ in range(3)]
+    assert sorted(c["run_order"]) == sorted(r["row_id"] for r in c["rows"])
+    assert e6.read_rows_file(pipeline["rows"])["sha256"] == c["sha256"]
+    assert all(isinstance(r["twin"], bool) and r["native_label"] in data.label_ranges for r in c["rows"])
+    assert len({r["row_id"] for r in c["rows"]}) == 24
+
+
+def test_draw_rows_command_never_overwrites(pipeline, monkeypatch):
+    _patch_data(monkeypatch, pipeline)
+    with pytest.raises(SystemExit, match="never redrawn"):
+        e6.main(["draw-rows", "--n-per-family", "3", "--out", str(pipeline["rows"]), *pipeline["args"]])
+    out = pipeline["world"]["tmp"] / "rows2.json"
+    again = e6.main(["draw-rows", "--n-per-family", "3", "--out", str(out), *pipeline["args"]])
+    assert again["sha256"] == pipeline["content"]["sha256"]           # the same draw every time
+
+
+def _no_ibm(*a, **k):
+    raise AssertionError("IBM was contacted")
+
+
+def test_dry_runs_send_nothing(pipeline, monkeypatch):
+    _patch_data(monkeypatch, pipeline)
+    a = pipeline["args"]
+    out = e6.main(["timing", "--backends", "fake", "--e0-result", str(pipeline["e0_path"]),
+                   "--weights-root", str(pipeline["world"]["tmp"])], service_factory=_no_ibm, sampler_factory=_no_ibm)
+    assert out["submitted"] is False and out["rows"] == 10
+    out = e6.main(["run", "--backends", "fake", "--rows", str(pipeline["rows"]), *a], service_factory=_no_ibm,
+                  sampler_factory=_no_ibm)
+    assert out["submitted"] is False and out["rows"] == 24
+    with pytest.raises(e6.Hold, match="needs --backends ibm"):
+        e6.main(["run", "--backends", "fake", "--submit", "--rows", str(pipeline["rows"]), *a],
+                service_factory=_no_ibm, sampler_factory=_no_ibm)
+
+
+def test_submit_refuses_a_dirty_checkout(pipeline, monkeypatch):
+    _patch_data(monkeypatch, pipeline)
+    backends, _ = e6.fake_backends()
+    monkeypatch.setattr(e6, "git_state", lambda: {"commit": "x", "dirty": True})
+    with pytest.raises(e6.Hold, match="clean checkout"):
+        e6.main(["run", "--backends", "ibm", "--submit", "--budget-seconds", "600", "--s-row", "0.36",
+                 "--rows", str(pipeline["rows"]), *pipeline["args"]],
+                service_factory=lambda: _StubService(backends), sampler_factory=_no_ibm)
+
+
+def test_full_run_with_a_stub_chip(pipeline, monkeypatch):
+    """--submit with a stand-in service and sampler: the one job holds 2 + 1 + 2 PUBs in that order, the raw file
+    and the result are written, and a perfect chip shows no excess disagreement."""
+    _patch_data(monkeypatch, pipeline)
+    backends, _ = e6.fake_backends()
+    monkeypatch.setattr(e6, "git_state", lambda: {"commit": "x", "dirty": False})
+    sampler = _StubSampler(e6.model_weights(pipeline["model"].net)["theta"])
+    out = e6.main(["run", "--backends", "ibm", "--submit", "--budget-seconds", "600", "--s-row", "0.36",
+                   "--rows", str(pipeline["rows"]), *pipeline["args"]],
+                  service_factory=lambda: _StubService(backends), sampler_factory=lambda b: sampler)
+    pubs = sampler.sent[0]
+    assert len(sampler.sent) == 1 and [p[0].name for p in pubs[:2]] == ["cal_all0", "cal_all1"]
+    assert [p[0].name for p in pubs[3:]] == ["cal_all0", "cal_all1"] and pubs[2][1].shape == (24, 8)
+    assert out["format"] == e6.RESULT_FORMAT and out["rows"] == 24 and out["pilot"]
+    assert out["conclusion"]["case"] is None
+    assert out["checks"]["s_exact_vs_e0_path_prediction_differences"] == 0
+    assert len(out["weights"]["theta"]) == 48 and len(out["weights"]["scale"]) == 8
+    assert out["hardware"]["usage_qpu_seconds"] == 7.5 and out["hardware"]["job_id"] == "stubjob0"
+    # perfect chip: H-raw is 1,024-shot noise, so D is small; perfect readout leaves H-ro = H-raw
+    assert abs(out["primary"]["D"]) < 0.2
+    assert out["reported"]["readout"]["a"] == [1.0] * 8 and out["reported"]["readout"]["b"] == [0.0] * 8
+    raw = pipeline["world"]["tmp"] / "e6" / "raw" / "stubjob0.json"
+    again = e6.main(["analyse", "--raw", str(raw), *pipeline["args"]])
+    assert again["primary"] == out["primary"]
+
+
+def test_budget_that_cannot_fit_one_row_per_family_holds():
+    with pytest.raises(e6.Hold, match="one row per family"):
+        e6.main(["n-per-family", "--budget-seconds", "3", "--s-row", "0.36"])
+    assert e6.main(["n-per-family", "--budget-seconds", "10", "--s-row", "0.36"]) == 1     # a pilot, not held
+    with pytest.raises(e6.Hold, match="at most the fixed"):
+        e6.main(["n-per-family", "--budget-seconds", "600", "--usage-seconds", "1.9"])
+    row_ids, X, y = _block()
+    with pytest.raises(e6.Hold, match="at least 1"):
+        e6.draw_rows(row_ids, X, y, 3, 0)
