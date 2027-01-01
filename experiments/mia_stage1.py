@@ -1,13 +1,24 @@
 """Membership inference, Stage 1: the canary audit and the loss attack, one run per command (docs/PREREG_MIA.md).
 Owner: Nouran. Reviewer: Kareem (PREREG_MIA, experiments/priv5_fed_audit.py).
 
-    python -m experiments.mia_stage1 --model vqc --arm fed10 --seed 0 --gate1 "<where the sign-off is recorded>"
-    python -m experiments.mia_stage1 --model mlp_p64 --arm dp4 --seed 2 --canaries secondary --gate1 "..."
+    python -m experiments.mia_stage1 --model vqc --arm fed10 --seed 0 --gate1 <record>
+    python -m experiments.mia_stage1 --model mlp_p64 --arm dp4 --seed 2 --canaries secondary --gate1 <record>
     python -m experiments.mia_stage1 --model vqc --arm exact --seed 0 --smoke        # pipeline check, tiny sizes
-    python -m experiments.mia_stage1 --list --gate1 "..."                            # every run still to do
+    python -m experiments.mia_stage1 --list --gate1 <record>                         # every run still to do
 
-PREREG_MIA runs after Gate 1. A full-size run refuses to start without --gate1, the place where the sign-off is
-recorded (it goes into the result file). --smoke runs use tiny sizes, write to runs/mia_smoke/ and end in ".smoke".
+PREREG_MIA runs after Gate 1. A full-size run refuses to start without --gate1, a reference to ONE specific record of
+the sign-off (gate1_record): a comment or review on a pull request or issue of this repository,
+  https://github.com/Nouran24625/FQML-NIDS/pull/<n>#issuecomment-<id>   (or #pullrequestreview-<id>, #discussion_r<id>)
+or a line of a committed file, <40-hex commit>:<path>#L<line> (e.g. the sign-off line of docs/DECISIONS.md). The code
+checks that the reference names one record, and the same record is written into every result file and the summary;
+whether that record is the sign-off is for the reviewers to check against it. A full-size run also refuses a changed
+checkout (D14: a dirty run is never reported), and no run writes into a folder that holds runs of the other size.
+--smoke runs use tiny sizes, write to runs/mia_smoke/ and end in ".smoke"; they are pipeline checks, never results.
+
+Files and logging: MIA1-... files (format fqml-mia-stage1/1) are pilot files, like PRIV-4's PRIV4-... files: their
+run IDs are not INTERFACES section 5 IDs on purpose, so fqml.exp.results.build_log (results_log.csv, E0's result
+format) cannot take them. experiments/mia_stage1_summary.py is their only reader; it checks them (no duplicates, no
+mixed smoke and full runs, D14 provenance) and writes summary.json, from which any table is made by script.
 
 Stage 1 is sections 5 (canary audit, empirical eps) and 4.1 (loss-threshold attack) of PREREG_MIA, with the metrics of
 section 6. LiRA (section 4.2), which alone decides whether an arm leaks (section 7), is Phase 3; nothing here or in
@@ -51,6 +62,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import math
+import re
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -103,6 +115,25 @@ class Sizes:
 
 SMOKE = Sizes(members=200, canaries=100, max_epochs=2, patience=2, fed_rounds=2, local_steps=3, es_per_type=100,
               eval_per_type=500, bootstrap=50, batch=32)
+
+
+_GATE1_URL = re.compile(r"^https://github\.com/nouran24625/fqml-nids/(pull|issues)/(\d+)"
+                        r"#(issuecomment-\d+|pullrequestreview-\d+|discussion_r\d+)$", re.IGNORECASE)
+_GATE1_LINE = re.compile(r"^([0-9a-f]{40}):([A-Za-z0-9_./-]+)#L(\d+)$")
+
+
+def gate1_record(ref) -> dict | None:
+    """The Gate 1 reference as a record {kind, ...}, or None if it does not name ONE specific record: a comment or
+    review on a pull request or issue of this repository, or one line of a file at a full commit hash."""
+    ref = (ref or "").strip()
+    m = _GATE1_URL.match(ref)
+    if m:
+        return {"kind": "github", "ref": f"https://github.com/Nouran24625/FQML-NIDS/{m.group(1).lower()}/"
+                                         f"{m.group(2)}#{m.group(3).lower()}"}
+    m = _GATE1_LINE.match(ref)
+    if m and ".." not in m.group(2) and not m.group(2).startswith("/"):
+        return {"kind": "file_line", "ref": ref, "commit": m.group(1), "path": m.group(2), "line": int(m.group(3))}
+    return None
 
 
 def run_id(model: str, arm: str, seed: int, canaries: str = "primary") -> str:
@@ -252,12 +283,26 @@ def run(model_name: str, arm: str, seed: int, canaries: str = "primary", *, data
     check_run(model_name, arm, canaries)
     sizes = sizes or Sizes()
     smoke = sizes != Sizes()
-    if not smoke and not gate1:
-        raise SystemExit("PREREG_MIA runs after Gate 1: pass --gate1 with where the sign-off is recorded "
-                         "(or --smoke for a pipeline check)")
+    record = None
+    if not smoke:
+        record = gate1_record(gate1)
+        if record is None:
+            raise SystemExit("PREREG_MIA runs after Gate 1: pass --gate1 with the link to the comment or review that "
+                             "records the sign-off, or <commit>:<path>#L<line> of the line that records it "
+                             f"(got {gate1!r}); --smoke for a pipeline check")
+        from fqml.exp.results import git_state
+        git = git_state()
+        if git.get("dirty") is not False:
+            raise SystemExit(f"the checkout has changes ({', '.join(git.get('changed') or ['state unknown'])}): "
+                             "a dirty run is never reported (D14); commit or stash them first")
     out_dir = Path(out_dir)
     rid = run_id(model_name, arm, seed, canaries) + (".smoke" if smoke else "")
     path = out_dir / "runs" / f"{rid}.json"
+    other = [f.name for f in (out_dir / "runs").glob("MIA1-*.json") if f.stem.endswith(".smoke") != smoke] \
+        if (out_dir / "runs").is_dir() else []
+    if other:
+        raise SystemExit(f"{out_dir / 'runs'} holds {'full-size' if smoke else 'smoke'} runs ({other[0]}, ...): "
+                         "smoke and full-size runs never share a folder")
     if path.is_file() and read_json(path).get("status") in (STATUS, "done") and not force:
         log(f"{rid}: already finished ({path}), skipped")
         return read_json(path)
@@ -365,7 +410,7 @@ def run(model_name: str, arm: str, seed: int, canaries: str = "primary", *, data
 
     d = {
         "format": FORMAT, "status": STATUS, "task": "PRIV-5 Stage 1", "plan": "docs/PREREG_MIA.md", "run_id": rid,
-        "gate1": gate1, "smoke": smoke,
+        "gate1": record, "smoke": smoke,
         "setting": {"model": model_name, "arm": arm, "seed": seed, "canaries": canaries, "protocol": PROTOCOL,
                     "fold": FOLD, "features": FEATURES, "names": rec.names, "task": "c8",
                     "epsilon_target": None if arm in FED_ARMS else EPS[arm]},
@@ -403,7 +448,8 @@ def main(argv=None):
     ap.add_argument("--arm", choices=ARMS)
     ap.add_argument("--seed", type=int, choices=SEEDS)
     ap.add_argument("--canaries", default="primary", choices=CANARIES)
-    ap.add_argument("--gate1", default=None, help="where the Gate 1 sign-off is recorded (needed for a full run)")
+    ap.add_argument("--gate1", default=None, help="the record of the Gate 1 sign-off (needed for a full run): a "
+                    "comment or review link in this repository, or <commit>:<path>#L<line>")
     ap.add_argument("--list", action="store_true", help="print the command of every run still to do")
     ap.add_argument("--tuning-dir", default=str(DEFAULT_TUNING))
     ap.add_argument("--out-dir", default=None, help="default results/mia_stage1 (runs/mia_smoke with --smoke)")
@@ -416,9 +462,10 @@ def main(argv=None):
     a = ap.parse_args(argv)
     out_dir = Path(a.out_dir) if a.out_dir else (ROOT / "runs/mia_smoke" if a.smoke else DEFAULT_OUT)
     if a.list:
-        if not a.gate1 and not a.smoke:
-            raise SystemExit("--list writes full-size runs: pass --gate1 (PREREG_MIA runs after Gate 1)")
-        flag = "--smoke" if a.smoke else f'--gate1 "{a.gate1}"'
+        if not a.smoke and gate1_record(a.gate1) is None:
+            raise SystemExit("--list writes full-size runs: pass --gate1 with the sign-off's record "
+                             "(PREREG_MIA runs after Gate 1)")
+        flag = "--smoke" if a.smoke else f'--gate1 "{a.gate1.strip()}"'
         for m, arm, s, c in all_runs():
             rid = run_id(m, arm, s, c) + (".smoke" if a.smoke else "")
             f = out_dir / "runs" / f"{rid}.json"

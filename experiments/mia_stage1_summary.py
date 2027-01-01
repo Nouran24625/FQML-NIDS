@@ -16,17 +16,26 @@ Writes <dir>/summary.json and <dir>/summary.md. No leak verdict: whether an arm 
     A bound at the audit's ceiling (4.19) is written "at least 4.19"; two arms at the ceiling give "no difference
     shown" by the rule itself.
 The pairs are the ones fixed in PREREG_MIA's amendment of 1 Jan 2027.
+
+Input checks (Kareem's review of #136): the folder may hold smoke runs or full-size runs, never both; a setting
+(model, arm, canaries, seed) may have one file only, and its run ID must match its setting and its file name. A smoke
+summary says so in its title and status. In a full-size summary only runs that are finished, from a clean checkout
+with a recorded commit, environment hash and data checksum, from a workstation Slurm job and with a valid Gate 1
+record go into the tables (D14); the others are listed as excluded with the reason, and the runs in the tables must
+share one commit, environment hash, data checksum and Gate 1 record.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import math
+from dataclasses import asdict
 from pathlib import Path
 
 import numpy as np
 
-from experiments.mia_stage1 import ARMS, DEFAULT_OUT, FED_ARMS, MODELS, SEEDS, SHOT_MODELS
+from experiments.mia_stage1 import (ARMS, DEFAULT_OUT, FED_ARMS, FORMAT, MODELS, SEEDS, SHOT_MODELS, Sizes,
+                                    gate1_record, run_id)
 from fqml.privacy import mia
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,16 +43,90 @@ PAIRS = (("vqc", "mlp_p64"), ("vqc", "vqc_noent"))
 CENTRAL = ("exact", "dp8", "dp4", "dp1")
 
 
-def load(runs_dir: Path) -> dict:
-    """{(model, arm, canaries, seed): run}; files of another format are skipped."""
-    out = {}
+FULL_SIZES = asdict(Sizes())
+
+
+def _smoke_of(path: Path, r: dict) -> bool:
+    """Whether a file is a smoke run; every marker (flag, run ID, file name, sizes) must agree."""
+    marks = {"smoke flag": r.get("smoke") is True, "run ID": str(r.get("run_id", "")).endswith(".smoke"),
+             "file name": path.stem.endswith(".smoke"), "sizes": r.get("sizes") != FULL_SIZES}
+    if len(set(marks.values())) != 1:
+        raise SystemExit(f"{path.name}: smoke markers disagree ({', '.join(f'{k}: {v}' for k, v in marks.items())})")
+    return marks["smoke flag"]
+
+
+def load(runs_dir: Path) -> tuple[dict, bool]:
+    """({(model, arm, canaries, seed): run}, smoke). Stops on a file whose run ID does not match its setting or its
+    name, on two files for one setting (whichever came later must not replace the other), and on a folder that mixes
+    smoke and full-size runs (a smoke seed must never fill in for a full one)."""
+    out, where, kinds = {}, {}, {}
     for f in sorted(Path(runs_dir).glob("*.json")):
         r = json.loads(f.read_text())
-        if r.get("format") != "fqml-mia-stage1/1":
+        if r.get("format") != FORMAT:
             continue
         s = r["setting"]
-        out[(s["model"], s["arm"], s["canaries"], s["seed"])] = r
+        smoke = _smoke_of(f, r)
+        want = run_id(s["model"], s["arm"], s["seed"], s["canaries"]) + (".smoke" if smoke else "")
+        if r.get("run_id") != want or f.stem != want:
+            raise SystemExit(f"{f.name}: run ID {r.get('run_id')!r} does not match its setting ({want})")
+        key = (s["model"], s["arm"], s["canaries"], s["seed"])
+        if key in out:
+            raise SystemExit(f"two files for {key}: {where[key]} and {f.name}")
+        out[key], where[key] = r, f.name
+        kinds.setdefault(smoke, f.name)
+    if len(kinds) > 1:
+        raise SystemExit(f"{runs_dir} mixes smoke runs ({kinds[True]}, ...) and full-size runs ({kinds[False]}, "
+                         "...): summarise them apart")
+    return out, bool(kinds.get(True))
+
+
+def provenance_problems(r: dict) -> list[str]:
+    """Why a full-size run cannot go into a reportable table (D14); empty if it can."""
+    env = r.get("environment") or {}
+    git = env.get("git") or {}
+    out = []
+    if r.get("status") not in ("preliminary", "done"):
+        out.append("not finished")
+    if not git.get("commit") or git.get("commit") == "unknown":
+        out.append("no git commit recorded")
+    if git.get("dirty") is not False:
+        out.append("changed checkout" if git.get("dirty") else "checkout state not recorded")
+    if not env.get("lock_sha256"):
+        out.append("no environment hash")
+    if not ((r.get("inputs") or {}).get("data") or {}).get("sha256_recorded"):
+        out.append("no data checksum")
+    if not (env.get("slurm") or {}).get("SLURM_JOB_ID"):
+        out.append("not a workstation Slurm run (D14)")
+    g = r.get("gate1")
+    if not isinstance(g, dict) or gate1_record(g.get("ref")) != g:
+        out.append("no valid Gate 1 record")
     return out
+
+
+def _provenance(r: dict) -> dict:
+    env = r.get("environment") or {}
+    return {"commit": (env.get("git") or {}).get("commit"), "lock_sha256": env.get("lock_sha256"),
+            "data_sha256": ((r.get("inputs") or {}).get("data") or {}).get("sha256_recorded"),
+            "gate1": (r.get("gate1") or {}).get("ref")}
+
+
+def split_reportable(runs: dict) -> tuple[dict, list, dict]:
+    """(reportable runs, excluded [(run ID, reasons)], shared provenance). The reportable runs must share one commit,
+    one environment hash, one data checksum and one Gate 1 record, as one table from one grid (D14)."""
+    keep, excluded = {}, []
+    for k, r in runs.items():
+        why = provenance_problems(r)
+        if why:
+            excluded.append({"run_id": r["run_id"], "reasons": why})
+        else:
+            keep[k] = r
+    shared = {}
+    for field_ in ("commit", "lock_sha256", "data_sha256", "gate1"):
+        values = sorted({_provenance(r)[field_] for r in keep.values()})
+        if len(values) > 1:
+            raise SystemExit(f"the reportable runs differ in {field_}: {values}; one table comes from one grid (D14)")
+        shared[field_] = values[0] if values else None
+    return keep, excluded, shared
 
 
 def _eps(r, who="outsider"):
@@ -150,11 +233,20 @@ def _fmt(x, ceiling=None):
 
 def markdown(summary: dict) -> str:
     ceil = summary["audit_ceiling"]
-    lines = ["# Membership inference, Stage 1 (PREREG_MIA): canary audit and loss attack", "",
-             f"Status: {summary['status']}. {summary['note']}", "",
-             "| Model | Arm | Canaries | Seeds | Val. macro-F1 | Outsider eps | Curious-server eps "
-             "| Loss AUC (outsider) |",
-             "|---|---|---|---|---|---|---|---|"]
+    title = "# Membership inference, Stage 1 (PREREG_MIA): canary audit and loss attack"
+    lines = [title + (" - SMOKE RUNS ONLY, NOT RESULTS" if summary["smoke"] else ""), "",
+             f"Status: {summary['status']}. {summary['note']}", ""]
+    prov = summary.get("provenance") or {}
+    if not summary["smoke"]:
+        lines += [f"Gate 1 record: {prov.get('gate1') or '-'}; commit {prov.get('commit') or '-'}; "
+                  f"{summary['runs_in_tables']} of {summary['runs']} runs in the tables", ""]
+    for e in summary.get("excluded") or []:
+        lines.append(f"- Left out: {e['run_id']} ({'; '.join(e['reasons'])})")
+    if summary.get("excluded"):
+        lines.append("")
+    lines += ["| Model | Arm | Canaries | Seeds | Val. macro-F1 | Outsider eps | Curious-server eps "
+              "| Loss AUC (outsider) |",
+              "|---|---|---|---|---|---|---|---|"]
     for r in summary["tables"]:
         lines.append(f"| {r['model']} | {r['arm']} | {r['canaries']} | {r['seeds_done']} | "
                      f"{_fmt((r.get('val_c8_macro_f1') or {}).get('mean'))} | "
@@ -172,11 +264,21 @@ def markdown(summary: dict) -> str:
 
 def summarise(out_dir: Path = DEFAULT_OUT) -> dict:
     from experiments.mia_stage1 import audit_ceiling
-    runs = load(Path(out_dir) / "runs")
-    s = {"format": "fqml-mia-stage1-summary/1", "status": "preliminary", "plan": "docs/PREREG_MIA.md",
-         "note": "No leak verdict: LiRA alone decides whether an arm leaks (section 7), and LiRA is Phase 3.",
-         "runs": len(runs), "audit_ceiling": audit_ceiling(1_000), "tables": tables(runs),
-         "comparisons": comparisons(runs)}
+    runs, smoke = load(Path(out_dir) / "runs")
+    if smoke:
+        keep, excluded, shared = runs, [], {}
+        status = "smoke"
+        note = ("SMOKE RUNS ONLY: tiny pipeline checks, not results; nothing here may be reported. "
+                "No leak verdict: LiRA alone decides whether an arm leaks (section 7), and LiRA is Phase 3.")
+    else:
+        keep, excluded, shared = split_reportable(runs)
+        status = "preliminary"
+        note = ("Only clean, documented workstation runs of one commit and one Gate 1 record are in the tables (D14); "
+                "the rest are listed under excluded. No leak verdict: LiRA alone decides whether an arm leaks "
+                "(section 7), and LiRA is Phase 3.")
+    s = {"format": "fqml-mia-stage1-summary/1", "status": status, "smoke": smoke, "plan": "docs/PREREG_MIA.md",
+         "note": note, "runs": len(runs), "runs_in_tables": len(keep), "excluded": excluded, "provenance": shared,
+         "audit_ceiling": audit_ceiling(1_000), "tables": tables(keep), "comparisons": comparisons(keep)}
     Path(out_dir).mkdir(parents=True, exist_ok=True)
     (Path(out_dir) / "summary.json").write_text(json.dumps(s, indent=1, default=lambda v: None if (
         isinstance(v, float) and math.isinf(v)) else v) + "\n")

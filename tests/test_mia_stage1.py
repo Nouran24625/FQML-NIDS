@@ -296,42 +296,190 @@ def test_same_seed_same_records_across_arms(world, tuning):  # noqa: F811
     assert c["row_sets"]["members_sha256"] != a["row_sets"]["members_sha256"]
 
 
-def test_summary_tables_and_comparisons(tmp_path):
-    """The summary on hand-made run files (the same keys the runner writes)."""
-    runs = tmp_path / "runs"
-    runs.mkdir()
+GATE1 = "https://github.com/Nouran24625/FQML-NIDS/pull/132#issuecomment-1234567890"
+FULL_SIZES = dict(vars(s1.Sizes()))
+SMOKE_SIZES = dict(vars(s1.SMOKE))
 
-    def write(model, arm, seed, f1, eps, auc=0.5):
-        fed = arm in s1.FED_ARMS
-        aud = {"outsider": {"empirical_epsilon_lower_bound": eps, "correct": 100, "guesses": 200}}
-        att = {"outsider": {"auc": auc, "auc_ci95": [auc - 0.01, auc + 0.01], "tpr_fpr_1pct": {"tpr": 0.01},
-                            "tpr_fpr_0.1pct": {"tpr": 0.001}}}
-        if fed:
-            aud["curious_server"] = {"empirical_epsilon_lower_bound": eps + 1, "correct": 100, "guesses": 200}
-            att["curious_server"] = {"auc": auc, "auc_ci95": [auc, auc], "tpr_fpr_1pct": {"tpr": 0.01}}
-        if arm.startswith("dp"):
-            aud.update({"passes": True, "accountant_epsilon": float(arm[2:])})
-        (runs / f"{s1.run_id(model, arm, seed)}.json").write_text(json.dumps({
-            "format": s1.FORMAT, "setting": {"model": model, "arm": arm, "canaries": "primary", "seed": seed},
-            "audit": aud, "attacks": att, "validation": {"c8_macro_f1": f1, "attack_recall_fpr_1pct": 0.9}}))
 
-    curve = {"dp1": (0.30, 0.1), "dp4": (0.35, 0.5), "dp8": (0.38, 1.0), "exact": (0.42, 2.0)}
-    for seed in s1.SEEDS:
-        for arm, (f1, eps) in curve.items():
-            write("vqc", arm, seed, f1, eps)
-            write("mlp_p64", arm, seed, f1 + 0.005, eps + 0.5)
-        write("vqc", "fed10", seed, 0.40, 1.0)
-        write("mlp_p64", "fed10", seed, 0.40, 1.5)
-        write("vqc", "shots1024", seed, 0.36, 0.2)
+def _record(model, arm, seed, f1, eps, *, auc=0.5, smoke=False, dirty=False, gate1=GATE1, commit="a" * 40,
+            slurm=True):
+    """A run file with the keys the runner writes (provenance included)."""
+    fed = arm in s1.FED_ARMS
+    aud = {"outsider": {"empirical_epsilon_lower_bound": eps, "correct": 100, "guesses": 200}}
+    att = {"outsider": {"auc": auc, "auc_ci95": [auc - 0.01, auc + 0.01], "tpr_fpr_1pct": {"tpr": 0.01},
+                        "tpr_fpr_0.1pct": {"tpr": 0.001}}}
+    if fed:
+        aud["curious_server"] = {"empirical_epsilon_lower_bound": eps + 1, "correct": 100, "guesses": 200}
+        att["curious_server"] = {"auc": auc, "auc_ci95": [auc, auc], "tpr_fpr_1pct": {"tpr": 0.01}}
+    if arm.startswith("dp"):
+        aud.update({"passes": True, "accountant_epsilon": float(arm[2:])})
+    rid = s1.run_id(model, arm, seed) + (".smoke" if smoke else "")
+    return rid, {"format": s1.FORMAT, "status": "preliminary", "run_id": rid, "smoke": smoke,
+                 "sizes": SMOKE_SIZES if smoke else FULL_SIZES,
+                 "gate1": None if smoke else s1.gate1_record(gate1) or {"kind": "text", "ref": gate1},
+                 "setting": {"model": model, "arm": arm, "canaries": "primary", "seed": seed},
+                 "audit": aud, "attacks": att, "validation": {"c8_macro_f1": f1, "attack_recall_fpr_1pct": 0.9},
+                 "inputs": {"data": {"sha256_recorded": "d" * 64}},
+                 "environment": {"git": {"commit": commit, "dirty": dirty, "changed": ["x.py"] if dirty else []},
+                                 "lock_sha256": "e" * 64, "slurm": {"SLURM_JOB_ID": "9001"} if slurm else {}}}
+
+
+def _write(folder, rid, r, name=None):
+    (folder / "runs").mkdir(parents=True, exist_ok=True)
+    (folder / "runs" / f"{name or rid}.json").write_text(json.dumps(r))
+
+
+CURVE = {"dp1": (0.30, 0.1), "dp4": (0.35, 0.5), "dp8": (0.38, 1.0), "exact": (0.42, 2.0)}
+
+
+def _clean_grid(folder, seeds=s1.SEEDS, **kw):
+    for seed in seeds:
+        for arm, (f1, eps) in CURVE.items():
+            _write(folder, *_record("vqc", arm, seed, f1, eps, **kw))
+            _write(folder, *_record("mlp_p64", arm, seed, f1 + 0.005, eps + 0.5, **kw))
+        _write(folder, *_record("vqc", "fed10", seed, 0.40, 1.0, **kw))
+        _write(folder, *_record("mlp_p64", "fed10", seed, 0.40, 1.5, **kw))
+        _write(folder, *_record("vqc", "shots1024", seed, 0.36, 0.2, **kw))
+
+
+def test_summary_clean_three_seed_control(tmp_path):
+    _clean_grid(tmp_path)
     s = summ.summarise(tmp_path)
-    assert s["runs"] == 3 * (4 + 4 + 2 + 1)
+    assert s["runs"] == s["runs_in_tables"] == 3 * (4 + 4 + 2 + 1) and s["excluded"] == []
+    assert s["status"] == "preliminary" and not s["smoke"]
+    assert s["provenance"] == {"commit": "a" * 40, "lock_sha256": "e" * 64, "data_sha256": "d" * 64, "gate1": GATE1}
     by = {(c["kind"], c.get("a", c.get("model")), c.get("b"), c["arm"], c.get("attacker")): c for c in s["comparisons"]}
     assert by[("central", "vqc", "mlp_p64", "exact", "outsider")]["result"] == "a leaks less"
     assert by[("central", "vqc", "vqc_noent", "exact", "outsider")]["result"] == "incomplete"
     assert by[("federated", "vqc", "mlp_p64", "fed10", "outsider")]["result"] == "a leaks less"
     assert by[("federated", "vqc", "mlp_p64", "fed50", "outsider")]["result"] == "incomplete"
     assert by[("shots", "vqc", None, "shots1024", None)]["result"] == "supported"
-    assert "No leak verdict" in (tmp_path / "summary.md").read_text()
+    md = (tmp_path / "summary.md").read_text()
+    assert "No leak verdict" in md and GATE1 in md and "SMOKE" not in md
     dp = [r for r in s["tables"] if r["arm"] == "dp4" and r["model"] == "vqc"][0]
-    assert dp["dp_check"] == [True] * 3
+    assert dp["dp_check"] == [True] * 3 and dp["seeds_done"] == 3
     assert read_json(tmp_path / "summary.json")["runs"] == s["runs"]
+
+
+def test_summary_rejects_a_smoke_file_beside_a_full_one(tmp_path):
+    """Kareem's first example: run.smoke.json with the same setting must not replace run.json."""
+    rid, r = _record("vqc", "exact", 0, 0.4, 1.0)
+    _write(tmp_path, rid, r)
+    srid, sr = _record("vqc", "exact", 0, 0.9, 0.0, smoke=True)
+    _write(tmp_path, srid, sr)
+    with pytest.raises(SystemExit, match="two files for"):
+        summ.summarise(tmp_path)
+
+
+def test_summary_rejects_two_full_seeds_plus_a_smoke_seed(tmp_path):
+    """Kareem's second example: two full seeds and a smoke file for the third are not three seeds."""
+    for seed in (0, 1):
+        _write(tmp_path, *_record("vqc", "exact", seed, 0.4, 1.0))
+    _write(tmp_path, *_record("vqc", "exact", 2, 0.4, 1.0, smoke=True))
+    with pytest.raises(SystemExit, match="mixes smoke"):
+        summ.summarise(tmp_path)
+
+
+def test_summary_rejects_a_smoke_file_dressed_as_a_full_one(tmp_path):
+    srid, sr = _record("vqc", "exact", 0, 0.9, 0.0, smoke=True)
+    sr["smoke"] = False                                              # fabricated flag, smoke sizes and name
+    _write(tmp_path, srid, sr)
+    with pytest.raises(SystemExit, match="smoke markers disagree"):
+        summ.summarise(tmp_path)
+    rid, r = _record("vqc", "exact", 0, 0.9, 0.0)
+    r["sizes"] = SMOKE_SIZES                                          # full flag and name, smoke sizes
+    (tmp_path / "runs" / f"{srid}.json").unlink()
+    _write(tmp_path, rid, r)
+    with pytest.raises(SystemExit, match="smoke markers disagree"):
+        summ.summarise(tmp_path)
+
+
+def test_summary_rejects_a_second_file_for_one_setting(tmp_path):
+    """Kareem's third example: a later copy (from a dirty checkout) must not replace the clean run."""
+    rid, r = _record("vqc", "exact", 0, 0.4, 1.0)
+    _write(tmp_path, rid, r)
+    _, dup = _record("vqc", "exact", 0, 0.9, 3.0, dirty=True)
+    _write(tmp_path, rid, dup, name=f"{rid}.rerun")                    # another file name, same setting
+    with pytest.raises(SystemExit, match="does not match"):
+        summ.summarise(tmp_path)
+    (tmp_path / "runs" / f"{rid}.rerun.json").unlink()
+    dup["setting"]["seed"] = 1                                        # a file whose setting was edited
+    _write(tmp_path, s1.run_id("vqc", "exact", 1), dup)
+    with pytest.raises(SystemExit, match="does not match"):
+        summ.summarise(tmp_path)
+
+
+def test_summary_keeps_dirty_and_undocumented_runs_out_of_the_tables(tmp_path):
+    _clean_grid(tmp_path)
+    bad = {"dirty": _record("vqc", "exact", 0, 0.9, 9.0, dirty=True),
+           "no_slurm": _record("vqc", "exact", 1, 0.9, 9.0, slurm=False),
+           "no_gate1": _record("vqc", "exact", 2, 0.9, 9.0, gate1="Gate 1 signed off")}
+    for rid, r in bad.values():
+        _write(tmp_path, rid, r)                                      # replaces the clean file of that seed
+    s = summ.summarise(tmp_path)
+    reasons = {e["run_id"]: e["reasons"] for e in s["excluded"]}
+    assert reasons[bad["dirty"][0]] == ["changed checkout"]
+    assert reasons[bad["no_slurm"][0]] == ["not a workstation Slurm run (D14)"]
+    assert reasons[bad["no_gate1"][0]] == ["no valid Gate 1 record"]
+    row = [r for r in s["tables"] if r["model"] == "vqc" and r["arm"] == "exact"]
+    assert not row                                                    # no vqc exact run is reportable
+    by = {(c["kind"], c.get("a"), c.get("b"), c["arm"]): c for c in s["comparisons"] if c["kind"] == "central"}
+    assert by[("central", "vqc", "mlp_p64", "exact")]["result"] == "incomplete"
+    assert "Left out" in (tmp_path / "summary.md").read_text()
+
+
+@pytest.mark.parametrize("field,kw", [("commit", {"commit": "b" * 40}),
+                                      ("gate1", {"gate1": GATE1.replace("1234567890", "42")})])
+def test_summary_needs_one_commit_and_one_gate1_record(tmp_path, field, kw):
+    _clean_grid(tmp_path)
+    _write(tmp_path, *_record("vqc", "exact", 0, 0.42, 2.0, **kw))
+    with pytest.raises(SystemExit, match=f"differ in {field}"):
+        summ.summarise(tmp_path)
+
+
+def test_smoke_only_summary_is_labelled(tmp_path):
+    _clean_grid(tmp_path, seeds=(0,), smoke=True)
+    s = summ.summarise(tmp_path)
+    assert s["smoke"] and s["status"] == "smoke" and "SMOKE RUNS ONLY" in s["note"]
+    assert "SMOKE RUNS ONLY, NOT RESULTS" in (tmp_path / "summary.md").read_text().splitlines()[0]
+
+
+def test_gate1_record_names_one_record():
+    ok = s1.gate1_record(GATE1)
+    assert ok == {"kind": "github", "ref": GATE1}
+    assert s1.gate1_record(GATE1.replace("Nouran24625/FQML-NIDS", "nouran24625/fqml-nids"))["ref"] == GATE1
+    assert s1.gate1_record("https://github.com/Nouran24625/FQML-NIDS/pull/132#pullrequestreview-99")
+    line = s1.gate1_record("0123456789abcdef0123456789abcdef01234567:docs/DECISIONS.md#L1010")
+    assert line["path"] == "docs/DECISIONS.md" and line["line"] == 1010
+    for bad in ("Gate 1 signed off", "yes", "#132", "https://github.com/Nouran24625/FQML-NIDS/pull/132",
+                "https://github.com/someone/else/pull/1#issuecomment-1", "0123abc:docs/DECISIONS.md#L3",
+                "0123456789abcdef0123456789abcdef01234567:../x#L1", None, ""):
+        assert s1.gate1_record(bad) is None, bad
+
+
+def test_full_run_refuses_a_plain_gate1_string_and_a_dirty_checkout(world, tuning, monkeypatch):  # noqa: F811
+    kw = _kw(world, tuning, "mia_gate2")
+    kw["sizes"] = None
+    with pytest.raises(SystemExit, match="Gate 1"):
+        s1.run("mlp_p64", "exact", 0, gate1="signed off", **kw)
+    import fqml.exp.results as res
+    monkeypatch.setattr(res, "git_state", lambda: {"commit": "a" * 40, "dirty": True, "changed": ["fqml/x.py"]})
+    with pytest.raises(SystemExit, match="D14"):
+        s1.run("mlp_p64", "exact", 0, gate1=GATE1, **kw)
+    assert not (world["tmp"] / "mia_gate2").exists()
+
+
+def test_runner_never_mixes_smoke_and_full_runs_in_one_folder(world, tuning, tmp_path):  # noqa: F811
+    kw = _kw(world, tuning)
+    kw["out_dir"] = tmp_path
+    _write(tmp_path, *_record("vqc", "exact", 0, 0.4, 1.0))            # a full-size file in the folder
+    with pytest.raises(SystemExit, match="never share a folder"):
+        s1.run("mlp_p64", "exact", 0, **kw)
+
+
+def test_mia_ids_stay_out_of_the_e0_results_log():
+    """MIA1 files are pilot files: the shared run-ID parser (INTERFACES section 5) does not take them, so
+    fqml.exp.results.build_log cannot put them into results_log.csv."""
+    from fqml.utils.run_id import parse_run_id
+    with pytest.raises(ValueError):
+        parse_run_id(s1.run_id("vqc", "fed10", 0))
